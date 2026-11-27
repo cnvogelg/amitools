@@ -13,6 +13,10 @@ class Port:
             self.addr = mem.addr
         self.mem = mem
         self.handler = handler
+        # a Python-owned port (``create_port``) has no real exec MsgPort
+        # struct behind it, so PutMsg() must not try to signal it. A guest
+        # port registered from Amiga code (``register_port``) does.
+        self.is_guest = False
         if handler is None:
             self.queue = []
         else:
@@ -72,10 +76,16 @@ class PortManager:
     def register_port(self, addr):
         name = "IntPort@%06x" % addr
         port = Port(name, self, addr=addr)
+        port.is_guest = True
         self.ports[addr] = port
 
     def has_port(self, addr):
         return addr in self.ports
+
+    def is_guest_port(self, addr):
+        """True if ``addr`` is a real exec port owned by Amiga code."""
+        port = self.ports.get(addr)
+        return port is not None and port.is_guest
 
     def unregister_port(self, addr):
         if addr in self.ports:

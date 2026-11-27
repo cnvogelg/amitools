@@ -118,7 +118,10 @@ class MessageMixin(FuncBaseMixin):
             log_exec.info("PutMsg(%s, %s) -> PortMgr", port, msg)
             mem.w8(msg_addr + _LN_TYPE, msg_type)
             self.port_mgr.put_msg(port_addr, msg_addr)
-            if self.port_mgr.has_port(port_addr):
+            # only a real Amiga-owned port has a task to signal; a Python
+            # port is delivered through its handler/queue instead, and its
+            # backing MsgPort struct is not a real exec port
+            if self.port_mgr.is_guest_port(port_addr):
                 self._signal_port(port)
             return
 
