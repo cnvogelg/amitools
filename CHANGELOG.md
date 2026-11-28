@@ -10,10 +10,12 @@
 * Folded both the string and the pattern in case-insensitive `MatchPatternNoCase`, so `Search` reports its matches
 * Reported the base directory's lock for `ap_Current->an_Lock` during a recursive `DODIR` scan, so `Dir ALL` no longer aborts with a bogus "circular directory entry found"
 * Set `APF_ITSWILD` in `MatchFirst` for wildcard patterns, so `Protect` reports each entry it changes
+* Added a headless `null` display backend (`--display-backend null`) that tracks windows but opens no host window, starts no native event thread and writes no files
 
 ### tests
 
 * Added a `test/cli` fixture with the AmigaOS 3.2.3 `C:` commands and per-command tests, plus a `Shell-Seg` session test that runs several commands in one shell
+* Ran the CLI, suite and pytask tests with the headless `null` display backend so no SDL window (and its native event thread) breaks the pty tests, and restored the `Protect` wildcard test's directory modes so pytest can remove its scratch tree
 
 ## [0.9.1][10] (2026-11-19)
 

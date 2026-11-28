@@ -110,7 +110,11 @@ def _make_slm(tmp_path, cpu="68000"):
     scheduler = Scheduler(machine)
     path_mgr = VamosPathManager(vols_base_dir=str(tmp_path / "volumes"))
     assert path_mgr.setup()
-    slm = SetupLibManager(machine, mem_map, runtime.run, scheduler, path_mgr)
+    # the filesystem test needs no window: the null backend opens no host
+    # resources (and no native event thread that would break the pty tests)
+    slm = SetupLibManager(
+        machine, mem_map, runtime.run, scheduler, path_mgr, display_backend="null"
+    )
     slm.setup()
     return machine, scheduler, slm
 

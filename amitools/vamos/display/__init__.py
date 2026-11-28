@@ -2,6 +2,10 @@
 
 
 def create_display(name="sdl", output="vamos-frames"):
+    if name == "null":
+        from .null import NullDisplay
+
+        return NullDisplay()
     if name == "png":
         from .png import PNGDisplay
 

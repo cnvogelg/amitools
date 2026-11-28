@@ -11,7 +11,13 @@ from helper import BinBuilder, ToolRunner, VamosRunner, VamosTask, VamosTestRunn
 
 
 VAMOS_BIN = "../bin/vamos"
-VAMOS_ARGS = ["-c", "test.vamosrc"]
+# The CLI and suite tests drive vamos in-process (see VamosRunner). Run them
+# with the null display backend: opening a real host window starts native
+# helper threads (on macOS an AppKit event thread) that persist for the whole
+# process, and a later os.forkpty() in the pty tests then warns about forking a
+# multi-threaded process. The null backend opens no window, writes no files and
+# needs no SDL.
+VAMOS_ARGS = ["-c", "test.vamosrc", "--display-backend", "null"]
 
 my_dir = os.path.dirname(__file__)
 os.chdir(my_dir)

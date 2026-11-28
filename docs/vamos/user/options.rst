@@ -490,9 +490,12 @@ Display backends
   The default is ``square``. For example:
   ``vamos --display-scale 2 --display-aspect 4:3 myprog``.
 
-* ``--display-backend sdl|png``: Select interactive SDL windows (default) or
-  offline PNG frames without SDL.
+* ``--display-backend sdl|png|null``: Select interactive SDL windows (default),
+  offline PNG frames, or a headless null backend that opens no host window and
+  writes no files. The null backend needs no SDL and is meant for CI or
+  scripted runs that only need the guest to execute.
 * ``--display-output PATH``: PNG output directory (default ``vamos-frames``).
   Files are named ``window-0001.png`` and contain the latest guest-resolution
   frame for each window. The PNG backend requests normal guest window closure
-  at idle. INI settings are ``backend`` and ``output`` in ``[display]``.
+  at idle. The null backend ignores this setting. INI settings are ``backend``
+  and ``output`` in ``[display]``.

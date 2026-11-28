@@ -48,3 +48,9 @@ def cfg_display_png_test():
     parser.parse_dict_config({"display": {"backend": "sdl", "output": "frames"}}, "ini")
     assert parser.get_display_dict().display.backend == "sdl"
     assert parser.get_display_dict().display.output == "frames"
+
+
+def cfg_display_null_test():
+    parser = VamosMainParser()
+    assert parser.parse(args=["--display-backend", "null", "test"])
+    assert parser.get_display_dict().display.backend == "null"

@@ -92,6 +92,20 @@ waiting, and programs which never yield or finish need the usual runtime
 limits. A capture reflects the first idle state, not necessarily completion
 of an application's asynchronous startup.
 
+Null display backend
+--------------------
+
+Select the null backend for a fully headless run that needs no SDL and writes
+nothing::
+
+    vamos --display-backend null myprog
+
+It tracks windows and screens in memory and silently discards every presented
+frame, so it opens no host window, starts no native event thread and creates
+no files. Use it for CI and for scripted runs that only need the guest to
+execute. It is noninteractive: it reports no events and never requests window
+closure, so programs that wait for input still need the usual runtime limits.
+
 Display and scheduler integration
 ---------------------------------
 
@@ -99,8 +113,9 @@ Display and scheduler integration
 framebuffers, palette uploads, normalized input events and font masks. Guest
 raster operations and Amiga bitmap/IDCMP structures belong to graphics and
 Intuition. Host windows, textures, event translation and SDL_ttf conversion
-belong exclusively to the SDL backend. The PNG backend consumes the same
-framebuffers. This is an internal host interface, not an emulated RTG library.
+belong exclusively to the SDL backend. The PNG and null backends consume the
+same framebuffers. This is an internal host interface, not an emulated RTG
+library.
 
 Library contexts expose ``ctx.scheduler`` and ``ctx.display``. Intuition
 registers a nonblocking ``add_after_schedule_callback`` on its first window
