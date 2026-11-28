@@ -1,21 +1,66 @@
 # Change Log
 
-## [Unreleased]
+## [0.10.0][11] (2026-11-28)
+
+### global
+
+* Added an optional `graphics` extra (`pip install 'amitools[vamos,graphics]'`) that pulls in PySDL2 for the new SDL display backend
+* Split the vamos documentation into a user manual (configuration, options, running, commands, graphics, debugging) and a developer manual (architecture, handlers, exec, library API), and added manuals for the `fdtool`, `geotool`, `hunktool`, `typetool`, `vamospath` and `vamostool` command-line tools
 
 ### vamos
 
+* Added a handler-based file system layer: `dos.library` now reaches every file system through an AmigaDOS-style `ACTION_*` packet API. Handlers cover host directories, an in-memory volume, the `NIL:`/`CONSOLE:` devices, image-backed AmigaDOS volumes and a real DOS packet port
+* Added a native 68k handler transport, so an original handler such as `pfs3aio` can mount a `--disk` partition or an image volume (`?handler=native,binary=...,device=...`)
+* Added `-D`/`--disk` to expose disk images through `scsi.device`: RDB images publish their partitions, raw ADF/HDF (and gzip-compressed `.adz`/`.hdz`) images become a whole-disk device, with per-image options `rw`/`ro`, `part=`, `name=` and raw geometry overrides
+* Completed the DOS process and CLI layer: `CreateNewProc`/`CreateProc`/`Execute`/`RunCommand`/`SystemTagList` now follow the RKRM/NDK/AROS semantics, including child CLI setup (`NP_Cli`/`NP_Path`/`NP_CommandName`), `NP_CurrentDir`/`NP_HomeDir` locks, `NP_CopyVars`, `NP_WindowPtr`, `NP_Synchronous`, `NP_Affinity` and command-line redirection
+* Added an Amiga Shell mode (`-x`/`--shell`, `-M shell`, `--shell-bin`)
+* Added Python commands: a `*.py` file with a Python shebang runs like an Amiga program, with built-in internal commands, resident command directories (`--resident-dir`) and `--no-internal-commands`
+* Ran the native ARexx environment end-to-end
+* Split `exec.library` into topic mixins and implemented the remaining public LVOs; added `Cause()` and `PA_SOFTINT` message ports (#293), and only signal guest-owned ports in `PutMsg()`
+* Added native Intuition and graphics support through a new SDL display backend: host-backed windows, indexed bitmap planes, text, lines, filled rectangles, regions, clipping, IDCMP messages, classic gadget rendering and BOOPSI method dispatch to guest classes (#268, #282, #285)
+* Added offline PNG and headless `null` display backends (`--display-backend sdl|png|null`), plus `--display-scale`/`--display-aspect` and headless raw-key conversion for the console (#284)
 * Fixed internal errors surfaced by the real AmigaOS 3.2.3 `C:` commands: a repeated `MatchEnd` on one anchor, oversized scalar writes into packet fields, locks without a volume, `BNULL`/stale file handles in the DOS file I/O calls, and a `CreateDir` whose parent is missing now reported as not found
 * Fixed a double-registered `FileHandle` that leaked a struct on every open
 * Added the missing `workbench.library`, `keymap.library` and `input.device` FDs (from the NDK 3.2) and stubbed `WorkbenchLibrary.WBInfo`, so a command that calls the real jump table no longer faults
 * Folded both the string and the pattern in case-insensitive `MatchPatternNoCase`, so `Search` reports its matches
 * Reported the base directory's lock for `ap_Current->an_Lock` during a recursive `DODIR` scan, so `Dir ALL` no longer aborts with a bogus "circular directory entry found"
 * Set `APF_ITSWILD` in `MatchFirst` for wildcard patterns, so `Protect` reports each entry it changes
-* Added a headless `null` display backend (`--display-backend null`) that tracks windows but opens no host window, starts no native event thread and writes no files
+
+### vamos internal
+
+* Reorganized `dos.library` into focused modules (`dos/Cli`, `dos/FileIO`, `dos/Lock`, ...) behind a typed-argument contract, and separated the handler layer from the DOS layer
+* Sped up Exec list, tag and struct handling by walking list links and tag lists directly in memory, returning the real tag from `NextTagItem()` and building cheaper struct wrappers (#290, #291, #292)
+* Registered implementations only for libraries that are not already loaded (#287), released the memory-header mirror when the memory map is cleaned up (#286), and delivered DOS packets with the AmigaDOS argument layout and late replies (#288, #289)
+
+### filesystem
+
+* Added read/write support for *Professional File System 3* (PFS3) as written by `pfs3aio`, on whole images and RDB partitions, including long file names, hard/soft links, rollover files and owner metadata (#294)
+* Added soft links, hard links (including read-only directory hard links), a full protection mask and owner (UID/GID) metadata to the AmigaDOS file system and its handler
+* Added multi-block read/write to the ADF/HDF block devices
+
+### xdftool
+
+* Added PFS3 volumes: open, `format pfs3`, list, read, write, delete, rename, `makelink`/`readlink`, `chown`, `fsck` and `bitmap info` (#294)
+* Added `rename` to rename or move entries, and `makelink`/`readlink` for soft and hard links
+* Can write gzip-compressed floppy images (`.adz`) and create `adf_hd` images
+
+### binfmt
+
+* Detect Python commands through a shebang and synthesize a stub, so a `*.py` file loads like an Amiga binary
 
 ### tests
 
 * Added a `test/cli` fixture with the AmigaOS 3.2.3 `C:` commands and per-command tests, plus a `Shell-Seg` session test that runs several commands in one shell
 * Ran the CLI, suite and pytask tests with the headless `null` display backend so no SDL window (and its native event thread) breaks the pty tests, and restored the `Protect` wildcard test's directory modes so pytest can remove its scratch tree
+* Ran copyrighted fixtures (ARexx and shell-seg) on CI from an encrypted blob
+
+### Contributors
+
+* bebbo
+* Bernie Innocenti
+* Matt Harlum
+* Stefan Franke
+* Stefan Reinauer
 
 ## [0.9.1][10] (2026-11-19)
 
@@ -367,3 +412,4 @@
 [8]: https://github.com/cnvogelg/amitools/tree/v0.8.0
 [9]: https://github.com/cnvogelg/amitools/releases/tag/v0.9.0
 [10]: https://github.com/cnvogelg/amitools/releases/tag/v0.9.1
+[11]: https://github.com/cnvogelg/amitools/releases/tag/v0.10.0
