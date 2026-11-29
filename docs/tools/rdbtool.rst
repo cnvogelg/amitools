@@ -296,10 +296,11 @@ otherwise it remains ``IMAGE``. The default vendor and revision are
 
   > rdbtool --disk-vendor=ACME --disk-product=MYDISK --disk-revision=1.0 test.hdf create size=10Mi + init
 
-The default RDB occupies all the sectors of the first cylinder. If you have
-chosen a geometry with small cylinders then a single cylinder might not be
-sufficient to hold the RDB data structures. In this case use the ``rdb_cyls``
-option to set the number of cylinders to reserve for RDB::
+By default the RDB reserves enough cylinders to cover at least 512 KiB, which
+is sufficient for the RDB, partition blocks and typical file system drivers
+like PFS3 or FFS. On very small disks the reserved area is limited to 1/16 of
+the disk (but at least one cylinder). Use the ``rdb_cyls`` option to set the
+number of cylinders to reserve for RDB explicitly::
 
   > rdbtool test.img create size=10Mi + init rdb_cyls=2
 

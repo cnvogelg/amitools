@@ -118,6 +118,14 @@ def rdbtool_fsadd_test(rdbtool, img_file):
     rdbtool(img_file.file_name, ("info"))
 
 
+@pytest.mark.parametrize("size", ("10M", "100M", "2G"))
+def rdbtool_fsadd_default_rdb_cyls_test(rdbtool, tmpdir, size):
+    # default RDB area must be large enough for a file system driver
+    img = str(tmpdir / "disk.hdf")
+    rdbtool(img, ("create", "size=" + size), ("init",))
+    rdbtool(img, ("fsadd", "handler/pfs3aio", "dostype=PFS3"))
+
+
 def rdbtool_fsget_test(rdbtool, img_file, tmpdir):
     rdbtool(img_file.file_name, ("create", img_file.size), ("init", "rdb_cyls=4"))
     rdbtool(img_file.file_name, ("fsadd", "handler/pfs3aio", "dostype=PFS3"))
