@@ -9,7 +9,7 @@ PIP ?= $(PYTHON) -m pip
 SHOW_CMD = open
 #PYTHON = python-dbg
 
-.PHONY: help init format check fix fix-unsafe test docs show
+.PHONY: help init format check fix fix-unsafe test docs show bootcode
 .PHONY: clean clean_all clean_git clean_py install sdist bdist upload docker-build
 
 help:
@@ -21,6 +21,7 @@ help:
 	@echo "fix-unsafe  apply safe and unsafe ruff check fixes"
 	@echo
 	@echo "test        run tests"
+	@echo "bootcode    rebuild boot block binaries with vasm (VASM=... to set)"
 	@echo "docker-build  build tox docker container"
 	@echo
 	@echo "docs        generate docs"
@@ -58,6 +59,10 @@ fix-unsafe:
 # testing
 test:
 	./local-tox
+
+# boot block binaries (requires vasm; see amitools/fs/block/bootcode/)
+bootcode:
+	VASM="$(VASM)" amitools/fs/block/bootcode/build.sh
 
 # doc
 docs:
