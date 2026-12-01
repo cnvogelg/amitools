@@ -90,7 +90,16 @@ def shell_seg_run_proc_args_test(vrun, vamos):
     retcode, stdout, stderr = vrun.run_prog(
         "wb:l/Shell-Seg", vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
     )
-    assert stdout == ["\x0f0.SYS:> \x0f0.SYS:> PROCESS 0 ENDING"]
+    # Run starts a nested shell that executes the command (the fake SYS_Input
+    # handle carries the command line), so proc_args prints its argument
+    # string.  The nested shell prints its prompt before that and the outer
+    # shell prints its final prompt afterwards.
+    arg_str = "" if vamos.flavor == "vc" else "\\n"
+    assert stdout == [
+        '\x0f0.SYS:> a0:"' + arg_str + '"',
+        'in:"endcli\\n"',
+        "\x0f0.SYS:> PROCESS 0 ENDING",
+    ]
     assert stderr == []
     assert retcode == 212
 

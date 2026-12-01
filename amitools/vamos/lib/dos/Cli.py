@@ -12,6 +12,7 @@ from amitools.vamos.astructs import CSTR, LONG
 from amitools.vamos.error import VamosInternalError
 from amitools.vamos.libstructs import (
     CLIStruct,
+    FileHandleStruct,
     MsgPortFlags,
     PathListStruct,
     ProcessFlags,
@@ -1201,7 +1202,7 @@ def _resolve_redirection(dos, lock, cl, tag_list):
     return input_fh, output_fh, owned
 
 
-def _lookup_fh(dos, b_addr):
+def _lookup_fh(dos, b_addr, warn=True):
     """resolve a caller supplied DOS file handle BPTR
 
     Returns ``None`` for a null or unknown handle.  The AmigaOS shell's ``Run``
@@ -1214,8 +1215,36 @@ def _lookup_fh(dos, b_addr):
     try:
         return dos.file_mgr.get_by_b_addr(b_addr)
     except ValueError:
-        log_dos.warning("ignoring unknown file handle b@%06x", b_addr)
+        if warn:
+            log_dos.warning("ignoring unknown file handle b@%06x", b_addr)
         return None
+
+
+def _read_handle_command(mem, b_addr):
+    """read the command line from the shell's hand-crafted ``SYS_Input`` handle
+
+    The AmigaOS shell's ``Run`` built-in builds a ``FileHandle`` with
+    ``AllocVec`` whose ``fh_Buf`` points to the command text and ``fh_End`` is
+    its length, then hands it to ``System()`` as ``SYS_Input``.  It is not a DOS
+    handle, so read the buffer directly; this is what makes ``Run`` actually
+    execute its command.  Returns ``None`` when the handle does not describe
+    such a buffer.
+    """
+    if not b_addr:
+        return None
+    try:
+        fh = FileHandleStruct(mem, (b_addr << 2) & 0xFFFFFFFF)
+        length = fh.fh_End.val
+        buf_baddr = fh.fh_Buf.val
+    except Exception:
+        return None
+    if length <= 0 or length > 0x10000 or not buf_baddr:
+        return None
+    try:
+        data = mem.r_block((buf_baddr << 2) & 0xFFFFFFFF, length)
+    except Exception:
+        return None
+    return bytes(data).decode("latin-1")
 
 
 # ----- run code/processes in the caller's task -----
@@ -1362,10 +1391,18 @@ def system_tag_list(dos, ctx, cmd, tag_list):
         # a caller supplied SYS_Input handle receives the command line, else
         # vamos opens a fresh NIL: stream to push the commands into
         new_input = None
+        input_cmd = None
         if tag_list is not None:
             intag = tag_list.find_tag(DosTag.SYS_Input)
             if intag is not None:
-                new_input = _lookup_fh(dos, intag.get_data())
+                b_addr = intag.get_data()
+                new_input = _lookup_fh(dos, b_addr, warn=False)
+                if new_input is None and not cmd:
+                    # the shell's Run built-in passes a hand-crafted FileHandle
+                    # whose buffer holds the command to run
+                    input_cmd = _read_handle_command(ctx.mem, b_addr)
+                    if input_cmd is None:
+                        log_dos.warning("ignoring unknown file handle b@%06x", b_addr)
         if new_input is None:
             new_input = dos.file_mgr.open(None, "NIL:", "r")
         if new_input is None:
@@ -1378,6 +1415,8 @@ def system_tag_list(dos, ctx, cmd, tag_list):
         # Push-back the commands into the input buffer.
         if cmd:
             new_input.setbuf(cmd)
+        elif input_cmd:
+            new_input.setbuf(input_cmd)
         new_stdin = dos.file_mgr.open(None, "*", "rw")
         outtag = tag_list.find_tag(DosTag.SYS_Output) if tag_list is not None else None
         # print "setting new input to %s" % new_input
@@ -1509,6 +1548,17 @@ def run_command(dos, ctx, b_addr, stack, args, length):
     # push command line into input buffer so ReadArgs()/ReadItem() see it
     input_fh = ctx.process.get_input()
     input_fh.setbuf(cmdline)
+    # AmigaDOS RunCommand also exposes the command line through the process
+    # input FileHandle buffer (fh_Buf/fh_Pos/fh_End).  The shell's Run built-in
+    # copies the command from there before handing it to System(), so without
+    # this the fake SYS_Input handle would carry garbage.
+    fh_struct = getattr(input_fh, "struct", None)
+    saved_fh = None
+    if fh_struct is not None and length > 0:
+        saved_fh = (fh_struct.fh_Buf.val, fh_struct.fh_Pos.val, fh_struct.fh_End.val)
+        fh_struct.fh_Buf.val = (args & 0xFFFFFFFF) >> 2
+        fh_struct.fh_Pos.val = 0
+        fh_struct.fh_End.val = length
     log_dos.info(
         "RunCommand: seglist=%06x(%s) stack=%d args=%s",
         b_addr,
@@ -1540,6 +1590,10 @@ def run_command(dos, ctx, b_addr, stack, args, length):
         # the AmigaOS C:Execute)
         io_err = getattr(dos, "io_err", 0)
         input_fh.setbuf("")
+        if saved_fh is not None:
+            fh_struct.fh_Buf.val, fh_struct.fh_Pos.val, fh_struct.fh_End.val = (
+                saved_fh
+            )
         dos.io_err = io_err
     return ret_code
 

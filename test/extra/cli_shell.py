@@ -97,6 +97,36 @@ def cli_shell_copy_type_test(vrun, tmp_path):
     assert (tmp_path / "out.txt").read_text() == "hello\nworld\n"
 
 
+def cli_shell_execute_test(vrun, tmp_path):
+    """``execute`` runs a script file inside the current session."""
+    make_work_tree(tmp_path)
+    (tmp_path / "script.txt").write_text("type work:in.txt\n")
+    retcode, stdout, stderr = _run_shell(
+        vrun, tmp_path, "execute work:script.txt\nendcli\n", "Type"
+    )
+    # the script's output follows the first prompt, then the next prompt
+    assert stdout == [PROMPT + "hello", "world", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_run_test(vrun, tmp_path):
+    """``run`` executes a command in a nested shell.
+
+    ``Run`` hands a hand-crafted ``SYS_Input`` handle to ``System()``; the
+    nested shell runs the command (here a silent ``copy``), so the only trace
+    on the console is its own prompt before the outer prompt.
+    """
+    make_work_tree(tmp_path)
+    retcode, stdout, stderr = _run_shell(
+        vrun, tmp_path, "run copy work:in.txt work:out.txt\nendcli\n", "Copy"
+    )
+    assert stdout == [PROMPT + PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+    assert (tmp_path / "out.txt").read_text() == "hello\nworld\n"
+
+
 def cli_shell_cd_test(vrun, tmp_path):
     """``cd`` changes the current directory and the prompt, and relative
     paths are then resolved against it."""

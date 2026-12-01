@@ -225,12 +225,13 @@ class FileHandle:
     def ungetc(self, var):
         if var == 0xFFFFFFFF:
             var = -1
-            # var == -1 -> unget last char
-        if var < 0 and self.ch >= 0:
+        if var < 0:
+            # AmigaDOS UnGetC(fh, EOF) pushes the last character read back.
+            if self.ch < 0:
+                return -1
             var = self.ch
             self.ch = -1
-        elif var >= 0:
-            self.unch.insert(0, var)
+        self.unch.insert(0, var)
         return var
 
     def setbuf(self, s):

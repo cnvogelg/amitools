@@ -244,6 +244,23 @@ def lib_dos_fileio_ungetc_test(env):
     assert env.lib.FGetC(env.ctx, fh.b_addr) == ord("B")
 
 
+def lib_dos_fileio_ungetc_eof_test(env):
+    # AmigaDOS UnGetC(fh, EOF) pushes the last char read back (the shell uses
+    # this to peek for end-of-input, e.g. in its Execute built-in)
+    fh = env.make_file(b"AB")
+    assert env.lib.FGetC(env.ctx, fh.b_addr) == ord("A")
+    assert env.lib.UnGetC(env.ctx, fh.b_addr, 0xFFFFFFFF) == ord("A")
+    # 'A' is read again, then the stream continues with 'B'
+    assert env.lib.FGetC(env.ctx, fh.b_addr) == ord("A")
+    assert env.lib.FGetC(env.ctx, fh.b_addr) == ord("B")
+
+
+def lib_dos_fileio_ungetc_eof_empty_test(env):
+    # UnGetC(fh, EOF) with nothing read yet reports an error
+    fh = env.make_file(b"A")
+    assert env.lib.UnGetC(env.ctx, fh.b_addr, 0xFFFFFFFF) == -1
+
+
 # ----- FRead / FWrite -----
 
 
