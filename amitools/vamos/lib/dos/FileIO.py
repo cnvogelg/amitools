@@ -473,9 +473,17 @@ def cli(dos, ctx):
 
 
 def extended_cli(dos, ctx):
-    # is ignored for now
-    log_dos.info("ExtendedCli() -> 0")
-    return 0
+    """``ExtendedCli()`` (undocumented, LVO -960): the shell interface hook.
+
+    Returns the calling process's ``ExtendedCommandLineInterface`` (the
+    extended ``pr_CLI``) or 0 when the process is not run from an extended
+    shell.  A shell calls this during startup to install ``cle_Hook``.
+    """
+    from .ucli import extended_cli_addr
+
+    cli_addr = extended_cli_addr(ctx)
+    log_dos.info("ExtendedCli() -> %06x", cli_addr)
+    return cli_addr
 
 
 def is_interactive(dos, ctx, fh_b_addr):

@@ -24,6 +24,7 @@ from amitools.vamos.log import log_dos, log_proc
 from amitools.vamos.machine import Code
 from amitools.vamos.machine.regs import (
     REG_A0,
+    REG_A1,
     REG_A2,
     REG_A5,
     REG_A6,
@@ -45,6 +46,7 @@ from .Error import (
 )
 from .Process import BinProcess
 from .Var import copy_local_vars, free_local_vars
+from .ucli import CLI_EXTENDED_VERSION
 
 # the AmigaDOS V36 process table size returned by MaxCli()
 MAX_CLI = 256
@@ -470,6 +472,10 @@ def alloc_cli_struct(dos, ctx, label="CLI", stack_size=None):
     alloc = ctx.alloc
     mem = ctx.mem
     cli = alloc.alloc_astruct(CLIStruct, label=label)
+    # AllocDosObject(DOS_CLI) always returns an extended CLI (RKRM
+    # "Setting the Shell Interface Hook"); cle_This/cle_Version identify it.
+    cli.cle_This.aptr = cli.addr
+    cli.cle_Version.val = CLI_EXTENDED_VERSION
     prompt = alloc.alloc_memory(CLI_PROMPT_SIZE, label=label + "_Prompt")
     cmdname = alloc.alloc_memory(CLI_COMMANDNAME_SIZE, label=label + "_CommandName")
     cmdfile = alloc.alloc_memory(CLI_COMMANDFILE_SIZE, label=label + "_CommandFile")
@@ -1644,12 +1650,55 @@ def execute(dos, ctx, cmd, file, file2):
 
 
 def do_shell_method_tag_list(dos, ctx, method, tags):
-    log_dos.warning(
-        "DoShellMethodTagList(method=%d, tags=%s): not implemented",
-        method,
-        tags,
+    """``DoShellMethodTagList()`` (dos.library V47): run a shell method.
+
+    The shell installs ``cle_Hook`` in the calling process's extended CLI
+    (``ExtendedCli()``); dos.library invokes it as the RKRM "Setting the Shell
+    Interface Hook" describes::
+
+        result = ShellHook(hook, &method, tags)
+        D0              A0     A1       A2
+
+    and returns the shell's ``D0``.  ``A1`` is a pointer to the method long
+    word, not the value itself.  Without an extended shell, or before the
+    shell has installed its hook, the call returns NULL and sets
+    ``ERROR_OBJECT_WRONG_TYPE``.
+    """
+    from .ucli import extended_cli_addr
+
+    cli_addr = extended_cli_addr(ctx)
+    if cli_addr == 0:
+        log_dos.info("DoShellMethodTagList: not an extended shell")
+        dos.setioerr(ctx, ERROR_OBJECT_WRONG_TYPE)
+        return 0
+    hook = CLIStruct(ctx.mem, cli_addr).cle_Hook
+    entry = hook.h_Entry.aptr
+    if entry == 0:
+        log_dos.info("DoShellMethodTagList: shell has no hook installed")
+        dos.setioerr(ctx, ERROR_OBJECT_WRONG_TYPE)
+        return 0
+    tags_addr = tags.get_addr() if tags is not None else 0
+    # the hook receives a pointer to the method, so keep it in guest memory
+    method_mem = ctx.alloc.alloc_memory(4, label="ShellMethod")
+    try:
+        ctx.mem.w32(method_mem.addr, method & 0xFFFFFFFF)
+        code = Code(
+            entry,
+            set_regs={REG_A0: hook.addr, REG_A1: method_mem.addr, REG_A2: tags_addr},
+            get_regs=[REG_D0],
+        )
+        result = ctx.runner(code, name="DoShellMethodTagList")
+        if result.mach_error:
+            raise result.mach_error
+        ret = result.regs[REG_D0]
+    finally:
+        ctx.alloc.free_memory(method_mem)
+    log_dos.info(
+        "DoShellMethodTagList(method=%08x): -> %08x",
+        method & 0xFFFFFFFF,
+        ret & 0xFFFFFFFF,
     )
-    return 0
+    return ret
 
 
 # ----- CliInit support -----

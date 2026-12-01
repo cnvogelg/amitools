@@ -17,6 +17,7 @@ from amitools.vamos.lib.dos.Error import (
     ERROR_INVALID_LOCK,
     ERROR_LINE_TOO_LONG,
     ERROR_NOT_IMPLEMENTED,
+    ERROR_OBJECT_WRONG_TYPE,
     ERROR_REQUIRED_ARG_MISSING,
     NO_ERROR,
 )
@@ -24,7 +25,7 @@ from amitools.vamos.lib.dos.FileManager import FileManager
 from amitools.vamos.lib.DosLibrary import DosLibrary
 from amitools.vamos.libstructs import NotifyRequestStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
-from amitools.vamos.machine.regs import REG_D1, REG_D2, REG_D3, REG_D4, REG_D5
+from amitools.vamos.machine.regs import REG_D0, REG_D1, REG_D2, REG_D3, REG_D4, REG_D5
 from amitools.vamos.mem import MemoryAlloc
 
 LDF_DEVICES = 1 << 2
@@ -586,10 +587,56 @@ def lib_dos_shell_method_tag_list_test():
     lib = DosLibrary()
     mem = MockMemory()
     cpu = MockCPU()
-    ctx = SimpleNamespace(mem=mem, cpu=cpu)
+    # a process without a CLI is not part of a shell: NULL + wrong type
+    ctx = SimpleNamespace(mem=mem, cpu=cpu, process=None)
     mem.w32(0x3900, 0)  # TAG_DONE
     tags = TagList(mem, 0x3900)
-    assert lib.DoShellMethodTagList(ctx, _long(mem, cpu, REG_D1, 1), tags) == 0
+    assert lib.DoShellMethodTagList(ctx, _long(mem, cpu, REG_D0, 1), tags) == 0
+    assert lib.io_err == ERROR_OBJECT_WRONG_TYPE
+
+
+def lib_dos_shell_method_tag_list_extended_cli_test():
+    from amitools.vamos.libtypes import TagList
+    from amitools.vamos.lib.dos.ucli import CLI_EXTENDED_VERSION
+    from amitools.vamos.libstructs.dos import CLIStruct
+
+    lib = DosLibrary()
+    mem = MockMemory()
+    cpu = MockCPU()
+    # an extended CLI with no shell hook installed: still a wrong-type error
+    cli = CLIStruct(mem, 0x2000)
+    cli.cle_This.aptr = 0x2000
+    cli.cle_Version.val = CLI_EXTENDED_VERSION
+    process = SimpleNamespace(get_cli_struct=lambda: 0x2000)
+    ctx = SimpleNamespace(mem=mem, cpu=cpu, process=process)
+    mem.w32(0x3900, 0)
+    tags = TagList(mem, 0x3900)
+    # ExtendedCli() finds the structure
+    assert lib.ExtendedCli(ctx) == 0x2000
+    # ... but with no hook DoShellMethodTagList() fails
+    assert lib.DoShellMethodTagList(ctx, _long(mem, cpu, REG_D0, 1), tags) == 0
+    assert lib.io_err == ERROR_OBJECT_WRONG_TYPE
+
+
+def lib_dos_extended_cli_test():
+    from amitools.vamos.lib.dos.ucli import CLI_EXTENDED_VERSION
+    from amitools.vamos.libstructs.dos import CLIStruct
+
+    lib = DosLibrary()
+    mem = MockMemory()
+    cpu = MockCPU()
+    # no process -> not extended
+    assert lib.ExtendedCli(SimpleNamespace(mem=mem, cpu=cpu, process=None)) == 0
+    # a legacy (unextended) CLI is rejected by the cle_This back pointer
+    legacy = CLIStruct(mem, 0x3000)
+    ctx = SimpleNamespace(
+        mem=mem, cpu=cpu, process=SimpleNamespace(get_cli_struct=lambda: 0x3000)
+    )
+    assert lib.ExtendedCli(ctx) == 0
+    # a full extended CLI is accepted
+    legacy.cle_This.aptr = 0x3000
+    legacy.cle_Version.val = CLI_EXTENDED_VERSION
+    assert lib.ExtendedCli(ctx) == 0x3000
 
 
 def lib_dos_scan_stack_token_test():

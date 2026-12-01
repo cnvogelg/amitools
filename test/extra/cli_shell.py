@@ -17,6 +17,8 @@ when either fixture is absent.
 import os
 import re
 
+import pytest
+
 from cli_util import (
     CLI_PATH,
     CLI_PATH_ARG,
@@ -159,5 +161,37 @@ def cli_shell_unknown_command_test(vrun, tmp_path):
     """An unknown command is reported by the shell and the session continues."""
     retcode, stdout, stderr = _run_shell(vrun, tmp_path, "nosuchcmd\nendcli\n")
     assert stdout == [PROMPT + "nosuchcmd: Unknown command", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_method_test(vrun, vamos, tmp_path):
+    """``DoShellMethodTagList()`` runs the shell's V47 interface hook.
+
+    ``dos_shellmethod`` is executed by the real OS 3.2 shell, which installs
+    ``cle_Hook`` into its CLI.  The program asks the shell for its supported
+    methods and then adds to, reads back and erases the command history
+    through the hook.
+    """
+    # the program includes <dos/shell.h>; only the gcc NDK ships it here
+    if vamos.flavor != "gcc":
+        pytest.skip("the shell-method test program needs the NDK 3.2 dos/shell.h")
+    vamos.make_prog("dos_shellmethod")
+    prog = vamos.get_prog_bin_name("dos_shellmethod")
+    retcode, stdout, stderr = _run_shell(vrun, tmp_path, prog + "\nendcli\n")
+    # the shell's method list is fixed for this seg; the history starts empty
+    # (it is cleared first), holds the two added lines and is empty again
+    assert stdout == [
+        PROMPT + "methods: GETH CLRH ADDH GETS LIST",
+        "clear: yes",
+        "add-one: yes",
+        "add-two: yes",
+        "count: 2",
+        "has-one: yes",
+        "has-two: yes",
+        "clear-again: yes",
+        "count-again: 0",
+        PROMPT_ENDING,
+    ]
     assert stderr == []
     assert retcode == ENDCLI_RETCODE

@@ -13,6 +13,32 @@ on top.
 from amitools.vamos.libstructs.dos import CLIStruct, PathStruct
 from amitools.vamos.log import log_proc
 
+# ``cle_Version`` of the extended CLI (dos/shell.h).  dos.library V47 always
+# allocates this structure; the shell installs ``cle_Hook`` into it.
+CLI_EXTENDED_VERSION = 47
+
+
+def extended_cli_addr(ctx):
+    """address of the calling process's extended CLI, or 0.
+
+    Mirrors the undocumented ``ExtendedCli()`` at LVO -960 of dos.library V47
+    (RKRM AmigaDOS "Setting the Shell Interface Hook"): it looks at the
+    process's ``pr_CLI`` and only accepts the structure when ``cle_This`` points
+    back at it and ``cle_Version`` is at least 47.
+    """
+    process = getattr(ctx, "process", None)
+    if process is None:
+        return 0
+    cli_addr = process.get_cli_struct()
+    if not cli_addr:
+        return 0
+    cli = CLIStruct(ctx.mem, cli_addr)
+    if cli.cle_This.aptr != cli_addr:
+        return 0
+    if cli.cle_Version.val < CLI_EXTENDED_VERSION:
+        return 0
+    return cli_addr
+
 
 class MicroCLI:
     """a minimally initialised ``CLIStruct`` plus its string buffers.
@@ -26,6 +52,10 @@ class MicroCLI:
         self.paths = []
         cli = ctx.alloc.alloc_astruct(CLIStruct, label=bin_name + "_CLI")
         self.cli = cli
+        # mark it as an extended CLI (dos/shell.h): the shell's ExtendedCli()
+        # lookup checks cle_This/cle_Version before installing its hook
+        cli.cle_This.aptr = cli.addr
+        cli.cle_Version.val = CLI_EXTENDED_VERSION
         cli.cli_DefaultStack.val = stack_size // 4  # in longs
         cli.cli_FailLevel.val = 10
         # set input/output

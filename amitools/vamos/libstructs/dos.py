@@ -23,6 +23,7 @@ from .exec_ import (
     TaskStruct,
     MsgPortStruct,
     MinListStruct,
+    MinNodeStruct,
     NodeStruct,
     SignalSemaphoreStruct,
     LibraryStruct,
@@ -64,7 +65,28 @@ class PathListStruct(AmigaStruct):
 
 
 @AmigaStructDef
+class HookStruct(AmigaStruct):
+    """``struct Hook`` (utility/hooks.h)."""
+
+    _format = [
+        (MinNodeStruct, "h_MinNode"),
+        (APTR_VOID, "h_Entry"),
+        (APTR_VOID, "h_SubEntry"),
+        (APTR_VOID, "h_Data"),
+    ]
+
+
+@AmigaStructDef
 class CLIStruct(AmigaStruct):
+    """``struct CommandLineInterface``.
+
+    Since V47 ``dos.library`` always allocates the *extended* CLI, whose
+    regular ``cli_*`` fields are followed by the ``cle_*`` extension
+    (``struct ExtendedCommandLineInterface``, ``dos/shell.h``).  ``cle_This``
+    points back at the structure and ``cle_Version`` is 47; the shell installs
+    the ``cle_Hook`` used by ``DoShellMethodTagList()``.
+    """
+
     _format = [
         (LONG, "cli_Result2"),
         (BSTR, "cli_SetName"),
@@ -82,6 +104,10 @@ class CLIStruct(AmigaStruct):
         (LONG, "cli_DefaultStack"),
         (BPTR(FileHandleStruct), "cli_StandardOutput"),
         (BPTR_VOID, "cli_Module"),
+        # ExtendedCommandLineInterface
+        (HookStruct, "cle_Hook"),
+        (APTR_VOID, "cle_This"),
+        (LONG, "cle_Version"),
     ]
 
 
