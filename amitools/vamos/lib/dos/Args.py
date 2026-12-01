@@ -120,13 +120,15 @@ class TemplateArgList:
     @staticmethod
     def parse_string(template):
         tal = TemplateArgList()
+        # an empty field is a valid unnamed positional argument: AmigaDOS
+        # counts the fields as ``',' + 1`` (AROS readargs.c) and assigns the
+        # next positional item to it, so ``,NOLINE/S`` has two fields.
         ps = template.split(",")
         for p in ps:
-            if p != "":
-                targ = TemplateArg.parse_string(p)
-                if targ is None:
-                    return None
-                tal.append(targ)
+            targ = TemplateArg.parse_string(p)
+            if targ is None:
+                return None
+            tal.append(targ)
         return tal
 
 

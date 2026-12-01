@@ -11,12 +11,18 @@ down without needing a full vamos context.
 from types import SimpleNamespace
 
 from amitools.vamos.lib.dos.Process import BinProcess, ProcessBase, ShellProcess
+from amitools.vamos.lib.dos.bcpl import BcplGlobVec
 from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.libcore.bcpl import BCPL_FRAME_SIZE
 from amitools.vamos.libstructs import CLIStruct, DosPacketStruct, MessageStruct
+from amitools.vamos.loader import BcplTable
 from amitools.vamos.machine import (
     Machine,
     REG_A0,
+    REG_A1,
     REG_A2,
+    REG_A3,
+    REG_A4,
     REG_A5,
     REG_A6,
     REG_D0,
@@ -181,7 +187,6 @@ class _BinCtx:
         self.machine = Machine()
         self.alloc = MemoryAlloc.for_machine(self.machine)
         self.mem = self.machine.get_mem()
-        self.odg_base = 0x100
         self.lock_mgr = _FakeLockMgr()
         self.seg_loader = _FakeSegLoader(0x5010)
         self.path_mgr = _FakePathMgr()
@@ -227,9 +232,10 @@ def dos_bin_process_regs_and_cli_test():
         assert regs[REG_D0] == proc.arg_len
         assert regs[REG_A0] == proc.arg_base
         assert regs[REG_D2] == 4096
-        assert regs[REG_A2] == ctx.odg_base
-        assert regs[REG_A5] == ctx.odg_base
-        assert regs[REG_A6] == ctx.odg_base
+        # the C path leaves the BCPL registers unset
+        assert REG_A2 not in regs
+        assert REG_A5 not in regs
+        assert REG_A6 not in regs
         assert REG_D1 not in regs
 
         # uCLI fields
@@ -324,8 +330,9 @@ def dos_shell_process_regs_packet_and_cli_test():
         assert REG_D0 not in regs
         assert REG_A0 not in regs
         assert regs[REG_D2] == 4096
-        assert regs[REG_A2] == ctx.odg_base
-        assert regs[REG_A5] == ctx.odg_base
+        # the C shell leaves A2/A5 unset and returns through A6
+        assert REG_A2 not in regs
+        assert REG_A5 not in regs
         # A6 is the BCPL return address the shell's entry stub returns through
         assert regs[REG_A6] == ctx.machine.get_run_exit_addr()
 
@@ -408,3 +415,163 @@ def dos_shell_process_free_test():
     assert proc.shell_port is None
     # all allocated memory is back (cleanup asserts is_all_free)
     ctx.cleanup()
+
+
+# ----- BCPL process entry (OLD_DOS.md step 4) -----
+
+
+class _FakeBcplSeg:
+    def __init__(self, table):
+        self.table = table
+
+    def get_bcpl_table(self):
+        return self.table
+
+
+class _FakeBcplSeglist:
+    """a seglist whose single segment installs GV[1] = start + 4"""
+
+    def __init__(self, start):
+        self.start = start
+
+    def get_segment(self):
+        return SimpleNamespace(get_addr=lambda: self.start)
+
+    def __iter__(self):
+        table = BcplTable(133, [(1, self.start + 4)])
+        return iter([_FakeBcplSeg(table)])
+
+
+class _BcplSegLoader(_FakeSegLoader):
+    def get_info(self, b_addr):
+        return SimpleNamespace(seglist=_FakeBcplSeglist(self.start))
+
+
+class _BcplBinCtx(_BinCtx):
+    """a bin context with a real dos.library BCPL Global Vector"""
+
+    def __init__(self):
+        super().__init__()
+        self.bcpl = BcplGlobVec(
+            self.alloc, self.machine.get_traps(), self.machine.get_cpu()
+        )
+        self.bcpl.setup(0x20000, self.machine.get_run_exit_addr())
+        self.dos_lib = SimpleNamespace(
+            lock_mgr=self.lock_mgr,
+            handler_mgr=None,
+            file_mgr=None,
+            bcpl=self.bcpl,
+        )
+        self.seg_loader = _BcplSegLoader(0x5010)
+
+    def cleanup(self):
+        self.bcpl.free()
+        super().cleanup()
+
+
+class _BcplShellCtx(_BcplBinCtx):
+    def __init__(self, startup_fh=None):
+        super().__init__()
+        self.file_mgr = _FakeFileMgr(startup_fh)
+        self.dos_lib = SimpleNamespace(
+            lock_mgr=self.lock_mgr,
+            handler_mgr=None,
+            file_mgr=self.file_mgr,
+            bcpl=self.bcpl,
+        )
+        self.exec_lib = SimpleNamespace(port_mgr=PortManager(self.alloc))
+
+
+def dos_bin_process_bcpl_entry_test():
+    ctx = _BcplBinCtx()
+    proc = BinProcess(
+        ctx,
+        "root:prog",
+        "x\n",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        stack_size=4096,
+    )
+    try:
+        assert proc.ok
+        assert proc.is_bcpl is True
+        assert proc.bcpl_entry == 0x5010 + 4
+        # entered through the native call-in, not the first byte
+        assert proc.prog_start == ctx.bcpl.call_in_addr
+
+        regs = proc.get_sched_task().get_code().set_regs
+        assert regs[REG_D0] == BCPL_FRAME_SIZE  # BCPL_jsr frame size
+        assert regs[REG_D1] == 0  # a plain command gets no startup packet
+        assert regs[REG_D2] == 0
+        # the initial frame sits just above the bottom of the process stack
+        assert regs[REG_A1] == proc.get_stack().get_lower() + 4
+        assert regs[REG_A2] == ctx.bcpl.gv_base
+        assert regs[REG_A3] == ctx.bcpl.exit_stub_addr
+        assert regs[REG_A4] == 0x5010 + 4
+        assert regs[REG_A5] == ctx.bcpl.jsr_addr
+        assert regs[REG_A6] == ctx.bcpl.rts_addr
+        # A0 is the zero base BCPL absolute addressing (A0,Dn.l) relies on;
+        # it must not leak in from a previously run process
+        assert regs[REG_A0] == 0
+        # the binder wrote the START entry into the shared GV
+        assert ctx.bcpl.get_start() == 0x5010 + 4
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_bcpl_entry_test():
+    ctx = _BcplShellCtx(startup_fh=_FakeFH(0x30))
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        stack_size=4096,
+    )
+    try:
+        assert proc.is_bcpl is True
+        # a BCPL shell uses the call-in; the C-only +8 stub is skipped
+        assert proc.prog_start == ctx.bcpl.call_in_addr
+        assert proc.shell_start == ctx.bcpl.call_in_addr
+
+        regs = proc.get_sched_task().get_code().set_regs
+        assert regs[REG_D0] == BCPL_FRAME_SIZE
+        # the startup DosPacket BPTR travels in D1
+        assert regs[REG_D1] == proc.shell_packet.addr >> 2
+        assert regs[REG_A4] == 0x5010 + 4
+        assert regs[REG_A5] == ctx.bcpl.jsr_addr
+        assert regs[REG_A6] == ctx.bcpl.rts_addr
+        # the zero base for BCPL absolute addressing
+        assert regs[REG_A0] == 0
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_bin_process_bcpl_entry_a0_no_leak_test():
+    """A BCPL process must start with A0 = 0.
+
+    BCPL indexes absolute memory as ``(A0,Dn.l)``; if A0 leaked from a
+    previously run process the program reads the wrong address (the 1.3
+    ``c/Echo`` then returns 84 without printing anything).  Seed the CPU's A0
+    with garbage first and check the process still forces it to zero.
+    """
+    ctx = _BcplBinCtx()
+    # a prior process may have left a stale A0 behind
+    ctx.machine.get_cpu().w_reg(REG_A0, 0x62F0)
+    proc = BinProcess(
+        ctx,
+        "root:prog",
+        "x\n",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        stack_size=4096,
+    )
+    try:
+        assert proc.is_bcpl is True
+        regs = proc.get_sched_task().get_code().set_regs
+        assert regs[REG_A0] == 0
+    finally:
+        proc.free()
+        ctx.cleanup()

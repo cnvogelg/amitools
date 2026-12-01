@@ -1,6 +1,7 @@
 from . import (
     DiskParser,
     DisplayParser,
+    DosParser,
     LibsParser,
     LogParser,
     MachineParser,
@@ -29,6 +30,9 @@ class VamosMainParser(MainParser):
         # libs
         self.libs = LibsParser()
         self.add_parser(self.libs)
+        # dos.library
+        self.dos = DosParser()
+        self.add_parser(self.dos)
         # trace
         self.trace = TraceParser("vamos")
         self.add_parser(self.trace)
@@ -61,6 +65,9 @@ class VamosMainParser(MainParser):
 
     def get_libs_dict(self):
         return self.libs.get_cfg_dict()
+
+    def get_dos_dict(self):
+        return self.dos.get_cfg_dict()
 
     def get_trace_dict(self):
         return self.trace.get_cfg_dict()

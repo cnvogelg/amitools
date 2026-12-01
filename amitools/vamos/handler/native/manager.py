@@ -15,8 +15,24 @@ closed.
 import io
 import os
 
+from amitools.vamos.libcore.bcpl import BCPL_FRAME_SIZE
+from amitools.vamos.libstructs import DosPacketStruct, MessageStruct
 from amitools.vamos.loader.fileobj import StreamFileObj
 from amitools.vamos.log import log_handler
+from amitools.vamos.machine.regs import (
+    REG_A0,
+    REG_A1,
+    REG_A2,
+    REG_A3,
+    REG_A4,
+    REG_A5,
+    REG_A6,
+    REG_D0,
+    REG_D1,
+    REG_D2,
+    REG_D3,
+    REG_D4,
+)
 from amitools.vamos.schedule import TaskState
 from amitools.vamos.task import DosProcess
 
@@ -29,10 +45,12 @@ from ..base import (
 from .blkdev import resolve_blkdev
 from .handler import NativeHandler
 from .startup import (
+    ACTION_STARTUP,
     SIGB_DOS,
     add_device_node,
     build_startup,
     configure_handler_port,
+    is_bcpl_globvec,
 )
 
 # default scheduler budget (m68k cycles) for a manager-driven run
@@ -55,6 +73,8 @@ class HandlerProgram:
         seg_list_baddr=0,
         glob_vec=0,
         owner=None,
+        is_bcpl=False,
+        bcpl_entry=0,
     ):
         self.sched_task = sched_task
         self.ami_task = ami_task
@@ -62,6 +82,10 @@ class HandlerProgram:
         self.seg_list_baddr = seg_list_baddr
         self.glob_vec = glob_vec
         self.owner = owner
+        # a BCPL handler is entered through the BCPL call-in with the startup
+        # packet in D1 instead of the C startup handshake (see ``_start_bcpl``)
+        self.is_bcpl = is_bcpl
+        self.bcpl_entry = bcpl_entry
 
     def free(self):
         if self.owner is not None:
@@ -200,7 +224,6 @@ class NativeHandlerManager:
             handler, program, resources, entry, port, bstr_mem, adopted=adopted
         )
         self.started.append(started)
-        self.scheduler.add_task(program.sched_task)
         try:
             bptr = (bstr_mem.addr >> 2) if bstr_mem is not None else 0
             # an adopted node (and a created one that reused the partition
@@ -209,7 +232,11 @@ class NativeHandlerManager:
                 startup_bptr = resources.startup.addr >> 2
             else:
                 startup_bptr = entry.struct.dol_Startup.val
-            alt_port = handler.send_startup(bptr, startup_bptr, entry.baddr)
+            if program.is_bcpl:
+                alt_port = self._start_bcpl(started, bptr, startup_bptr, entry)
+            else:
+                self.scheduler.add_task(program.sched_task)
+                alt_port = handler.send_startup(bptr, startup_bptr, entry.baddr)
             if not alt_port:
                 # a handler may move its action port by updating the device
                 # node's ``dol_Task`` (SFS starts a second process for it)
@@ -222,6 +249,52 @@ class NativeHandlerManager:
             raise
         log_handler.info("started native handler '%s'", handler.name)
         return handler
+
+    def _start_bcpl(self, started, bptr, startup_bptr, entry):
+        """deliver the ``ACTION_STARTUP`` packet to a BCPL handler and run it
+
+        Unlike a C handler, a BCPL handler is not sent its startup packet with
+        ``PutMsg``: the OS waits for it and enters ``GV[1]`` with the packet in
+        ``D1`` (AROS ``BCPL_RunHandler``).  So the packet is built here, its
+        BPTR put into ``D1`` and the task run until it goes idle (the handler's
+        ``taskwait`` blocks it on ``pr_MsgPort``).  The reply port is a Python
+        queue port, so the handler's ``returnPacket`` reply is drained from it.
+        """
+        program = started.program
+        alloc = self.alloc
+        port_mgr = self.exec_impl.port_mgr
+        pkt = alloc.alloc_astruct(DosPacketStruct, label="NativeBCPLStartupPkt")
+        msg = alloc.alloc_astruct(MessageStruct, label="NativeBCPLStartupMsg")
+        reply_port = port_mgr.create_port("BCPLStartupPort", None)
+        try:
+            msg.node.name.aptr = pkt.addr
+            pkt.link.aptr = msg.addr
+            pkt.port.aptr = reply_port
+            pkt.type.val = ACTION_STARTUP
+            pkt.arg1.val = bptr
+            pkt.arg2.val = startup_bptr
+            pkt.arg3.val = entry.baddr
+            pkt.arg4.val = 0
+            # deliver the startup packet in D1 and enter the BCPL START routine
+            program.sched_task.code.set_regs[REG_D1] = pkt.addr >> 2
+            self.scheduler.add_task(program.sched_task)
+            self.scheduler.run_until_idle(self.max_cycles)
+            if not pkt.res1.val:
+                raise HandlerError(
+                    ERROR_ACTION_NOT_KNOWN,
+                    "BCPL handler '%s' refused startup" % started.handler.name,
+                )
+            return pkt.arg4.val
+        finally:
+            # drain the reply before freeing the message/packet it points at.
+            # ``free_port`` only releases the struct, so drop the port from the
+            # table as well: a recycled address must not stay registered (that
+            # would route later replies to a dead queue instead of signalling).
+            port_mgr.get_msg(reply_port)
+            port_mgr.free_port(reply_port)
+            port_mgr.unregister_port(reply_port)
+            pkt.free()
+            msg.free()
 
     def stop(self, handler):
         """stop one handler (idempotent)
@@ -267,8 +340,6 @@ class NativeHandlerManager:
             return
         if ok:
             return
-        if err == ERROR_OBJECT_IN_USE:
-            raise HandlerError(err, "native handler still has open objects")
         if err == ERROR_ACTION_NOT_KNOWN:
             # the handler does not implement ACTION_DIE at all (e.g. SFS
             # 1.279 replies ERROR_ACTION_NOT_KNOWN), so it cannot be asked to
@@ -278,6 +349,18 @@ class NativeHandlerManager:
                 handler.name,
             )
             return
+        if err == ERROR_OBJECT_IN_USE and started.program.is_bcpl:
+            # a 1.x BCPL handler (Ram, Aux, ...) keeps its objects inside the
+            # guest and replies ERROR_OBJECT_IN_USE to ACTION_DIE. There is no
+            # caller-side handle to release and retry with, so force the
+            # teardown like the "does not support" case above.
+            log_handler.warning(
+                "BCPL native handler '%s' still has open objects; forcing teardown",
+                handler.name,
+            )
+            return
+        if err == ERROR_OBJECT_IN_USE:
+            raise HandlerError(err, "native handler still has open objects")
         raise HandlerError(err, "native handler '%s' refused to die" % handler.name)
 
     def _teardown(self, started):
@@ -354,6 +437,16 @@ class NativeHandlerManager:
             )
         info = self.seg_loader.get_info(baddr)
         seglist = info.seglist
+        bcpl = self.dos_impl.bcpl
+        if (
+            is_bcpl_globvec(glob_vec)
+            and bcpl is not None
+            and bcpl.install_segments(seglist)
+        ):
+            # an old BCPL handler (``dol_GlobVec`` 0 / -3): its segments were
+            # installed into the system Global Vector and the task is entered
+            # through the BCPL call-in with the startup packet in D1
+            return self._load_bcpl_program(handler, config, baddr, bcpl)
         proc = DosProcess(
             self.machine,
             self.alloc,
@@ -371,6 +464,60 @@ class NativeHandlerManager:
             seg_list_baddr=baddr,
             glob_vec=glob_vec,
             owner=_ProcessOwner(self, proc, baddr),
+        )
+
+    def _load_bcpl_program(self, handler, config, baddr, bcpl):
+        """build the process for a BCPL handler (``dol_GlobVec`` 0 / -3)
+
+        The registers follow AROS ``BCPL_RunHandler``: ``A2`` is the (shared)
+        system Global Vector, ``A4`` the ``START`` routine the binder installed
+        at ``GV[1]``, ``A5``/``A6`` the ``BCPL_jsr``/``BCPL_rts`` trampolines and
+        ``A3`` the call-in's exit stub.  ``A0`` is zeroed for BCPL absolute
+        addressing.  ``A1`` (the initial frame) and ``D1`` (the startup packet)
+        are filled in once the process stack exists and the packet is built.
+        """
+        start_regs = {
+            REG_D0: BCPL_FRAME_SIZE,
+            REG_D1: 0,  # startup DosPacket BPTR, filled in by ``_start_bcpl``
+            REG_D2: 0,
+            REG_D3: 0,
+            REG_D4: 0,
+            REG_A0: 0,
+            REG_A2: bcpl.gv_base,
+            REG_A3: bcpl.exit_stub_addr,
+            REG_A4: bcpl.get_start(),
+            REG_A5: bcpl.jsr_addr,
+            REG_A6: bcpl.rts_addr,
+        }
+        proc = DosProcess(
+            self.machine,
+            self.alloc,
+            "%s_handler" % handler.name,
+            stack_size=config.stack,
+            start_pc=bcpl.call_in_addr,
+            start_regs=start_regs,
+            return_regs=[REG_D0],
+        )
+        proc.proc.task.node.pri.val = config.priority
+        # the initial BCPL frame sits near the bottom of the process stack,
+        # which only exists now.  ``Code`` holds the dict by reference, so the
+        # update is picked up at run time (see dos/Process.py).
+        start_regs[REG_A1] = proc.get_stack().get_lower() + 4
+        log_handler.info(
+            "BCPL handler '%s': entry=%06x gv=%06x",
+            handler.name,
+            bcpl.get_start(),
+            bcpl.gv_base,
+        )
+        return HandlerProgram(
+            proc.get_sched_task(),
+            proc.get_ami_task(),
+            proc.proc.msg_port,
+            seg_list_baddr=baddr,
+            glob_vec=0,
+            owner=_ProcessOwner(self, proc, baddr),
+            is_bcpl=True,
+            bcpl_entry=bcpl.get_start(),
         )
 
     def _load_rdb_driver(self, handler, spec):

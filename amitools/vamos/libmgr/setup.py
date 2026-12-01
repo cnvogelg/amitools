@@ -26,6 +26,7 @@ class SetupLibManager(object):
         display_aspect="square",
         display_backend="sdl",
         display_output="vamos-frames",
+        globvec=True,
     ):
         self.machine = machine
         self.mem_map = mem_map
@@ -35,6 +36,8 @@ class SetupLibManager(object):
         self.alloc = mem_map.get_alloc()
         self.lib_mgr_cfg = lib_cfg
         self.main_profiler = main_profiler
+        # build the BCPL Global Vector in dos.library (--no-globvec disables it)
+        self.globvec = globvec
         # if no handler manager is passed in, build one from the path manager
         # and take ownership of it
         self.handler_mgr = handler_mgr
@@ -103,8 +106,6 @@ class SetupLibManager(object):
         # build handlers for the configured volumes if the caller did not
         if self.handler_mgr is None:
             self.handler_mgr = build_handler_manager(self.path_mgr)
-        # setup contexts
-        odg_base = self.mem_map.get_old_dos_guard_base()
         # create lib mgr
         self.lib_mgr = LibManager(
             self.machine,
@@ -134,8 +135,8 @@ class SetupLibManager(object):
             self.seg_loader,
             self.path_mgr,
             self.scheduler,
-            odg_base,
             handler_mgr=self.handler_mgr,
+            globvec=self.globvec,
         )
         self.dos_ctx.lib_mgr = self.lib_mgr
         for name in ("asl", "diskfont", "iffparse", "icon", "datatypes"):

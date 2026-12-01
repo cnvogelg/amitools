@@ -1,0 +1,8 @@
+# BCPL binaries (AmigaOS 1.3) are copyrighted AmigaOS files -- never commit
+# them.  Populate this folder locally with extract-bcpl.py.
+*-Handler-1.3
+Echo-1.3
+Type-1.3
+EndCLI-1.3
+MANIFEST.txt
+__pycache__/

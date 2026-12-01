@@ -42,6 +42,23 @@ The handler layer is the boundary between ``dos.library`` and a file-system
 implementation: the DOS layer only sees opaque handles and results, never a host
 path. It is described in :doc:`handler`.
 
+Old AmigaDOS (BCPL)
+-------------------
+
+AmigaDOS 1.x programs are BCPL programs. They do not ``jsr`` into a library;
+they call through a *Global Vector* (GV) of function pointers that
+``dos.library`` owns, and they use the BCPL register convention for
+``jsr``/``rts``. ``DosLibrary`` builds that GV (``libcore/bcpl.py`` and
+``lib/dos/bcpl.py``) together with the ``BCPL_jsr``/``BCPL_rts`` trampolines and
+publishes them in ``dl_GV``/``dl_A2``/``dl_A5``/``dl_A6``. The binder in
+``loader`` recognises a BCPL seglist from its first longword, installs its
+segments and reports the ``GV[1]`` entry; a BCPL process is then entered through
+a native call-in stub instead of its first byte. The BCPL runtime slots that the
+1.3 shell and the old handlers need are ported from AROS in
+``lib/dos/bcpl_runtime.py``. A native file system handler selects the BCPL path
+from its ``dol_GlobVec``. The full design is in ``vibe/OLD_DOS.md`` in the
+source tree.
+
 Packages
 --------
 

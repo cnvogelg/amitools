@@ -11,14 +11,15 @@ class DosLibCtx(LibCtx):
         seg_loader,
         path_mgr,
         scheduler,
-        odg_base,
         handler_mgr=None,
+        globvec=True,
     ):
         LibCtx.__init__(self, machine, runner, alloc)
         self.path_mgr = path_mgr
         self.seg_loader = seg_loader
         self.scheduler = scheduler
-        self.odg_base = odg_base
+        # build the BCPL Global Vector in dos.library (disable with --no-globvec)
+        self.globvec = globvec
         # file system handler registry, built by the caller (main) and passed
         # in; dos.library only consumes it
         self.handler_mgr = handler_mgr

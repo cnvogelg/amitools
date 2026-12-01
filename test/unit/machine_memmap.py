@@ -5,10 +5,8 @@ from amitools.vamos.cfgcore import ConfigDict
 def machine_memmap_parse_config_test():
     machine = Machine()
     mm = MemoryMap(machine)
-    old_base = mm.get_old_dos_guard_base()
-    cfg = ConfigDict({"hw_access": "ignore", "old_dos_guard": True})
+    cfg = ConfigDict({"hw_access": "ignore"})
     assert mm.parse_config(cfg)
-    assert mm.get_old_dos_guard_base() != old_base
     assert mm.get_hw_access().mode == HWAccess.MODE_IGNORE
     assert mm.get_alloc()
 
@@ -20,9 +18,7 @@ def machine_memmap_rom_test(tmp_path):
     machine = Machine()
     try:
         mm = MemoryMap(machine)
-        cfg = ConfigDict(
-            {"hw_access": "emu", "old_dos_guard": False, "rom": str(rom_file)}
-        )
+        cfg = ConfigDict({"hw_access": "emu", "rom": str(rom_file)})
         assert mm.parse_config(cfg)
         hw = mm.get_hw_access()
         assert hw.rom == data
@@ -36,7 +32,7 @@ def machine_memmap_rom_fake_test():
     machine = Machine()
     try:
         mm = MemoryMap(machine)
-        cfg = ConfigDict({"hw_access": "emu", "old_dos_guard": False, "rom_fake": True})
+        cfg = ConfigDict({"hw_access": "emu", "rom_fake": True})
         assert mm.parse_config(cfg)
         hw = mm.get_hw_access()
         assert hw.rom is not None
@@ -58,7 +54,6 @@ def machine_memmap_rom_beats_fake_test(tmp_path, caplog):
         cfg = ConfigDict(
             {
                 "hw_access": "emu",
-                "old_dos_guard": False,
                 "rom": str(rom_file),
                 "rom_fake": True,
             }
@@ -78,7 +73,6 @@ def machine_memmap_rom_missing_test(tmp_path):
         cfg = ConfigDict(
             {
                 "hw_access": "emu",
-                "old_dos_guard": False,
                 "rom": str(tmp_path / "missing.rom"),
             }
         )
@@ -90,7 +84,7 @@ def machine_memmap_rom_missing_test(tmp_path):
 def machine_memmap_cleanup_stops_free_list_mirror_test():
     machine = Machine()
     mm = MemoryMap(machine)
-    cfg = ConfigDict({"hw_access": "ignore", "old_dos_guard": False})
+    cfg = ConfigDict({"hw_access": "ignore"})
     assert mm.parse_config(cfg)
     alloc = mm.get_alloc()
     mem_obj = alloc.alloc_memory(64)

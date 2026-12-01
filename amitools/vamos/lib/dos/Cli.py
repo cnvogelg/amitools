@@ -21,16 +21,21 @@ from amitools.vamos.libstructs import (
 )
 from amitools.vamos.libtypes import DosPacket, DosTag, TagList
 from amitools.vamos.log import log_dos, log_proc
+from amitools.vamos.libcore.bcpl import BCPL_FRAME_SIZE
 from amitools.vamos.machine import Code
 from amitools.vamos.machine.regs import (
     REG_A0,
     REG_A1,
     REG_A2,
+    REG_A3,
+    REG_A4,
     REG_A5,
     REG_A6,
     REG_D0,
     REG_D1,
     REG_D2,
+    REG_D3,
+    REG_D4,
 )
 from amitools.vamos.schedule import SchedulerEvent
 from amitools.vamos.task import Stack
@@ -50,6 +55,11 @@ from .ucli import CLI_EXTENDED_VERSION
 
 # the AmigaDOS V36 process table size returned by MaxCli()
 MAX_CLI = 256
+
+# the minimum stack RunCommand() gives a command (AROS ``PROC_STACKSIZE``);
+# the old BCPL CLI passes a stack of 0, but a BCPL command needs its initial
+# frame and local workspace at the bottom of a real stack
+PROC_STACKSIZE = 4096
 
 # the exec signal a dying child sends its parent (NP_NotifyOnDeath)
 SIGF_CHILD = 1 << 1
@@ -71,6 +81,39 @@ CLI_PROMPT_SIZE = 60
 CLI_COMMANDNAME_SIZE = 104
 CLI_COMMANDFILE_SIZE = 40
 CLI_SETNAME_SIZE = 80
+
+# In AmigaOS 1.x the CLI is addressed through the Global Vector: the GV
+# globals starting at index 134 (byte 0x218) are the leading CLI fields
+# (cli_Result2 .. cli_Background).  The old BCPL shells and C: commands read
+# and write them -- C:EndCLI, for instance, ends the shell by setting
+# cli_Background through GV[145].  vamos keeps the CLI in its own struct, so
+# the two views are mirrored around a BCPL command (see ``run_command``).
+GV_CLI_FIRST = 134
+GV_CLI_COUNT = 12  # cli_Result2, cli_SetName, ... cli_Background
+
+
+def _cli_to_gv(ctx, bcpl):
+    """seed the GV CLI globals from the CLI; return a restore snapshot"""
+    cli_addr = ctx.process.get_cli_struct()
+    if not cli_addr:
+        return None
+    before = []
+    for i in range(GV_CLI_COUNT):
+        val = ctx.mem.r32(cli_addr + i * 4)
+        before.append(val)
+        bcpl.set_slot(GV_CLI_FIRST + i, val)
+    return (cli_addr, before)
+
+
+def _gv_to_cli(ctx, bcpl, snapshot):
+    """copy CLI globals a BCPL command changed back into the CLI struct"""
+    if snapshot is None:
+        return
+    cli_addr, before = snapshot
+    for i in range(GV_CLI_COUNT):
+        val = bcpl.get_slot(GV_CLI_FIRST + i)
+        if val != before[i]:
+            ctx.mem.w32(cli_addr + i * 4, val)
 
 
 def _ami_proc(ctx):
@@ -590,16 +633,11 @@ def _spawn(dos, ctx, p):
         arg_addr = arg_mem.addr
         arg_len = len(p["arguments"])
 
-    odg_base = getattr(ctx, "odg_base", 0)
     start_regs = {
         REG_D0: arg_len,
         REG_A0: arg_addr,
-        # D2 holds the stack size and the old DOS register guard is installed in
-        # A2/A5/A6, exactly like a process vamos loaded from a seglist
+        # D2 holds the stack size
         REG_D2: p["stack_size"],
-        REG_A2: odg_base,
-        REG_A5: odg_base,
-        REG_A6: odg_base,
     }
     # the child is a process of its own: the scheduler runs it beside
     # its parent, and it is freed once its task ends (child_proc_event)
@@ -1341,15 +1379,27 @@ def run_sub_process(scheduler, runner, proc):
     return ret_code
 
 
-def run_sub_command(process, start_pc, args_ptr, args_len, stack_size, reg_d1=0):
+def run_sub_command(
+    process, start_pc, args_ptr, args_len, stack_size, reg_d1=0, bcpl_entry=None
+):
     """run a loaded command in the caller's task with a fresh stack
 
     This is the low-level runner shared by ``RunCommand()`` and the native
     shell branch of ``SystemTagList()``: the caller is overloaded with the
     command and gets its own stack, but no new task is created.
+
+    ``bcpl_entry`` is the ``START`` routine (``GV[1]``) of a BCPL command.
+    When given, the command is entered through the BCPL call-in with the BCPL
+    calling registers instead of the C ``D0/A0`` argument convention.
     """
     ctx = process.ctx
     alloc = ctx.alloc
+    if bcpl_entry is not None and stack_size < PROC_STACKSIZE:
+        # AROS RunCommand: "if(stacksize < PROC_STACKSIZE) stacksize =
+        # PROC_STACKSIZE".  The old BCPL CLI passes 0, but a BCPL command's
+        # initial frame and its local workspace live at the bottom of the
+        # stack, so it needs a real one.
+        stack_size = PROC_STACKSIZE
     new_stack = Stack.alloc(alloc, stack_size)
     task = process.proc.pr_Task
     # save old stack
@@ -1361,18 +1411,39 @@ def run_sub_command(process, start_pc, args_ptr, args_len, stack_size, reg_d1=0)
     # NOTE: the Manx fexec and BPCL mess is not (yet) setup here.
 
     try:
-        # new proc registers: d0=arg_len a0=arg_cptr
-        # d2=stack_size. This value is also in 4(sp), but various C
-        # programs rely on it being present (1.3-3.1 at least have it).
-        set_regs = {
-            REG_D0: args_len,
-            REG_D1: reg_d1,
-            REG_A0: args_ptr,
-            REG_D2: stack_size,
-            REG_A2: ctx.odg_base,
-            REG_A5: ctx.odg_base,
-            REG_A6: ctx.odg_base,
-        }
+        if bcpl_entry is not None:
+            # a BCPL command is entered through the call-in (AROS
+            # ``BCPL_thunk``): A4 is the entry, A1 the initial frame near the
+            # bottom of the new stack (the extra word leaves room for the
+            # caller's A4 slot the outermost BCPL_rts reads back at [A1-4]),
+            # A3 the exit stub and A5/A6 the trampolines.  A0 must be zero
+            # (BCPL uses it as the base of absolute addressing).
+            bcpl = ctx.dos_lib.bcpl
+            start_pc = bcpl.call_in_addr
+            set_regs = {
+                REG_D0: BCPL_FRAME_SIZE,
+                REG_D1: 0,
+                REG_D2: 0,
+                REG_D3: 0,
+                REG_D4: 0,
+                REG_A0: 0,
+                REG_A1: new_stack.get_lower() + 4,
+                REG_A2: bcpl.gv_base,
+                REG_A3: bcpl.exit_stub_addr,
+                REG_A4: bcpl_entry,
+                REG_A5: bcpl.jsr_addr,
+                REG_A6: bcpl.rts_addr,
+            }
+        else:
+            # new proc registers: d0=arg_len a0=arg_cptr
+            # d2=stack_size. This value is also in 4(sp), but various C
+            # programs rely on it being present (1.3-3.1 at least have it).
+            set_regs = {
+                REG_D0: args_len,
+                REG_D1: reg_d1,
+                REG_A0: args_ptr,
+                REG_D2: stack_size,
+            }
         get_regs = [REG_D0]
         code = Code(start_pc, new_stack.get_initial_sp(), set_regs, get_regs)
 
@@ -1575,6 +1646,22 @@ def run_command(dos, ctx, b_addr, stack, args, length):
     # round up the stack
     stack = (stack + 3) & -4
     prog_start = (abs(b_addr) << 2) + 4
+    # a BCPL command is entered through the BCPL call-in, not at its first
+    # byte: run the runtime binder over its segments and, when it bound the
+    # START routine (GV[1]), pass that entry to the runner.
+    bcpl_entry = None
+    dos_lib = getattr(ctx, "dos_lib", None)
+    bcpl = getattr(dos_lib, "bcpl", None)
+    if bcpl is not None:
+        info = ctx.seg_loader.get_info(abs(b_addr))
+        if (
+            info is not None
+            and getattr(info, "command", None) is None
+            and info.seglist is not None
+            and bcpl.install_segments(info.seglist)
+        ):
+            bcpl_entry = bcpl.get_start()
+            log_dos.info("RunCommand: BCPL command, START=%06x", bcpl_entry)
     # the running command sees its arguments in pr_Arguments and returns
     # through pr_ReturnAddr; both are restored afterwards (RKRM)
     proc = _ami_proc(ctx)
@@ -1586,9 +1673,19 @@ def run_command(dos, ctx, b_addr, stack, args, length):
         machine = getattr(ctx, "machine", None)
         if machine is not None:
             proc.pr_ReturnAddr.aptr = machine.get_run_exit_addr()
+    # the old BCPL CLI addresses its CommandLineInterface through the Global
+    # Vector: mirror the CLI fields into the GV while a BCPL command runs and
+    # copy back the ones it changed afterwards, so e.g. C:EndCLI's
+    # cli_Background/cli_CurrentInput writes reach the shell (see the helpers
+    # above).
+    gv_snapshot = _cli_to_gv(ctx, bcpl) if bcpl_entry is not None else None
     try:
-        ret_code = run_sub_command(ctx.process, prog_start, args, length, stack)
+        ret_code = run_sub_command(
+            ctx.process, prog_start, args, length, stack, bcpl_entry=bcpl_entry
+        )
     finally:
+        if gv_snapshot is not None:
+            _gv_to_cli(ctx, bcpl, gv_snapshot)
         if proc is not None:
             proc.pr_Arguments.aptr = old_args
             proc.pr_ReturnAddr.aptr = old_return
@@ -1597,9 +1694,7 @@ def run_command(dos, ctx, b_addr, stack, args, length):
         io_err = getattr(dos, "io_err", 0)
         input_fh.setbuf("")
         if saved_fh is not None:
-            fh_struct.fh_Buf.val, fh_struct.fh_Pos.val, fh_struct.fh_End.val = (
-                saved_fh
-            )
+            fh_struct.fh_Buf.val, fh_struct.fh_Pos.val, fh_struct.fh_End.val = saved_fh
         dos.io_err = io_err
     return ret_code
 

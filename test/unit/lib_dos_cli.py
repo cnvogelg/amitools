@@ -566,7 +566,7 @@ def lib_dos_cli_run_command_test(monkeypatch):
 
     calls = []
 
-    def fake_run(proc, prog_start, args, length, stack):
+    def fake_run(proc, prog_start, args, length, stack, bcpl_entry=None):
         ami_proc = ctx.process.get_ami_process()
         calls.append(
             (
@@ -577,6 +577,7 @@ def lib_dos_cli_run_command_test(monkeypatch):
                 stack,
                 ami_proc.pr_Arguments.aptr,
                 ami_proc.pr_ReturnAddr.aptr,
+                bcpl_entry,
             )
         )
         # the command sets its own IoErr; the flush must preserve it
@@ -586,14 +587,72 @@ def lib_dos_cli_run_command_test(monkeypatch):
     monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
     assert lib.RunCommand(ctx, 0x10, 8, DEST_ADDR, 4) == 7
     # the stack is rounded up and the seglist is resolved to its program start;
-    # pr_Arguments/pr_ReturnAddr are set while the command runs
-    assert calls == [(ctx.process, (0x10 << 2) + 4, DEST_ADDR, 4, 8, DEST_ADDR, 0x400)]
+    # pr_Arguments/pr_ReturnAddr are set while the command runs, and a plain C
+    # command is not entered through the BCPL call-in
+    assert calls == [
+        (ctx.process, (0x10 << 2) + 4, DEST_ADDR, 4, 8, DEST_ADDR, 0x400, None)
+    ]
     # the command line is pushed and cleared again
     assert input_fh.buf == ""
     # both process fields are restored, the command's IoErr survives the flush
     assert ctx.process.proc.pr_Arguments.aptr == 0x222
     assert ctx.process.proc.pr_ReturnAddr.aptr == 0
     assert lib.io_err == 42
+
+
+def lib_dos_cli_run_command_bcpl_test(monkeypatch):
+    mem = MockMemory()
+    cpu = MockCPU()
+    ctx = _make_ctx(mem, cpu)
+    lib = DosLibrary()
+    lib.seg_lists = {0x10: "prog"}
+
+    input_fh = SimpleNamespace(buf=None)
+    input_fh.setbuf = lambda s: setattr(input_fh, "buf", s)
+    ctx.process.get_input = lambda: input_fh
+    mem.w_cstr(DEST_ADDR, "arg1")
+
+    # a BCPL command's segments bind GV[1]; the shell must run the binder and
+    # enter the command through the BCPL call-in, not at its first byte
+    seglist = object()
+    ctx.seg_loader = SimpleNamespace(
+        get_info=lambda b_addr: SimpleNamespace(command=None, seglist=seglist)
+    )
+    bound = []
+
+    def install_segments(sl):
+        bound.append(sl)
+        return True
+
+    # run_command mirrors the CLI fields into the GV around a BCPL command
+    gv = {}
+
+    ctx.dos_lib = SimpleNamespace(
+        bcpl=SimpleNamespace(
+            install_segments=install_segments,
+            get_start=lambda: 0x500,
+            set_slot=lambda index, val: gv.__setitem__(index, val),
+            get_slot=lambda index: gv.get(index, 0),
+        )
+    )
+
+    calls = []
+
+    def fake_run(proc, prog_start, args, length, stack, bcpl_entry=None):
+        calls.append(bcpl_entry)
+        # a BCPL command that backgrounds the CLI (like C:EndCLI) writes
+        # cli_Background through the Global Vector
+        gv[145] = 1
+        return 7
+
+    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    assert lib.RunCommand(ctx, 0x10, 0, DEST_ADDR, 4) == 7
+    # the binder saw the command's seglist and the runner got its START entry
+    assert bound == [seglist]
+    assert calls == [0x500]
+    # the GV write reached the CLI struct (cli_Background is CLI long 11)
+    cli = CLIStruct(mem, ctx.process.get_cli_struct())
+    assert cli.cli_Background.val == 1
 
 
 def lib_dos_cli_run_command_unknown_test():

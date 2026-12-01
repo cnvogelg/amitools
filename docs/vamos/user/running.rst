@@ -42,8 +42,8 @@ Run a Shell
 -----------
 
 In addition to running regular Amiga executables, vamos is also able to run a
-real Amiga Shell. As a binary you need an original ``Shell-Seg`` from a modern
-AmigaOS (e.g. 3.9).
+real Amiga Shell. As a binary you need an original ``Shell-Seg``: either a
+modern C shell (2.x–3.2.1) or the old BCPL shell from AmigaOS 1.3.
 
 Run vamos with the ``-x`` switch (a shortcut for ``-M shell``) to start a shell:
 
@@ -61,6 +61,32 @@ name it explicitly:
 
 If available the shell reads the file ``S:Vamos-Startup`` as its startup
 configuration file.
+
+Old AmigaDOS (BCPL) programs
+----------------------------
+
+AmigaDOS 1.0–1.3 was written in BCPL, not C: its command-line tools and file
+system handlers do not ``jsr`` into a library but call through a *Global Vector*
+(GV) of function pointers and use the BCPL calling convention. ``vamos`` builds
+that Global Vector inside its ``dos.library``, so most old BCPL programs run
+unmodified:
+
+* the 1.3 ``Shell-Seg`` (the BCPL CLI), entered through the BCPL call-in;
+* 1.x ``C:`` commands that are BCPL programs (for example ``Echo`` and
+  ``Type``);
+* 1.x ``l/`` handlers mounted with ``GlobVec = 0`` (the BCPL default), for
+  example ``Ram-Handler``.
+
+The Global Vector is built by default. If you only run C/assembler binaries,
+``--no-globvec`` skips it and saves a little setup time and memory (see
+:doc:`options`).
+
+A BCPL process ends through the BCPL ``Exit``/``remProcess`` slot, so its exit
+code is the value it passes there (or whatever its ``START`` routine left in
+``D1``). The 1.3 shell has no built-in ``EndCLI``: it runs the BCPL ``C:EndCLI``
+command, which ends the shell by setting ``cli_Background`` through the Global
+Vector, exactly as on AmigaOS. A few other BCPL runtime slots are not
+implemented yet, notably ``readinput``.
 
 Usage examples
 --------------

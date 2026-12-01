@@ -13,7 +13,6 @@ def cfg_machine_dict_test():
         },
         "memmap": {
             "hw_access": "abort",
-            "old_dos_guard": True,
             "rom": None,
             "rom_fake": False,
         },
@@ -30,7 +29,6 @@ def cfg_machine_ini_test():
             "cpu": "68020",
             "ram_size": 512,
             "hw_access": "abort",
-            "old_dos_guard": True,
             "hw_exc": "zero_div:abort,bus:ignore",
             "rom_fake": True,
         }
@@ -49,7 +47,6 @@ def cfg_machine_ini_test():
         },
         "memmap": {
             "hw_access": "abort",
-            "old_dos_guard": True,
             "rom": None,
             "rom_fake": True,
         },
@@ -64,7 +61,6 @@ def cfg_machine_args_test():
         [
             "-C",
             "68020",
-            "--old-dos-guard",
             "-m",
             "512",
             "-H",
@@ -92,7 +88,6 @@ def cfg_machine_args_test():
         },
         "memmap": {
             "hw_access": "abort",
-            "old_dos_guard": True,
             "rom": "kick.rom",
             "rom_fake": True,
         },

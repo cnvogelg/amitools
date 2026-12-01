@@ -42,6 +42,8 @@ Features
 * Exec library support: tasks, signals, message ports, memory, devices,
   libraries and semaphores
 * A real Amiga Shell and many useful tracing, logging and profiling features
+* Support for old AmigaDOS 1.x BCPL programs: the 1.3 shell, BCPL ``C:``
+  commands and BCPL ``l/`` handlers (see :doc:`user/running`)
 
 First run
 ---------

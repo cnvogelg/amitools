@@ -40,6 +40,18 @@ DLT_DEVICE = 0
 # dol_GlobVec markers for C and assembler handlers (dos/dosextens.h)
 GLOBVEC_ASM = -2
 GLOBVEC_C = -1
+# old BCPL handler using the system GV but a shared device list
+GLOBVEC_BCPL_SHARED = -3
+
+
+def is_bcpl_globvec(value):
+    """does ``value`` select the old BCPL handler startup (``table:gvvalues``)?
+
+    ``0``/``-3`` are the BCPL system-GV types and ``>0`` a custom-GV BCPL
+    handler (deferred, treated as system-GV for now); ``-1``/``-2`` are the
+    C/assembler types.
+    """
+    return value >= 0 or value == GLOBVEC_BCPL_SHARED
 
 
 def _set_field(struct, name, value):

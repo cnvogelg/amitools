@@ -71,7 +71,8 @@ class FileLineCSource(CSource):
         if self.fh is not None:
             while True:
                 ch = self.fh.getc()
-                if ch == -1:
+                # -1 error, -2 EOF
+                if ch < 0:
                     break
                 res.append(ch)
                 if ch == 10:
@@ -95,7 +96,8 @@ class FileCSource:
         if self.fh is None:
             return None
         ch = self.fh.getc()
-        if ch == -1:
+        # FileHandle.getc() returns -1 on error and -2 on EOF
+        if ch < 0:
             self.last_ch = None
             return None
         else:

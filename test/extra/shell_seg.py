@@ -14,8 +14,12 @@ skips when its seg is missing.
 """
 
 import os
+import shutil
+import subprocess
 
 import pytest
+
+from bcpl_cmds import BCPL_DIR, ECHO_SHA1, ENDCLI_SHA1
 
 SHELL_SEG_DIR = "shell-seg"
 SHELL_SEG_VOL = "seg"
@@ -23,14 +27,18 @@ SHELL_SEG_VOL_ARG = "-V{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_DIR)
 
 PROMPT_ENDING = "\x0f0.SYS:> PROCESS 0 ENDING"
 
+# the 1.3 shell is a BCPL program and has no built-in EndCLI: it runs the BCPL
+# C:EndCLI command, which ends it by setting cli_Background.  The shell then
+# leaves its prompt loop and prints its own BCPL wording for an interactive
+# CLI (the trailing NUL is part of the BCPL prompt output).
+SHELL_SEG_1_3_ENDING = "\x0f0.SYS:> \x00CLI process 0 ending"
+
 # the return code the shell reports for its own "endcli" handling, per seg.
-# None means the seg does not yet run to completion in vamos, so its run is
-# pinned as xfail until that is fixed.
 SHELL_SEG_ENDCLI_RETCODE = {
     # a genuine BCPL program (its first long-word is a BCPL GV init offset):
-    # it needs the dos.library BCPL Global Vector plus the BCPL call/return
-    # trampolines, none of which vamos implements yet.
-    "Shell-Seg-1.3": None,
+    # it runs through the BCPL call-in and, with the BCPL C:EndCLI command in
+    # C:, leaves its prompt loop and ends through the BCPL Exit slot.
+    "Shell-Seg-1.3": 128,
     # 37.69/39.13/40.2/45.7+ are C programs with a BCPL-compatible entry
     # stub at seg+8; the stub returns through A6 (the BCPL return address),
     # which ShellProcess now points at the machine exit trap.
@@ -113,31 +121,106 @@ def _add_shell_seg_volume(vrun):
         vrun.add_volume_or_skip(SHELL_SEG_VOL, SHELL_SEG_DIR)
 
 
-def _run_shell_seg(vrun, name, stdin):
+def _run_shell_seg(vrun, name, stdin, extra_args=()):
     _add_shell_seg_volume(vrun)
     vrun.skip_if_prog_not_available(os.path.join(SHELL_SEG_DIR, name))
     seg = "{}:{}".format(SHELL_SEG_VOL, name)
     # the positional is ignored by the shell mode; the seg is named by
     # --shell-bin so the run goes through ShellProcess, not the binary path
-    return vrun.run_prog(seg, vargs=["-x", "--shell-bin", seg], stdin=stdin)
+    return vrun.run_prog(
+        seg, vargs=list(extra_args) + ["-x", "--shell-bin", seg], stdin=stdin
+    )
 
 
-def _shell_seg_param(name):
-    if SHELL_SEG_ENDCLI_RETCODE[name] is None:
-        return pytest.param(
-            name,
-            marks=pytest.mark.xfail(
-                reason="seg needs the BCPL runtime binder, which is not "
-                "implemented (see test/shell-seg/README.md)",
-            ),
+def _make_c_dir(tmp_path, src, name):
+    """expose a copied BCPL command as ``C:<name>`` (with the execute bit)."""
+    c_dir = tmp_path / "c"
+    c_dir.mkdir(exist_ok=True)
+    cmd = c_dir / name
+    shutil.copy(src, cmd)
+    os.chmod(cmd, 0o755)
+    return c_dir
+
+
+def _run_shell_seg_bounded(vrun, name, stdin, timeout, extra_args=()):
+    """run a shell seg in a subprocess for at most ``timeout`` seconds.
+
+    An in-process run cannot be interrupted, and the 1.3 BCPL shell loops
+    forever at end-of-input (it has no built-in EndCLI), so its test must not
+    go through ``vrun.run_prog``.  This launches vamos directly and returns
+    whatever the shell printed before the timeout killed it.
+    """
+    _add_shell_seg_volume(vrun)
+    vrun.skip_if_prog_not_available(os.path.join(SHELL_SEG_DIR, name))
+    seg = "{}:{}".format(SHELL_SEG_VOL, name)
+    args = (
+        [vrun.vamos_bin]
+        + list(vrun.vamos_args)
+        + list(extra_args)
+        + ["--no-ts", "-x", "--shell-bin", seg]
+    )
+    proc = subprocess.Popen(
+        args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    try:
+        stdout, stderr = proc.communicate(stdin.encode("latin-1"), timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        proc.kill()
+        proc.communicate()
+        stdout, stderr = exc.output, exc.stderr
+    return stdout.decode("latin-1"), (stderr or b"").decode("latin-1")
+
+
+def shell_seg_1_3_bcpl_command_test(vrun, tmp_path):
+    """the 1.3 BCPL shell runs a BCPL ``C:`` command.
+
+    ``echo hello`` is looked up in ``C:``, loaded and run through the shell's
+    ``runCommand`` (``GV[121]``), which enters the command via the BCPL
+    call-in instead of the C ``D0/A0`` convention.  The shell itself has no
+    built-in EndCLI (that is the separate ``C:EndCLI`` command, see
+    ``shell_seg_variant_endcli_test``), so this run is bounded: once the
+    command has produced its output the shell loops at end-of-input and is
+    killed.
+    """
+    _add_shell_seg_volume(vrun)
+    vrun.skip_if_prog_not_available(os.path.join(SHELL_SEG_DIR, "Shell-Seg-1.3"))
+    vrun.skip_if_prog_not_available(os.path.join(BCPL_DIR, "Echo-1.3"), ECHO_SHA1)
+    # the shell looks commands up in C:; expose the BCPL command there (with
+    # the execute bit set so the shell does not reject it)
+    c_dir = tmp_path / "c"
+    c_dir.mkdir()
+    cmd = c_dir / "Echo"
+    shutil.copy(os.path.join(BCPL_DIR, "Echo-1.3"), cmd)
+    os.chmod(cmd, 0o755)
+    stdout, stderr = _run_shell_seg_bounded(
+        vrun,
+        "Shell-Seg-1.3",
+        "echo hello\n",
+        timeout=5,
+        extra_args=["-Vc:" + str(c_dir)],
+    )
+    assert "\x0f0.SYS:> " in stdout
+    assert "hello\n" in stdout
+    assert stderr == ""
+
+
+@pytest.mark.parametrize("name", sorted(SHELL_SEG_ENDCLI_RETCODE))
+def shell_seg_variant_endcli_test(vrun, tmp_path, name):
+    if name == "Shell-Seg-1.3":
+        # the 1.3 shell is a BCPL program with no built-in EndCLI: give it the
+        # BCPL C:EndCLI command, which ends the shell by setting
+        # cli_Background through the Global Vector.
+        vrun.skip_if_prog_not_available(
+            os.path.join(BCPL_DIR, "EndCLI-1.3"), ENDCLI_SHA1
         )
-    return pytest.param(name)
-
-
-@pytest.mark.parametrize(
-    "name", [_shell_seg_param(n) for n in sorted(SHELL_SEG_ENDCLI_RETCODE)]
-)
-def shell_seg_variant_endcli_test(vrun, name):
+        c_dir = _make_c_dir(tmp_path, os.path.join(BCPL_DIR, "EndCLI-1.3"), "EndCLI")
+        retcode, stdout, stderr = _run_shell_seg(
+            vrun, name, "endcli\n", extra_args=["-Vc:" + str(c_dir)]
+        )
+        assert stdout == [SHELL_SEG_1_3_ENDING]
+        assert stderr == []
+        assert retcode == SHELL_SEG_ENDCLI_RETCODE[name]
+        return
     retcode, stdout, stderr = _run_shell_seg(vrun, name, "endcli\n")
     assert stdout == [PROMPT_ENDING]
     assert stderr == []

@@ -126,8 +126,8 @@ def send_pkt(dos, ctx, dp_addr, port_addr, reply_addr):
     return 0
 
 
-def do_pkt(dos, ctx, port_addr, action, arg1, arg2, arg3, arg4, arg5):
-    args = (arg1, arg2, arg3, arg4, arg5)
+def do_pkt(dos, ctx, port_addr, action, arg1, arg2, arg3, arg4, arg5, arg6=0, arg7=0):
+    args = (arg1, arg2, arg3, arg4, arg5, arg6, arg7)
     # one block holds the StandardPacket: message followed by packet
     mem = ctx.alloc.alloc_memory(
         MessageStruct.get_size() + DosPacketStruct.get_size(), label="DoPkt"
@@ -144,6 +144,8 @@ def do_pkt(dos, ctx, port_addr, action, arg1, arg2, arg3, arg4, arg5):
         pkt.arg3.val = args[2]
         pkt.arg4.val = args[3]
         pkt.arg5.val = args[4]
+        pkt.arg6.val = args[5]
+        pkt.arg7.val = args[6]
         reply_port = _proc_reply_port(ctx)
         _send_pkt(ctx, pkt_addr, port_addr, reply_port)
         # the handler replies synchronously while put_msg runs

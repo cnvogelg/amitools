@@ -27,6 +27,7 @@ log_doslist = logging.getLogger("doslist")
 log_handler = logging.getLogger("handler")
 
 log_dos = logging.getLogger("dos")
+log_bcpl = logging.getLogger("bcpl")
 log_exec = logging.getLogger("exec")
 log_utility = logging.getLogger("utility")
 log_math = logging.getLogger("math")
@@ -59,6 +60,7 @@ loggers = [
     log_segload,
     log_cmd,
     log_dos,
+    log_bcpl,
     log_exec,
     log_proc,
     log_prof,

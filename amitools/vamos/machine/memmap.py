@@ -12,7 +12,6 @@ class MemoryMap(object):
         self.ram_total = machine.get_ram_total()
         # options
         self.hw_access = None
-        self.dos_guard_base = 0xFF01DD05
         # init
         self._init_base_labels()
         # alloc
@@ -36,10 +35,6 @@ class MemoryMap(object):
         rom_fake = getattr(cfg, "rom_fake", False)
         if not self.setup_hw_access(hw_mode, rom, rom_fake):
             return False
-        # old dos guard
-        odg = cfg.old_dos_guard
-        if odg:
-            self.setup_old_dos_guard()
         if not self.validate():
             return False
         self.setup_ram_allocator()
@@ -55,7 +50,6 @@ class MemoryMap(object):
             log_mem_map.error("Too much RAM allocated with hw access enabled!")
             return False
         # ok!
-        log_mem_map.info("dos guard base: @%08x", self.dos_guard_base)
         return True
 
     def cleanup(self):
@@ -115,24 +109,12 @@ class MemoryMap(object):
         log_mem_map.info("loaded ROM '%s': %d bytes", rom_path, len(data))
         return data
 
-    def setup_old_dos_guard(self):
-        # create a guard memory for tracking invalid old dos access
-        raw_mem = self.machine.get_mem()
-        self.dos_guard_base = raw_mem.reserve_special_range()
-        if self.label_mgr:
-            label = LabelRange("old_dos guard", self.dos_guard_base, 0x10000)
-            self.label_mgr.add_label(label)
-            log_mem_map.info(label)
-
     def setup_ram_allocator(self):
         mem = self.machine.get_mem()
         mem_begin = 0x1000
         mem_size = self.ram_total - mem_begin
         log_mem_map.info("setup ram allocator: @%06x +%06x", mem_begin, mem_size)
         self.alloc = MemoryAlloc(mem, mem_begin, mem_size, self.label_mgr, alignment=8)
-
-    def get_old_dos_guard_base(self):
-        return self.dos_guard_base
 
     def get_hw_access(self):
         return self.hw_access

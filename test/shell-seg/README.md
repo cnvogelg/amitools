@@ -74,7 +74,7 @@ because that is what the amitools tests already use for `Shell-Seg`.
 
 | shell   | runs | exit code |
 |---------|------|-----------|
-| 1.3     | no   | —         |
+| 1.3     | yes  | 128       |
 | 37.69   | yes  | 46        |
 | 39.13   | yes  | 46        |
 | 40.2    | yes  | 44        |
@@ -90,6 +90,13 @@ BCPL return code (see RKRM-dos, "Runtime binding of BCPL programs").
 process cleanly.
 
 The 1.3 shell is a genuine BCPL program: its first long-word is a BCPL Global
-Vector init offset, so it needs the `dos.library` BCPL Global Vector and the
-BCPL call/return trampolines (`dl_A2`/`dl_A5`/`dl_A6`). None of that is
-implemented in vamos yet, so its test is marked `xfail`.
+Vector init offset, so it needs the `dos.library` BCPL Global Vector, the
+BCPL call/return trampolines (`dl_A2`/`dl_A5`/`dl_A6`) and the BCPL runtime
+library in the GV. `vamos` now builds all of that: the shell runs through the
+BCPL call-in, prints its interactive prompt (`\x0f0.SYS:> `) and loads and
+runs BCPL `C:` commands through `RunCommand` (`GV[121]`), which binds the
+command's segments and enters its `START` through the BCPL call-in
+(`test/extra/shell_seg.py::shell_seg_1_3_bcpl_command_test`). The shell has no
+built-in `EndCLI`: it runs the BCPL `C:EndCLI` command, which ends the shell by
+setting `cli_Background` through the Global Vector, so its
+`test/extra/shell_seg.py` case pins the resulting exit code (128).

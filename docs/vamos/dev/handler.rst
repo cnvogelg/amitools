@@ -318,8 +318,11 @@ Built-in handlers
         tried, then the first partition.
 
     ``globvec``
-        The handler's ``dol_GlobVec``: ``-1`` for a C handler, ``-2`` for an
-        assembler one. Overrides the value stored in the RDB driver.
+        The handler's ``dol_GlobVec``. ``-1`` selects a C handler and ``-2`` an
+        assembler one; ``0``, ``-3`` and any positive value select the old BCPL
+        handler startup (``table:gvvalues``), where the handler is entered
+        through the ``dos.library`` BCPL Global Vector with its startup
+        ``DosPacket`` in ``D1``. Overrides the value stored in the RDB driver.
 
     ``stack`` / ``priority``
         The handler process's stack size (default 4 KiB) and exec task priority.
@@ -329,6 +332,13 @@ Built-in handlers
     once the base libraries are open. When the mount name equals the partition's
     DOS device name the manager *adopts* the ``--disk`` node instead of creating
     a second one. A handler that fails to start aborts vamos with a setup error.
+
+    A BCPL handler shares the single system Global Vector, so only one BCPL
+    handler can be active at a time (the entry is captured when it starts). A
+    1.x BCPL handler answers ``ACTION_DIE`` with ``ERROR_OBJECT_IN_USE`` because
+    it keeps its volume; unlike the C path there is no caller-side handle to
+    release and retry with, so the manager logs a warning and forces the
+    teardown.
 
 
 Writing a handler

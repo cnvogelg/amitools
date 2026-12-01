@@ -1,18 +1,25 @@
 from amitools.vamos.libstructs.dos import DosPacketStruct
 from amitools.vamos.libstructs.exec_ import MessageStruct
 from amitools.vamos.handler import DosProtection, HandlerError, HostFileSysHandler
+from amitools.vamos.libcore.bcpl import BCPL_FRAME_SIZE
 from amitools.vamos.log import log_proc
 from amitools.vamos.machine.regs import (
     REG_D0,
     REG_D1,
     REG_D2,
+    REG_D3,
+    REG_D4,
     REG_A0,
+    REG_A1,
     REG_A2,
+    REG_A3,
+    REG_A4,
     REG_A5,
     REG_A6,
 )
 from amitools.vamos.path.amipath import AmiPath
 from amitools.vamos.task import DosProcess
+from .bcpl import GV_CLIINIT
 from .ucli import MicroCLI
 
 
@@ -62,15 +69,23 @@ class ProcessBase(DosProcess):
         self.init_environment(arg_str, input_fh)
 
         # create the DosProcess
+        start_regs = self._get_start_regs(stack_size)
         super().__init__(
             ctx.machine,
             ctx.alloc,
             self.bin_basename,
             stack_size=stack_size,
             start_pc=self.prog_start,
-            start_regs=self._get_start_regs(stack_size),
+            start_regs=start_regs,
             return_regs=[REG_D0],
         )
+        if self.is_bcpl:
+            # the BCPL frame pointer starts near the bottom of the process
+            # stack, which only exists once ExecTask allocated it.  The Code
+            # holds this dict by reference, so the update is picked up.  The
+            # extra word leaves room for the caller's A4 slot that the
+            # outermost BCPL_rts reads back at [A1-4].
+            start_regs[REG_A1] = self.stack.get_lower() + 4
 
         self.init_cli_struct(input_fh, output_fh, self.bin_basename)
         self.init_task_struct(input_fh, output_fh)
@@ -192,9 +207,23 @@ class ProcessBase(DosProcess):
         return bool(prot.mask & DosProtection.FIBF_SCRIPT)
 
     def _setup_entry(self):
-        # a single binary is entered at the start of its first segment;
-        # ShellProcess overrides this to use the BCPL call-in at +8
-        pass
+        # run the BCPL runtime binder over the segments: it is a no-op for a
+        # C/assembler binary (the C shells have a first longword of 0).  If it
+        # bound GV[1] for this seglist the process is a BCPL program and is
+        # entered through the BCPL call-in instead of its first byte;
+        # ShellProcess extends this for its C-only +8 entry stub.
+        self.is_bcpl = False
+        self.bcpl_entry = None
+        bcpl = getattr(self.ctx.dos_lib, "bcpl", None)
+        if bcpl is None or getattr(self.bin_seg_info, "command", None) is not None:
+            return
+        if bcpl.install_segments(self.bin_seg_info.seglist):
+            self.is_bcpl = True
+            self.bcpl_entry = bcpl.get_start()
+            self.prog_start = bcpl.call_in_addr
+            log_proc.info(
+                "BCPL process: start=%06x gv=%06x", self.bcpl_entry, bcpl.gv_base
+            )
 
     def unload_binary(self):
         self.ctx.seg_loader.unload_seglist(self.bin_seg_list)
@@ -230,16 +259,48 @@ class ProcessBase(DosProcess):
 
     # ----- scheduler task setup -----
     def _get_start_regs(self, stack_size):
+        # a BCPL process gets the BCPL calling registers and is entered through
+        # the call-in; the C/assembler path keeps the startup registers below
+        if self.is_bcpl:
+            return self._get_bcpl_start_regs()
         regs = {}
         self._add_program_regs(regs)
         # d2=stack_size.  this value is also in 4(sp) (see Process.init_stack), but
         # various C programs rely on it being present (1.3-3.1 at least have it).
         regs[REG_D2] = stack_size
-        # fill old dos regs with guard
-        regs[REG_A2] = self.ctx.odg_base
-        regs[REG_A5] = self.ctx.odg_base
-        regs[REG_A6] = self.ctx.odg_base
         return regs
+
+    def _get_bcpl_start_regs(self):
+        """registers for the BCPL call-in (AROS ``BCPL_RunHandler``).
+
+        ``A1`` (the initial frame) is filled in later, once the process stack
+        exists; ``A3`` is the call-in's exit stub, so the first ``BCPL_rts``
+        leaves the process cleanly.
+
+        ``A0`` is **zero**: BCPL uses it as the base of absolute addressing
+        (``(A0,Dn.l)``), so it must not leak from a previous process.  AROS
+        makes the same assumption (``bcpl.S``: "A0 is 0, as BCPL code expects
+        it").
+        """
+        bcpl = self.ctx.dos_lib.bcpl
+        return {
+            REG_D0: BCPL_FRAME_SIZE,
+            REG_D1: self._bcpl_start_arg(),
+            REG_D2: 0,
+            REG_D3: 0,
+            REG_D4: 0,
+            REG_A0: 0,
+            REG_A2: bcpl.gv_base,
+            REG_A3: bcpl.exit_stub_addr,
+            REG_A4: self.bcpl_entry,
+            REG_A5: bcpl.jsr_addr,
+            REG_A6: bcpl.rts_addr,
+        }
+
+    def _bcpl_start_arg(self):
+        # a plain BCPL command gets a zero startup packet; ShellProcess and the
+        # BCPL handlers pass the DosPacket BPTR in D1 instead
+        return 0
 
     def _add_program_regs(self, regs):
         # the concrete processes add their startup registers: BinProcess
@@ -392,11 +453,12 @@ class BinProcess(ProcessBase):
 class ShellProcess(ProcessBase):
     """run a shell segment, e.g. ``L:shell-seg`` (the ``shell`` mode).
 
-    The shell counterpart of ``BinProcess``: the entry point is the BCPL
-    call-in at seglist ``+8``, the shell receives a startup ``DosPacket`` in
-    D1 instead of an argument string in D0/A0, ``cli_CurrentInput`` is
-    redirected to ``S:Vamos-Startup`` when that file exists, and A6 holds the
-    BCPL return address the entry stub returns through.
+    The shell counterpart of ``BinProcess``: a BCPL shell is entered through
+    the BCPL call-in, a C/assembler shell through the BCPL-compatible entry
+    stub at seglist ``+8``.  The shell receives a startup ``DosPacket`` in D1
+    instead of an argument string in D0/A0, ``cli_CurrentInput`` is redirected
+    to ``S:Vamos-Startup`` when that file exists, and A6 holds the BCPL return
+    address the entry stub returns through.
     """
 
     def __init__(
@@ -422,11 +484,13 @@ class ShellProcess(ProcessBase):
         )
 
     def _setup_entry(self):
-        # THOR: If this is a shell, then the seglist requires BCPL linkage and
-        # initialization of the GlobVec. Fortunately, for the 3.9 shell all
-        # this magic is not really required, and the BCPL call-in (we use) is
-        # at offset +8
-        self.prog_start += 8
+        # A BCPL shell is entered through the call-in set up by the base
+        # class (GV[1]).  A C/assembler shell (e.g. 3.1.4) has a
+        # BCPL-compatible entry stub at offset +8 instead: THOR's note -- for
+        # the 3.9 shell the BCPL call-in we use is at +8.
+        super()._setup_entry()
+        if not self.is_bcpl:
+            self.prog_start += 8
         self.shell_start = self.prog_start
 
     def init_environment(self, arg_str, input_fh):
@@ -440,13 +504,20 @@ class ShellProcess(ProcessBase):
 
     def _get_start_regs(self, stack_size):
         regs = super()._get_start_regs(stack_size)
+        if self.is_bcpl:
+            # the BCPL call-in already carries A6 = BCPL_rts
+            return regs
         # A BCPL shell returns through the address in A6: the BCPL startup
         # stub ends with "jmp (a6)" and A6 is the address of the BCPL return
         # code (see RKRM-dos "Runtime binding of BCPL programs").  Point it
         # at the machine's exit trap so the shell leaves the process cleanly
-        # instead of jumping into odg_base.
+        # rather than returning through an uninitialized A6.
         regs[REG_A6] = self.ctx.machine.get_run_exit_addr()
         return regs
+
+    def _bcpl_start_arg(self):
+        # a BCPL shell receives its startup DosPacket BPTR in D1 (RKRM)
+        return self.shell_packet.addr >> 2
 
     def _add_program_regs(self, regs):
         # thor: If we run a shell through vamos, then BPCL places the BPTR to
@@ -483,7 +554,7 @@ class ShellProcess(ProcessBase):
         )
         shell_packet = self.shell_packet
         shell_message = self.shell_message
-        shell_packet.dp_Type.val = 1  # indicate RUN
+        shell_packet.dp_Type.val = self._shell_packet_type()
         shell_packet.dp_Res2.val = 0  # indicate correct startup
         shell_packet.dp_Res1.val = 0  # indicate RUN
         shell_packet.dp_Link.aptr = self.shell_message.addr
@@ -495,6 +566,19 @@ class ShellProcess(ProcessBase):
             self.shell_message.addr,
             self.shell_port,
         )
+
+    def _shell_packet_type(self):
+        """the startup packet's ``dp_Type``.
+
+        A C/assembler shell reads it as the ``RUN`` indicator (``1``).  A BCPL
+        shell (1.x) instead reads it as a pointer to a BCPL ``CliInit`` routine
+        and calls it with the packet; the GV's ``CliInit`` slot is exactly that
+        routine (AROS plants ``BCPL_CliInit_*`` here for the same reason).
+        """
+        if self.is_bcpl:
+            bcpl = self.ctx.dos_lib.bcpl
+            return bcpl.get_slot(GV_CLIINIT)
+        return 1
 
     def free_shell_packet(self):
         if self.shell_message is not None:

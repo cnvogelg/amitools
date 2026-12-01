@@ -198,6 +198,7 @@ def main(
             display_aspect=mp.get_display_dict().display.aspect,
             display_backend=mp.get_display_dict().display.backend,
             display_output=mp.get_display_dict().display.output,
+            globvec=mp.get_dos_dict().dos.globvec,
         )
         if not slm.parse_config(lib_cfg):
             log_main.error("lib manager setup failed!")

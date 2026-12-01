@@ -2,6 +2,7 @@ from .log import LogParser
 from .path import PathParser
 from .command import CommandParser
 from .disk import DiskParser
+from .dos import DosParser
 from .libs import LibsParser
 from .trace import TraceParser
 from .machine import MachineParser
@@ -15,6 +16,7 @@ __all__ = [
     "CommandParser",
     "DiskParser",
     "DisplayParser",
+    "DosParser",
     "LibsParser",
     "LogParser",
     "MachineParser",

@@ -4,6 +4,7 @@
 
 ### vamos
 
+* Added support for old AmigaDOS (BCPL) programs: `dos.library` now builds the system Global Vector and the BCPL call/return trampolines, so the 1.3 BCPL `Shell-Seg`, BCPL `C:` commands (`Echo`, `Type`, `EndCLI`) and BCPL `l/` handlers mounted with `GlobVec = 0` (e.g. `Ram-Handler`) run unmodified; added `--no-globvec` to skip the Global Vector, and removed the obsolete `--old-dos-guard`
 * Added `-F`/`--floppy` to expose floppy images (ADF/ADZ) as `DF0:`..`DF3:` through `trackdisk.device`, with per-image `unit=`, `rw`/`ro`, `name=` and raw geometry options; floppies are read-only by default and a native handler can mount `DFx:` too
 * Added a `?ro` option to `hostfs` volumes to mount them read-only: reads work as usual, but every mutating operation fails with `ERROR_WRITE_PROTECTED` and the volume reports itself as write protected
 

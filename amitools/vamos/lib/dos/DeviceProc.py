@@ -58,6 +58,10 @@ def _new_devproc(dos, ctx, name, port, lock, flags, devnode=0):
 
 def get_device_proc(dos, ctx, name_ptr, last_devproc):
     name = ctx.mem.r_cstr(name_ptr)
+    return _lookup_device_proc(dos, ctx, name, last_devproc)
+
+
+def _lookup_device_proc(dos, ctx, name, last_devproc):
     uname = name.upper()
 
     # "*" enumerates every entry of the DOS device list, returning the
@@ -203,20 +207,43 @@ def free_device_proc(dos, ctx, addr):
 
 
 def device_proc(dos, ctx, dev_name):
+    """dos.library ``DeviceProc`` (BCPL slot 102 / V29).
+
+    Returns the packet port of the handler serving ``dev_name``.  Like
+    AmigaDOS the *lock* to the device/assign directory is left in ``IoErr``
+    (the old BCPL CLI reads it back with ``Res2(0)`` to ``setCurrentDir``
+    before searching a device such as ``C:``).
+    """
     if not dev_name:
         dos.setioerr(ctx, ERROR_REQUIRED_ARG_MISSING)
         return 0
     abs_name = dos.path_mgr.ami_abs_path(dos.get_current_dir(ctx), dev_name)
     volume = str(dos.path_mgr.ami_volume_of_path(abs_name) or dev_name)
     volume = volume.rstrip(":")
+    # an assign or volume publishes its directory lock through IoErr
+    lock = None
+    dos_list = getattr(dos, "dos_list", None)
+    if dos_list is not None and volume:
+        entry = dos_list.get_entry_by_name(volume)
+        if entry is not None and entry.locks:
+            lock = entry.locks[0]
     dispatcher = (
         dos.handler_mgr.get_dispatcher(volume) if dos.handler_mgr is not None else None
     )
+    if dispatcher is None and lock is not None and lock.handler is not None:
+        dispatcher = getattr(lock.handler, "dispatcher", None)
     if dispatcher is None:
         log_dos.warning("DeviceProc('%s'): no handler", dev_name)
         dos.setioerr(ctx, ERROR_OBJECT_NOT_FOUND)
         return 0
-    log_dos.info("DeviceProc('%s') -> port %06x", dev_name, dispatcher.port)
+    lock_bptr = lock.b_addr if lock is not None else 0
+    dos.setioerr(ctx, lock_bptr)
+    log_dos.info(
+        "DeviceProc('%s') -> port %06x lock %06x",
+        dev_name,
+        dispatcher.port,
+        lock_bptr,
+    )
     return dispatcher.port
 
 

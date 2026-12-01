@@ -261,6 +261,20 @@ def lib_dos_fileio_ungetc_eof_empty_test(env):
     assert env.lib.UnGetC(env.ctx, fh.b_addr, 0xFFFFFFFF) == -1
 
 
+def lib_dos_fileio_ungetc_last_char_test(env):
+    # AmigaDOS UnGetC(fh, EOF/-1) pushes the last character read back; the
+    # BCPL runtime relies on this for rdch/unrdch and readn.
+    fh = env.make_file(b"AB")
+    assert env.lib.FGetC(env.ctx, fh.b_addr) == ord("A")
+    assert env.lib.UnGetC(env.ctx, fh.b_addr, 0xFFFFFFFF) == ord("A")
+    assert env.lib.FGetC(env.ctx, fh.b_addr) == ord("A")
+    assert env.lib.FGetC(env.ctx, fh.b_addr) == ord("B")
+
+    # nothing read yet -> no-op
+    empty = env.make_file(b"")
+    assert env.lib.UnGetC(env.ctx, empty.b_addr, 0xFFFFFFFF) == -1
+
+
 # ----- FRead / FWrite -----
 
 

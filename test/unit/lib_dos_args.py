@@ -123,6 +123,40 @@ def lib_dos_args_readargs_switch_test():
     assert mem.r32(array + 8) == 0xFFFFFFFF
 
 
+def lib_dos_args_readargs_empty_field_test():
+    # an empty template field is a valid unnamed positional argument: the
+    # leading ',' in the 1.3 ``c/Echo`` template makes field 0 the string.
+    lib, ctx, mem, _cpu = _make_lib(b"hello\n")
+    mem.w_cstr(0x400, ",NOLINE/S,FIRST/K,LEN/K")
+    array = 0x500
+    mem.clear_block(array, 4 * 4, 0)
+
+    rdargs = lib.ReadArgs(ctx, 0x400, array, 0)
+    assert rdargs != 0
+    assert lib.io_err == 0
+    assert mem.r_cstr(mem.r32(array)) == "hello"
+    # the /S switch and the two absent /K keywords stay unset
+    assert mem.r32(array + 4) == 0
+    assert mem.r32(array + 8) == 0
+    assert mem.r32(array + 12) == 0
+
+
+def lib_dos_args_readargs_empty_field_keywords_test():
+    # the same template with the switch and keywords supplied
+    lib, ctx, mem, _cpu = _make_lib(b"hello NOLINE FIRST=7 LEN=5\n")
+    mem.w_cstr(0x400, ",NOLINE/S,FIRST/K,LEN/K")
+    array = 0x500
+    mem.clear_block(array, 4 * 4, 0)
+
+    rdargs = lib.ReadArgs(ctx, 0x400, array, 0)
+    assert rdargs != 0
+    assert lib.io_err == 0
+    assert mem.r_cstr(mem.r32(array)) == "hello"
+    assert mem.r32(array + 4) == 0xFFFFFFFF
+    assert mem.r_cstr(mem.r32(array + 8)) == "7"
+    assert mem.r_cstr(mem.r32(array + 12)) == "5"
+
+
 def lib_dos_args_readargs_missing_required_test():
     # an empty command line leaves the /A arguments unset
     lib, ctx, mem, _cpu = _make_lib(b"\n")

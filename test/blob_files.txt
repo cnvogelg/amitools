@@ -43,3 +43,12 @@ shell-seg/Shell-Seg-47.48
 
 # --- CLI (AmigaOS 3.2.3) -- see test/cli/README.md -------------------------
 cli/C
+
+# --- BCPL (AmigaOS 1.3) -- see test/bcpl/README.md -------------------------
+bcpl/Newcon-Handler-1.3
+bcpl/Aux-Handler-1.3
+bcpl/Port-Handler-1.3
+bcpl/Ram-Handler-1.3
+bcpl/Echo-1.3
+bcpl/Type-1.3
+bcpl/EndCLI-1.3

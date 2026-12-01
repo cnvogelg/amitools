@@ -18,7 +18,7 @@ def context():
     stack = Stack.alloc(alloc, 4096)
     process_struct.pr_Task.tc_SPLower.aptr = stack.get_lower()
     process_struct.pr_Task.tc_SPUpper.aptr = stack.get_upper()
-    ctx = SimpleNamespace(alloc=alloc, odg_base=0)
+    ctx = SimpleNamespace(alloc=alloc)
     process = SimpleNamespace(ctx=ctx, proc=process_struct)
     yield SimpleNamespace(
         process=process,

@@ -345,13 +345,6 @@ Machine and hardware
 
         vamos -H abort myprog
 
-``--old-dos-guard``
-    Reserve memory used to detect access to BCPL addresses.
-
-    .. code-block:: text
-
-        vamos --old-dos-guard myprog
-
 ``--rom FILE``
     Load a Kickstart ROM image and serve its bytes from the ROM window at
     $F80000-$FFFFFF. By default that window reads as zero. Some programs and
@@ -394,6 +387,16 @@ Libraries and devices
         vamos -O icon.library=mode:off,version:40 myprog
 
     See :doc:`../dev/lib` for the library modes and the config-file sections.
+
+``--no-globvec``
+    Do not build the BCPL Global Vector in ``dos.library``. Old AmigaDOS 1.x
+    BCPL programs (the 1.x ``CLI``/``Shell-Seg``, BCPL ``l/`` handlers and most
+    1.x ``C:`` commands) need it; when you only run C/assembler binaries,
+    skipping it saves a little setup time and memory.
+
+    .. code-block:: text
+
+        vamos --no-globvec myprog
 
 Every handler is reachable through its own packet port, so every file system
 volume -- a host directory or an in-memory ``ram`` volume -- has a DOS device

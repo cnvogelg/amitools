@@ -51,7 +51,6 @@ class MachineParser(Parser):
             },
             "memmap": {
                 "hw_access": Value(str, "emu", enum=hw_access),
-                "old_dos_guard": False,
                 "rom": Value(str, None),
                 "rom_fake": False,
             },
@@ -91,11 +90,6 @@ class MachineParser(Parser):
                     action="store",
                     help="What to do on direct HW access? (emu,ignore,abort,disable)",
                 ),
-                "old_dos_guard": Argument(
-                    "--old-dos-guard",
-                    action="store_true",
-                    help="Reserve memory range to track access to BCPL addrs",
-                ),
                 "rom": Argument(
                     "--rom",
                     action="store",
@@ -117,7 +111,6 @@ class MachineParser(Parser):
             },
             "memmap": {
                 "hw_access": "hw_access",
-                "old_dos_guard": "old_dos_guard",
                 "rom": "rom",
                 "rom_fake": "rom_fake",
             },

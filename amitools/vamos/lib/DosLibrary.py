@@ -31,6 +31,8 @@ from .dos.Stdio import StdioMixin
 from .dos.Timer import TimerMixin
 from .dos.Var import VarMixin
 from .dos.Volume import VolumeMixin
+from .dos.bcpl import BcplGlobVec
+from .dos.bcpl_runtime import BcplRuntime
 
 
 class DosLibrary(
@@ -81,6 +83,9 @@ class DosLibrary(
         # used before setup_lib() (e.g. by tests or a bare LibProxy)
         self.record_locks = RecordLock.RecordLockManager(self)
         self.handler_mgr = None
+        # BCPL Global Vector and trampolines; built in setup_lib()
+        self.bcpl = None
+        self.bcpl_runtime = None
 
     def get_struct_def(self):
         return DosLibraryStruct
@@ -104,6 +109,20 @@ class DosLibrary(
         self.global_vars = {}
         self.record_locks = RecordLock.RecordLockManager(self)
         self.lib_struct = DosLibraryStruct(ctx.mem, base_addr)
+        # build the BCPL system Global Vector and trampolines (AROS PatchDOS
+        # does the same at dos.library init); publish them via the DOS base.
+        # --no-globvec skips this for programs that never use BCPL.
+        if getattr(ctx, "globvec", True):
+            self.bcpl = BcplGlobVec(ctx.alloc, ctx.machine.get_traps(), ctx.cpu)
+            gv_base = self.bcpl.setup(base_addr, ctx.machine.get_run_exit_addr())
+            self.lib_struct.dl_GV.aptr = gv_base
+            self.lib_struct.dl_A2.val = 0
+            self.lib_struct.dl_A5.val = self.bcpl.jsr_addr
+            self.lib_struct.dl_A6.val = self.bcpl.rts_addr
+            # fill the GV with the BCPL runtime library and the BCPL entry
+            # points of the DOS functions (AROS PatchDOS does the same)
+            self.bcpl_runtime = BcplRuntime(ctx, self, self.bcpl)
+            self.bcpl_runtime.setup()
         # setup RootNode
         self.root_struct = ctx.alloc.alloc_astruct(RootNodeStruct, label="RootNode")
         self.root_node = self.root_struct
@@ -175,3 +194,7 @@ class DosLibrary(
         self.root_struct.free()
         # free DosInfo
         self.dos_info.free()
+        # free the BCPL Global Vector and trampolines
+        if self.bcpl is not None:
+            self.bcpl.free()
+            self.bcpl = None
