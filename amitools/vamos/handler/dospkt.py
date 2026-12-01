@@ -48,6 +48,23 @@ whose wait was given up may still be answered later.
   several host threads are serialized by a lock. The pump runs on the calling
   thread, so an embedder whose emulation is bound to one thread calls from
   that thread.
+
+64-bit packets
+--------------
+
+AmigaOS 4 seeks and sizes files past 2 GiB with four packets
+(``ACTION_CHANGE_FILE_POSITION64`` to ``ACTION_GET_FILE_SIZE64``) that travel
+in a ``struct DosPacket64`` (``dos/dosextens.h`` of the AmigaOS 4 SDK,
+``dos/dos64.h`` of AROS). It keeps the first three fields of a ``DosPacket``,
+then has ``dp_Res0`` and ``dp_Res2`` where a ``DosPacket`` has ``dp_Res1`` and
+``dp_Res2``, and puts its 64-bit ``dp_Res1``, ``dp_Arg2`` and ``dp_Arg5`` at
+8-byte offsets, 64 bytes in all. The sender presets ``dp_Res0`` to
+``DP64_INIT``. A handler that knows the packet leaves it there; one that
+doesn't answers as for any unknown packet and writes its 32-bit result over
+it. Any handler, a 68k one included, may implement these packets:
+SmartFilesystem 1.279 and pfs3aio built with ``LARGE_FILE_SIZE`` do.
+:meth:`DosPktHandler.do_packet64` sends one and returns ``dp_Res0``, the
+64-bit ``dp_Res1`` and ``dp_Res2``.
 """
 
 import threading
@@ -100,6 +117,19 @@ def _field(struct, name):
     return struct.sdef.find_field_def_by_name(name)
 
 
+def _w64(mem, addr, value):
+    """write a signed or unsigned 64-bit value, big-endian"""
+    value &= 0xFFFFFFFFFFFFFFFF
+    mem.w32(addr, value >> 32)
+    mem.w32(addr + 4, value & 0xFFFFFFFF)
+
+
+def _r64s(mem, addr):
+    """read a signed 64-bit value, big-endian"""
+    value = (mem.r32(addr) << 32) | mem.r32(addr + 4)
+    return value - (1 << 64) if value & (1 << 63) else value
+
+
 # a packet goes out once per handler call, so the transport reads and writes
 # its fields directly instead of through struct wrappers
 _MN_NODE = _field(MessageStruct, "mn_Node")
@@ -119,9 +149,32 @@ _MSG_SIZE = MessageStruct.get_size()
 # a StandardPacket: the Message, then the DosPacket
 _STDPKT_SIZE = _MSG_SIZE + DosPacketStruct.get_size()
 
+# struct DosPacket64 (see the module documentation); its padding puts the
+# 64-bit fields at 8-byte offsets whatever the compiler's alignment
+_DP64_RES0 = 12
+_DP64_RES2 = 16
+_DP64_RES1 = 24
+_DP64_ARG1 = 32
+_DP64_ARG2 = 40
+_DP64_ARG3 = 48
+_DP64_ARG4 = 52
+_DP64_ARG5 = 56
+_DP64_SIZE = 64
+_STDPKT64_SIZE = _MSG_SIZE + _DP64_SIZE
+# a reply is read through the DosPacket offsets until its kind is known
+assert (_DP_RES1, _DP_RES2) == (_DP64_RES0, _DP64_RES2)
+
+# preset in a DosPacket64's dp_Res0: a handler that knows the packet leaves
+# it, one that doesn't writes its 32-bit dp_Res1 over it
+DP64_INIT = -3
+
 
 class _StdPacket:
-    """a StandardPacket of :meth:`DosPktHandler.do_packet`, kept for reuse"""
+    """a StandardPacket of :meth:`DosPktHandler.do_packet` or
+    :meth:`~DosPktHandler.do_packet64`, kept for reuse
+
+    Each one has room for a DosPacket64, so one pool serves both kinds: a
+    handler reads only the DosPacket of a classic packet."""
 
     __slots__ = ("mem_obj", "pool")
 
@@ -149,16 +202,19 @@ class PacketTimeout(HandlerError):
 class _InFlight:
     """a packet put on the handler port and not yet answered"""
 
-    def __init__(self, pkt_addr, action, args, msg):
+    def __init__(self, pkt_addr, action, args, msg, dp64=False):
         self.pkt_addr = pkt_addr
         self.action = action
         self.args = args
         self.msg = msg
+        # a DosPacket64: its reply has dp_Res0 and a 64-bit dp_Res1
+        self.dp64 = dp64
         # what the packet's memory belongs to once it is abandoned: the
         # _PacketCall, or the packet struct of a packet nobody waits for
         self.owned = None
         self.replied = False
         self.abandoned = False
+        self.res0 = 0
         self.res1 = 0
         self.res2 = 0
 
@@ -208,7 +264,8 @@ class DosPktHandler(PacketHandler):
         self._in_flight = {}
         # structs kept while an abandoned packet points to them
         self._deferred = []
-        # StandardPackets of do_packet() that no packet in flight uses
+        # StandardPackets of do_packet() and do_packet64() that no packet in
+        # flight uses, each with room for a DosPacket64
         self._stdpkts = []
         self._lock = threading.RLock()
 
@@ -302,21 +359,70 @@ class DosPktHandler(PacketHandler):
             raise ValueError("a DosPacket has %d arguments" % _NUM_ARGS)
         words = tuple(value & 0xFFFFFFFF for value in args)
         words += (0,) * (_NUM_ARGS - len(words))
+
+        def fill(mem, pkt_addr):
+            for index, value in enumerate(words):
+                mem.w32(pkt_addr + _DP_ARG1 + 4 * index, value)
+
+        entry = self._send_stdpkt(action, words, fill, dp64=False)
+        return entry.res1, entry.res2
+
+    def do_packet64(self, action, arg1=0, arg2=0, arg3=0, arg4=0, arg5=0):
+        """send a DosPacket64; return ``(dp_Res0, dp_Res1, dp_Res2)``
+
+        For AmigaOS 4's 64-bit packets, such as ``ACTION_GET_FILE_SIZE64``
+        (see the module documentation). ``arg2`` and ``arg5`` are 64-bit
+        values, the others 32-bit ones, each signed or unsigned.
+
+        ``dp_Res0`` goes out as ``DP64_INIT``. It comes back as ``DP64_INIT``
+        from a handler that took the packet as a DosPacket64, and ``dp_Res1``
+        is then its 64-bit result, signed, so a failure reads -1. From any
+        other handler, ``dp_Res0`` holds its 32-bit result and ``dp_Res1``
+        means nothing. As with :meth:`do_packet`, the results come back as
+        they are, and a wait that ends without a reply raises. Only ``arg1``,
+        ``arg3`` and ``arg4`` can name memory for :meth:`holds`: the 64-bit
+        arguments are positions and sizes.
+        """
+        words = (arg1 & 0xFFFFFFFF, arg3 & 0xFFFFFFFF, arg4 & 0xFFFFFFFF)
+
+        def fill(mem, pkt_addr):
+            mem.w32s(pkt_addr + _DP64_RES0, DP64_INIT)
+            mem.w32(pkt_addr + _DP64_ARG1, words[0])
+            _w64(mem, pkt_addr + _DP64_ARG2, arg2)
+            mem.w32(pkt_addr + _DP64_ARG3, words[1])
+            mem.w32(pkt_addr + _DP64_ARG4, words[2])
+            _w64(mem, pkt_addr + _DP64_ARG5, arg5)
+
+        entry = self._send_stdpkt(action, words, fill, dp64=True)
+        return entry.res0, entry.res1, entry.res2
+
+    def _send_stdpkt(self, action, words, fill, dp64):
+        """send a packet in a pooled StandardPacket and wait for the reply
+
+        ``fill(mem, pkt_addr)`` writes the arguments into the cleared packet;
+        ``words`` are the ones that can name memory. Returns the answered
+        :class:`_InFlight`.
+        """
+        size = _STDPKT64_SIZE if dp64 else _STDPKT_SIZE
         with self._lock:
             self._check_attached()
             stdpkt = self._stdpkts.pop() if self._stdpkts else None
             if stdpkt is None:
-                mem_obj = self.alloc.alloc_memory(_STDPKT_SIZE, label="DosPkt")
+                # room for a DosPacket64, so one pool serves both kinds
+                mem_obj = self.alloc.alloc_memory(_STDPKT64_SIZE, label="DosPkt")
                 stdpkt = _StdPacket(mem_obj, self._stdpkts)
             msg_addr = stdpkt.mem_obj.addr
             pkt_addr = msg_addr + _MSG_SIZE
             mem = self.mem
-            mem.clear_block(msg_addr, _STDPKT_SIZE, 0)
+            # the whole block: a classic packet carries nothing left over
+            # from a DosPacket64 that used the memory before
+            mem.clear_block(msg_addr, _STDPKT64_SIZE, 0)
             mem.w32(pkt_addr + _DP_TYPE, int(action) & 0xFFFFFFFF)
-            for index, value in enumerate(words):
-                mem.w32(pkt_addr + _DP_ARG1 + 4 * index, value)
+            fill(mem, pkt_addr)
             try:
-                entry = self._post(pkt_addr, msg_addr, int(action), words, None)
+                entry = self._post(
+                    pkt_addr, msg_addr, int(action), words, None, size, dp64
+                )
             except BaseException:
                 stdpkt.free()
                 raise
@@ -329,7 +435,7 @@ class DosPktHandler(PacketHandler):
                     self._abandon(entry, stdpkt)
                 raise
             stdpkt.free()
-            return entry.res1, entry.res2
+            return entry
 
     def holds(self, addr):
         """does an abandoned packet still name memory at ``addr``?
@@ -443,11 +549,14 @@ class DosPktHandler(PacketHandler):
                 "handler port %06x not found" % self.handler_port,
             )
 
-    def _post(self, pkt_addr, msg_addr, action, args, msg):
+    def _post(
+        self, pkt_addr, msg_addr, action, args, msg, length=_STDPKT_SIZE, dp64=False
+    ):
         """link the message and the packet and put them on the handler port
 
         ``msg`` is the message's struct, freed with the reply, or ``None``
-        when the caller owns the memory.
+        when the caller owns the memory. ``length`` is the StandardPacket's
+        size, and ``dp64`` says the packet is a DosPacket64.
         """
         mem = self.mem
         reply_port = self.reply_port
@@ -460,10 +569,10 @@ class DosPktHandler(PacketHandler):
         mem.w32(msg_addr + _LN_NAME, pkt_addr)
         # for a handler that answers with ReplyMsg()
         mem.w32(msg_addr + _MN_REPLYPORT, reply_port)
-        mem.w16(msg_addr + _MN_LENGTH, _STDPKT_SIZE)
+        mem.w16(msg_addr + _MN_LENGTH, length)
         mem.w32(pkt_addr + _DP_LINK, msg_addr)
         mem.w32(pkt_addr + _DP_PORT, reply_port)
-        entry = _InFlight(pkt_addr, action, args, msg)
+        entry = _InFlight(pkt_addr, action, args, msg, dp64)
         self._in_flight[pkt_addr] = entry
         # a synchronous handler queues its reply while put_msg runs
         try:
@@ -542,7 +651,12 @@ class DosPktHandler(PacketHandler):
                     pkt_addr,
                 )
                 continue
-            entry.res1 = self.mem.r32s(pkt_addr + _DP_RES1)
+            if entry.dp64:
+                # read now: the packet is reused once its waiter has it
+                entry.res0 = self.mem.r32s(pkt_addr + _DP64_RES0)
+                entry.res1 = _r64s(self.mem, pkt_addr + _DP64_RES1)
+            else:
+                entry.res1 = self.mem.r32s(pkt_addr + _DP_RES1)
             entry.res2 = self.mem.r32s(pkt_addr + _DP_RES2)
             entry.replied = True
             if entry.abandoned:

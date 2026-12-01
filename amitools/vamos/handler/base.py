@@ -271,6 +271,12 @@ INTERNAL_ACTIONS = frozenset(
         # so no caller needs the batched ExAllData chain yet
         DosAction.ACTION_EXAMINE_ALL,  # 1033
         DosAction.ACTION_EXAMINE_ALL_END,  # 1035
+        # AmigaOS 4's 64-bit seek and size: a DosPacket64, which a client
+        # sends with DosPktHandler.do_packet64(); dos.library sends none
+        DosAction.ACTION_CHANGE_FILE_POSITION64,  # 8001
+        DosAction.ACTION_GET_FILE_POSITION64,  # 8002
+        DosAction.ACTION_CHANGE_FILE_SIZE64,  # 8003
+        DosAction.ACTION_GET_FILE_SIZE64,  # 8004
     }
 )
 
