@@ -50,6 +50,20 @@ class LibManager(object):
         """return associated alib info for a base lib address"""
         return self.alib_mgr.is_base_addr(addr)
 
+    def install_boot_devices(self):
+        """publish the devices a real Amiga has in the exec DeviceList at boot
+
+        vamos creates devices lazily when they are opened, but some software
+        probes the DeviceList before opening anything (xvs.library, for one,
+        requires trackdisk.device to be present). Create the stubs unopened so
+        they are visible and are still expunged normally at shutdown.
+        """
+        for name in ("trackdisk.device",):
+            if self.vlib_mgr.get_vlib_by_name(name) is None:
+                vlib = self.vlib_mgr.make_lib_name(name)
+                if vlib:
+                    log_libmgr.info("install boot device: %s", name)
+
     def bootstrap_exec(self, exec_info=None):
         """setup exec vlib as first and essential lib"""
         version = 0

@@ -52,6 +52,8 @@ class MachineParser(Parser):
             "memmap": {
                 "hw_access": Value(str, "emu", enum=hw_access),
                 "old_dos_guard": False,
+                "rom": Value(str, None),
+                "rom_fake": False,
             },
         }
         arg_cfg = {
@@ -94,6 +96,16 @@ class MachineParser(Parser):
                     action="store_true",
                     help="Reserve memory range to track access to BCPL addrs",
                 ),
+                "rom": Argument(
+                    "--rom",
+                    action="store",
+                    help="Load a Kickstart ROM image into the ROM address space",
+                ),
+                "rom_fake": Argument(
+                    "--rom-fake",
+                    action="store_true",
+                    help="Provide a fake Kickstart ROM with version info only",
+                ),
             },
         }
         ini_trafo = {
@@ -103,7 +115,12 @@ class MachineParser(Parser):
                 "ram_size": "ram_size",
                 "hw_exc": "hw_exc",
             },
-            "memmap": {"hw_access": "hw_access", "old_dos_guard": "old_dos_guard"},
+            "memmap": {
+                "hw_access": "hw_access",
+                "old_dos_guard": "old_dos_guard",
+                "rom": "rom",
+                "rom_fake": "rom_fake",
+            },
         }
         Parser.__init__(
             self,

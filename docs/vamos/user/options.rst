@@ -317,6 +317,30 @@ Machine and hardware
 
         vamos --old-dos-guard myprog
 
+``--rom FILE``
+    Load a Kickstart ROM image and serve its bytes from the ROM window at
+    $F80000-$FFFFFF. By default that window reads as zero. Some programs and
+    native libraries (for example ``xvs.library``) read the Kickstart version
+    directly from ROM during init and need the real image. Encrypted images
+    (``AMIROMTYPE1``) are decoded with a ``rom.key`` next to the file.
+
+    .. code-block:: text
+
+        vamos --rom kick31.rom myprog
+
+``--rom-fake``
+    Serve a synthetic Kickstart ROM that carries only the version information
+    (header, ROM and Exec version, version banner, footer and checksum). Some
+    native programs and libraries (for example ``xvs.library`` and
+    VirusExecutor) read the Kickstart version directly from the ROM window
+    during init and need a ROM there, even though they use none of its code.
+    Use this when you have no Kickstart image at hand. If ``--rom`` is given
+    too, the real image takes precedence.
+
+    .. code-block:: text
+
+        vamos --rom-fake myprog
+
 The synthetic system reports PAL timing with 50 Hz vertical and supply
 frequencies. The E-clock frequency is 709,379 Hz, matching the counter returned
 by ``timer.device/ReadEClock``. The counter advances from host monotonic time;

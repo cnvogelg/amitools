@@ -25,7 +25,11 @@ class HWAccess:
     MODE_ABORT = 2
     MODE_DISABLE = 3
 
-    def __init__(self, machine, mode):
+    # the Kickstart ROM window (512 KiB on 24-bit machines)
+    ROM_BASE = 0xF80000
+
+    def __init__(self, machine, mode, rom=None):
+        self.rom = rom
         raw_mem = machine.get_mem()
         # setup $BFxxxx CIA range
         raw_mem.set_special_range_read_funcs(0xBF0000, 1, self.cia_r8, None, None)
@@ -47,10 +51,11 @@ class HWAccess:
         # while its C tables retain each originally supplied object pointer.
         probe_writes = (self.probe_w8, self.probe_w16, self.probe_w32)
         raw_mem.set_special_range_write_funcs(0xDA0000, 5, *probe_writes)
-        # There is no Kickstart image. A zero version/header lets callers
-        # fall back to Exec instead of reporting an invented ROM version.
+        # Without a --rom image there is no Kickstart. A zero version/header
+        # lets callers fall back to Exec instead of reporting an invented ROM
+        # version. With --rom the real bytes are served from this window.
         raw_mem.set_special_range_read_funcs(
-            0xF80000, 8, self.rom_r8, self.rom_r16, self.rom_r32
+            self.ROM_BASE, 8, self.rom_r8, self.rom_r16, self.rom_r32
         )
         raw_mem.set_special_range_write_funcs(0xF80000, 8, *probe_writes)
         # A full 68020 has no ROM alias at this high probe address. Older
@@ -65,13 +70,13 @@ class HWAccess:
         self.machine = machine
 
     @classmethod
-    def from_mode_str(cls, machine, mode_str):
+    def from_mode_str(cls, machine, mode_str, rom=None):
         if mode_str == "emu":
-            return HWAccess(machine, cls.MODE_EMU)
+            return HWAccess(machine, cls.MODE_EMU, rom)
         elif mode_str == "ignore":
-            return HWAccess(machine, cls.MODE_IGNORE)
+            return HWAccess(machine, cls.MODE_IGNORE, rom)
         elif mode_str == "abort":
-            return HWAccess(machine, cls.MODE_ABORT)
+            return HWAccess(machine, cls.MODE_ABORT, rom)
         elif mode_str == "disable":
             return None
         else:
@@ -160,6 +165,18 @@ class HWAccess:
         self._probe_write(addr, 2, val)
 
     def _rom_read(self, addr, width):
+        if self.rom is not None:
+            size = 1 << width
+            off = (addr - self.ROM_BASE) % len(self.rom)
+            end = off + size
+            if end <= len(self.rom):
+                data = self.rom[off:end]
+            else:
+                # a read crossing the end of a short image wraps around
+                data = self.rom[off:] + self.rom[: end - len(self.rom)]
+            value = int.from_bytes(data, "big")
+            log_hw.debug("ROM read @%06x (%d bytes): %x", addr, size, value)
+            return value
         if self.mode == self.MODE_ABORT:
             self._raise("R", width, addr)
         log_hw.info("Absent ROM read @%06x (%d bytes)", addr, 1 << width)

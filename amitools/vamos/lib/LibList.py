@@ -23,6 +23,7 @@ from .MathIEEESingBasLibrary import MathIEEESingBasLibrary
 from .MathIEEESingTransLibrary import MathIEEESingTransLibrary
 from .MathTransLibrary import MathTransLibrary
 from .TimerDevice import TimerDevice
+from .TrackdiskDevice import TrackdiskDevice
 from .UtilityLibrary import UtilityLibrary
 from .VamosTestLibrary import VamosTestLibrary
 from .VamosTestDevice import VamosTestDevice
@@ -53,6 +54,7 @@ vamos_libs = {
     "mathieeesingtrans.library": MathIEEESingTransLibrary,
     "mathtrans.library": MathTransLibrary,
     "timer.device": TimerDevice,
+    "trackdisk.device": TrackdiskDevice,
     "utility.library": UtilityLibrary,
     "vamostest.library": VamosTestLibrary,
     "vamostestdev.device": VamosTestDevice,

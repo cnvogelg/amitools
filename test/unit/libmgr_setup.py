@@ -20,6 +20,22 @@ def libmgr_setup_default_test():
     slm.cleanup()
 
 
+def libmgr_setup_boot_devices_test():
+    """trackdisk.device is published in the exec DeviceList after boot"""
+    machine = Machine()
+    runtime = Runtime(machine)
+    mem_map = MemoryMap(machine)
+    mem_map.setup_ram_allocator()
+    scheduler = Scheduler(machine)
+    slm = SetupLibManager(machine, mem_map, runtime.run, scheduler, PathManager())
+    slm.setup()
+    slm.open_base_libs()
+    names = [node.name.str for node in slm.exec_impl.exec_lib.device_list]
+    assert "trackdisk.device" in names
+    slm.close_base_libs()
+    slm.cleanup()
+
+
 def libmgr_setup_lifecycle_callbacks_test():
     """post_setup runs once the base libs are live; pre_shutdown is idempotent."""
     machine = Machine()

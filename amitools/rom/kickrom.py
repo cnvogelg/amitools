@@ -183,6 +183,66 @@ class KickRomAccess(RomAccess):
         return self.read_boot_pc() & ~0xFFFF
 
 
+# a minimal version banner is placed at the fixed offset the Kickstart ROMs use.
+# It only carries the version information, no code.
+FAKE_ROM_BANNER_OFF = 0x19
+
+
+def _make_fake_rom_banner(kick_ver, exec_ver):
+    return (
+        "AMIGA ROM Operating System\x00"
+        "Copyright (C) 1985-1993 \x00"
+        "amitools fake Kickstart ROM\x00"
+        "All Rights Reserved.\x00"
+        f"{kick_ver} ROM \x00"
+        "exec.library\x00"
+        f"exec {exec_ver[0]}.{exec_ver[1]}\r\n"
+    ).encode("ascii")
+
+
+def create_fake_rom(
+    size=512 * 1024, rom_ver=(40, 68), exec_ver=(40, 10), kick_ver="3.1"
+):
+    """Create a minimal but valid Kickstart ROM image.
+
+    The image has a proper header, version fields, version banner, ROM size
+    field, footer and checksum, but contains no Kickstart code. It is meant for
+    programs that only read the version information directly from the ROM
+    window (for example xvs.library and VirusExecutor) and that would otherwise
+    need a copyrighted ROM file.
+
+    ``size`` is the image size in bytes (256 or 512 KiB), ``rom_ver`` and
+    ``exec_ver`` are ``(version, revision)`` tuples stored at the Kickstart
+    ROM version offsets, and ``kick_ver`` is the marketing version shown in the
+    banner (``"3.1"`` for Kickstart 40.68).
+    """
+    if size not in (256 * 1024, 512 * 1024):
+        raise ValueError("fake ROM size must be 256 or 512 KiB")
+    base = 0x1000000 - size
+    data = bytearray(size)
+    access = KickRomAccess(data)
+    # Kickstart header with a boot jump just past the header, followed by the
+    # reserved word, ROM and Exec version/revision and a -1 sentinel.
+    access.write_header(base + 0xD2)
+    access.write_word(8, 0)
+    access.write_word(10, 0xFFFF)
+    access.write_rom_ver_rev(rom_ver)
+    access.write_word(16, exec_ver[0])
+    access.write_word(18, exec_ver[1])
+    access.write_long(20, 0xFFFFFFFF)
+    # version banner
+    banner = _make_fake_rom_banner(kick_ver, exec_ver)
+    data[FAKE_ROM_BANNER_OFF : FAKE_ROM_BANNER_OFF + len(banner)] = banner
+    # 512 KiB Kickstart ROMs repeat a 256 KiB header at the split
+    if size == 512 * 1024:
+        access.write_header(base + 0xD2, kickety_split=True)
+    # footer, ROM size field and checksum
+    access.write_footer()
+    access.write_rom_size_field()
+    access.write_check_sum()
+    return bytes(data)
+
+
 class Loader(object):
     """Load kick rom images in different formats"""
 

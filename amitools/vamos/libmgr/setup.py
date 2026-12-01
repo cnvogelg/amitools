@@ -222,6 +222,9 @@ class SetupLibManager(object):
         self.dos_impl = self.dos_vlib.get_impl()
         self.dos_ctx.set_dos_lib(self.dos_impl)
         log_libmgr.info("open base lib: dos:  @%06x", self.dos_addr)
+        # publish the standard boot devices before any user code runs so
+        # libraries that probe the exec DeviceList during init see them
+        self.lib_mgr.install_boot_devices()
         # the base libraries are live now: run the post-setup hooks. The
         # top-level wiring attaches the handler transports here.
         self._run_callbacks(self._post_setup_callbacks)

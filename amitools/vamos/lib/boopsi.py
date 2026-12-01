@@ -41,6 +41,20 @@ class Boopsi:
         self.dispatcher = ctx.machine.setup_quick_trap(self._trap)
         self.root = self.make_class("rootclass", 0, 0)
         self.add_class(self.root)
+        # intuition.library publishes these standard public classes on
+        # AmigaOS. Native toolkits (e.g. reqtools.library) look them up by
+        # name during init, so provide them as direct rootclass subclasses
+        # using the default dispatcher.
+        for name in (
+            "imageclass",
+            "gadgetclass",
+            "modelclass",
+            "icclass",
+            "frameclass",
+        ):
+            cls = self.make_class(name, self.root, 0)
+            if cls:
+                self.add_class(cls)
 
     def make_class(self, name, super_class, size):
         mem, alloc = self.ctx.mem, self.ctx.alloc

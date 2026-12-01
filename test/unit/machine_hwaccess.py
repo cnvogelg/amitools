@@ -95,6 +95,29 @@ def machine_hwaccess_absent_probe_test(mode, bits, address):
         machine.cleanup()
 
 
+def machine_hwaccess_rom_test():
+    machine = Machine()
+    try:
+        rom = bytes((i * 7) & 0xFF for i in range(0x1000))
+        HWAccess.from_mode_str(machine, "emu", rom)
+        mem = machine.get_mem()
+        base = HWAccess.ROM_BASE
+        assert mem.cpu_r8(base) == rom[0]
+        assert mem.cpu_r16(base) == int.from_bytes(rom[0:2], "big")
+        assert mem.cpu_r32(base) == int.from_bytes(rom[0:4], "big")
+        off = 0x124
+        assert mem.cpu_r32(base + off) == int.from_bytes(rom[off : off + 4], "big")
+        # a short image wraps around its end
+        assert mem.cpu_r32(base + len(rom) - 2) == int.from_bytes(
+            rom[-2:] + rom[:2], "big"
+        )
+        # writes still go to the probe handler and do not change the image
+        mem.cpu_w32(base, 0xDEADBEEF)
+        assert mem.cpu_r32(base) == int.from_bytes(rom[0:4], "big")
+    finally:
+        machine.cleanup()
+
+
 @pytest.mark.parametrize("mode", ["emu", "ignore", "abort"])
 @pytest.mark.parametrize("bits", [8, 32])
 def machine_hwaccess_custom_width_test(mode, bits):
