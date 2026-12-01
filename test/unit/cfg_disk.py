@@ -5,13 +5,13 @@ from amitools.vamos.cfg import DiskParser, VamosMainParser
 
 def cfg_disk_default_test():
     dp = DiskParser()
-    assert dp.get_cfg_dict() == {"disks": None}
+    assert dp.get_cfg_dict() == {"disks": None, "floppies": None}
 
 
 def cfg_disk_dict_test():
     dp = DiskParser()
     dp.parse_config({"disks": ["disk0.hdf", "disk1.hdf"]}, "dict")
-    assert dp.get_cfg_dict() == {"disks": ["disk0.hdf", "disk1.hdf"]}
+    assert dp.get_cfg_dict() == {"disks": ["disk0.hdf", "disk1.hdf"], "floppies": None}
 
 
 def cfg_disk_args_test():
@@ -27,7 +27,10 @@ def cfg_disk_args_test():
         ]
     )
     dp.parse_args(args)
-    assert dp.get_cfg_dict() == {"disks": ["disk0.hdf", "/tmp/disk,with,commas.hdf"]}
+    assert dp.get_cfg_dict() == {
+        "disks": ["disk0.hdf", "/tmp/disk,with,commas.hdf"],
+        "floppies": None,
+    }
 
 
 def cfg_disk_keeps_options_comma_safe_test():
@@ -44,7 +47,10 @@ def cfg_disk_keeps_options_comma_safe_test():
         ]
     )
     dp.parse_args(args)
-    assert dp.get_cfg_dict() == {"disks": ["floppy.adf?name=DF0", "work.hdf?rw,bs=512"]}
+    assert dp.get_cfg_dict() == {
+        "disks": ["floppy.adf?name=DF0", "work.hdf?rw,bs=512"],
+        "floppies": None,
+    }
 
 
 def cfg_disk_dict_args_test():
@@ -54,13 +60,13 @@ def cfg_disk_dict_args_test():
     dp.setup_args(ap)
     args = ap.parse_args(["--disk", "disk1.hdf"])
     dp.parse_args(args)
-    assert dp.get_cfg_dict() == {"disks": ["disk0.hdf", "disk1.hdf"]}
+    assert dp.get_cfg_dict() == {"disks": ["disk0.hdf", "disk1.hdf"], "floppies": None}
 
 
 def cfg_vamos_disk_args_test():
     vmp = VamosMainParser()
     assert vmp.parse(args=["--disk", "disk0.hdf", "bin"])
-    assert vmp.get_disk_dict() == {"disks": ["disk0.hdf"]}
+    assert vmp.get_disk_dict() == {"disks": ["disk0.hdf"], "floppies": None}
 
 
 def cfg_disk_short_args_test():
@@ -70,10 +76,42 @@ def cfg_disk_short_args_test():
     dp.setup_args(ap)
     args = ap.parse_args(["-D", "disk0.hdf", "--disk", "disk1.hdf"])
     dp.parse_args(args)
-    assert dp.get_cfg_dict() == {"disks": ["disk0.hdf", "disk1.hdf"]}
+    assert dp.get_cfg_dict() == {"disks": ["disk0.hdf", "disk1.hdf"], "floppies": None}
 
 
 def cfg_vamos_disk_short_args_test():
     vmp = VamosMainParser()
     assert vmp.parse(args=["-D", "disk0.hdf", "bin"])
-    assert vmp.get_disk_dict() == {"disks": ["disk0.hdf"]}
+    assert vmp.get_disk_dict() == {"disks": ["disk0.hdf"], "floppies": None}
+
+
+def cfg_floppy_args_test():
+    # -F/--floppy append floppy specs, comma-safe like --disk
+    dp = DiskParser()
+    ap = argparse.ArgumentParser()
+    dp.setup_args(ap)
+    args = ap.parse_args(
+        [
+            "-F",
+            "workbench.adf?ro",
+            "--floppy",
+            "data.adf?unit=1",
+        ]
+    )
+    dp.parse_args(args)
+    assert dp.get_cfg_dict() == {
+        "disks": None,
+        "floppies": ["workbench.adf?ro", "data.adf?unit=1"],
+    }
+
+
+def cfg_floppy_dict_test():
+    dp = DiskParser()
+    dp.parse_config({"floppies": ["workbench.adf"]}, "dict")
+    assert dp.get_cfg_dict() == {"disks": None, "floppies": ["workbench.adf"]}
+
+
+def cfg_vamos_floppy_args_test():
+    vmp = VamosMainParser()
+    assert vmp.parse(args=["-F", "workbench.adf", "bin"])
+    assert vmp.get_disk_dict() == {"disks": None, "floppies": ["workbench.adf"]}

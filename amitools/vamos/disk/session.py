@@ -4,8 +4,11 @@ from dataclasses import dataclass
 
 from amitools.vamos.libstructs import DosEnvecStruct, FileSysStartupMsgStruct
 
-from .backend import open_disk_backend
+from .backend import FLOPPY_DEVICE, SCSI_DEVICE, open_disk_backend
 from .spec import DiskSpec
+
+# the real Amiga has four floppy drives (DF0..DF3)
+MAX_FLOPPY_UNIT = 3
 
 
 @dataclass
@@ -13,6 +16,7 @@ class _DiskUnit:
     unit: int
     backend: object
     owned: bool
+    device: str = SCSI_DEVICE
     is_open: bool = False
 
 
@@ -23,6 +27,23 @@ class _DosDeviceResources:
     env: object
     startup: object
     device_name: object
+
+
+class _DeviceBackendProvider:
+    """expose one device's unit namespace to a vamos block device.
+
+    ``ScsiDevice``/``TrackdiskDevice`` expect a provider with
+    ``get_backend(unit)``. A session holds several devices (``scsi.device``,
+    ``trackdisk.device``) whose unit numbers are independent, so each device
+    gets its own thin provider view of the session.
+    """
+
+    def __init__(self, session, device):
+        self._session = session
+        self._device = device
+
+    def get_backend(self, unit):
+        return self._session.get_backend(unit, device=self._device)
 
 
 def _set_field(struct, name, value):
@@ -53,6 +74,7 @@ class DiskSession:
         self.debug = debug
         self.acknowledge_read_only_writes = acknowledge_read_only_writes
         self.acknowledge_unsupported_commands = acknowledge_unsupported_commands
+        # keyed by (device, unit): each device has its own unit namespace
         self._units = {}
         self._dos_resources = []
         self._dos_impl = None
@@ -64,18 +86,33 @@ class DiskSession:
     @classmethod
     def from_config(cls, cfg, *, debug=False):
         if cfg is None:
-            images = []
+            disks, floppies = [], []
         elif isinstance(cfg, dict):
-            images = cfg.get("disks", [])
+            disks = cfg.get("disks") or []
+            floppies = cfg.get("floppies") or []
         else:
-            images = getattr(cfg, "disks", [])
-        return cls(images, read_only=True, debug=debug)
+            disks = getattr(cfg, "disks", None) or []
+            floppies = getattr(cfg, "floppies", None) or []
+        session = cls(disks, read_only=True, debug=debug)
+        for image in floppies:
+            session.add_floppy(image)
+        return session
 
-    def _next_unit(self):
+    def _next_unit(self, device):
         unit = 0
-        while unit in self._units:
+        while (device, unit) in self._units:
             unit += 1
         return unit
+
+    def _check_unit(self, device, unit):
+        if unit < 0:
+            raise ValueError("disk unit must not be negative")
+        if device == FLOPPY_DEVICE and unit > MAX_FLOPPY_UNIT:
+            raise ValueError(
+                "floppy unit %d out of range (0..%d)" % (unit, MAX_FLOPPY_UNIT)
+            )
+        if (device, unit) in self._units:
+            raise ValueError("%s unit %d is already configured" % (device, unit))
 
     def add_image(
         self,
@@ -84,53 +121,87 @@ class DiskSession:
         read_only=None,
         block_size=None,
         unit=None,
+        device=SCSI_DEVICE,
+        name=None,
     ):
         spec = DiskSpec.parse(image)
         if read_only is None:
             read_only = spec.read_only
         if read_only is None:
             read_only = self.default_read_only
+        if unit is None:
+            unit = spec.unit
+        if unit is None:
+            unit = self._next_unit(device)
+        self._check_unit(device, unit)
+        if name is None:
+            name = spec.options.get("name")
+        if name is None and device == FLOPPY_DEVICE:
+            name = "DF%d" % unit
         options = spec.factory_options()
         if block_size is not None:
             options.setdefault("bs", block_size)
-        if unit is None:
-            unit = self._next_unit()
         backend = open_disk_backend(
             spec.path,
             read_only=read_only,
             options=options,
             unit=unit,
+            device=device,
+            name=name,
         )
-        return self.add_backend(backend, unit=unit, owned=True)
+        return self.add_backend(backend, unit=unit, device=device, owned=True)
 
-    def add_backend(self, backend, *, unit=None, owned=False):
+    def add_floppy(self, image, *, read_only=None, unit=None, name=None):
+        """mount a floppy image on ``trackdisk.device`` as ``DF<unit>``"""
+        return self.add_image(
+            image,
+            read_only=read_only,
+            unit=unit,
+            device=FLOPPY_DEVICE,
+            name=name,
+        )
+
+    def add_backend(self, backend, *, unit=None, device=SCSI_DEVICE, owned=False):
         if unit is None:
-            unit = self._next_unit()
-        if unit < 0:
-            raise ValueError("disk unit must not be negative")
-        if unit in self._units:
-            raise ValueError("disk unit %d is already configured" % unit)
-        self._units[unit] = _DiskUnit(unit, backend, owned)
+            unit = self._next_unit(device)
+        self._check_unit(device, unit)
+        self._units[(device, unit)] = _DiskUnit(unit, backend, owned, device)
         return unit
 
-    def set_backend(self, unit, backend, *, owned=False):
-        old = self._units.get(unit)
+    def set_backend(self, unit, backend, *, device=SCSI_DEVICE, owned=False):
+        key = (device, unit)
+        old = self._units.get(key)
         if old is not None and old.owned and old.is_open and old.backend is not backend:
             old.backend.close()
-        self._units[unit] = _DiskUnit(unit, backend, owned)
+        self._units[key] = _DiskUnit(unit, backend, owned, device)
 
-    def get_backend(self, unit):
-        disk_unit = self._units.get(unit)
+    def get_backend(self, unit, device=SCSI_DEVICE):
+        disk_unit = self._units.get((device, unit))
         return disk_unit.backend if disk_unit is not None else None
 
-    def get_units(self):
-        return tuple(sorted(self._units))
+    def get_units(self, device=SCSI_DEVICE):
+        return tuple(sorted(u for (dev, u) in self._units if dev == device))
+
+    def get_devices(self):
+        """the block devices that have at least one configured unit"""
+        return tuple(sorted({device for (device, _) in self._units}))
+
+    def iter_units(self):
+        """yield ``(device, unit, _DiskUnit)`` in a deterministic order"""
+        for key in sorted(self._units):
+            yield key[0], key[1], self._units[key]
+
+    def has_units(self):
+        return bool(self._units)
+
+    def provider(self, device):
+        """a backend provider for one block device's unit namespace"""
+        return _DeviceBackendProvider(self, device)
 
     def open(self):
         opened = []
         try:
-            for unit in self.get_units():
-                disk_unit = self._units[unit]
+            for _, _, disk_unit in self.iter_units():
                 if disk_unit.owned and not disk_unit.is_open:
                     disk_unit.backend.open()
                     disk_unit.is_open = True
@@ -142,15 +213,32 @@ class DiskSession:
             raise
         return self
 
-    def install_devices(self, setup_lib_manager, device="scsi.device"):
-        """Register this session with an initialized SetupLibManager."""
+    def install_devices(self, setup_lib_manager):
+        """Register this session's block devices with an initialized manager."""
         from amitools.vamos.lib.ScsiDevice import ScsiDevice
+        from amitools.vamos.lib.TrackdiskDevice import TrackdiskDevice
 
         if self._installed:
             raise RuntimeError("disk devices are already installed")
-        setup_lib_manager.lib_mgr.add_impl_cls(
-            device, lambda: ScsiDevice(self, debug=self.debug)
-        )
+        devices = self.get_devices()
+        if SCSI_DEVICE in devices:
+            setup_lib_manager.lib_mgr.add_impl_cls(
+                SCSI_DEVICE,
+                lambda: ScsiDevice(
+                    self.provider(SCSI_DEVICE),
+                    debug=self.debug,
+                    acknowledge_read_only_writes=self.acknowledge_read_only_writes,
+                    acknowledge_unsupported_commands=self.acknowledge_unsupported_commands,
+                ),
+            )
+        if FLOPPY_DEVICE in devices:
+            setup_lib_manager.lib_mgr.add_impl_cls(
+                FLOPPY_DEVICE,
+                lambda: TrackdiskDevice(
+                    self.provider(FLOPPY_DEVICE),
+                    debug=self.debug,
+                ),
+            )
         self._installed = True
 
     def _alloc_dos_env(self, alloc, source):
@@ -199,16 +287,22 @@ class DiskSession:
             alloc.free_bstr(device_name)
             raise
 
-    def install_dos(self, dos_impl, device="scsi.device"):
-        """Register every RDB partition as a DLT_DEVICE entry."""
+    def install_dos(self, dos_impl, device=None):
+        """Register every device's partitions as ``DLT_DEVICE`` entries.
+
+        ``device`` overrides the block device named in each node; by default
+        the owning device of each unit (``scsi.device``/``trackdisk.device``)
+        is used.
+        """
         if self._dos_resources:
             raise RuntimeError("DOS disk devices are already installed")
         alloc = dos_impl.alloc
         dos_list = dos_impl.dos_list
         self._dos_impl = dos_impl
         try:
-            for unit in self.get_units():
-                backend = self.get_backend(unit)
+            for unit_device, unit, disk_unit in self.iter_units():
+                backend = disk_unit.backend
+                node_device = device if device is not None else unit_device
                 for dos_device in backend.dos_devices():
                     name = dos_device.name.rstrip(":")
                     if dos_list.get_device_by_name(name) is not None:
@@ -224,7 +318,7 @@ class DiskSession:
                     device_name = None
                     try:
                         startup, device_name = self._alloc_startup(
-                            alloc, unit, env, device
+                            alloc, unit, env, node_device
                         )
                         entry = dos_list.add_device(
                             name,
@@ -273,8 +367,7 @@ class DiskSession:
             self.release_dos()
         except Exception as exc:
             first_error = exc
-        for unit in reversed(self.get_units()):
-            disk_unit = self._units[unit]
+        for _, _, disk_unit in reversed(list(self.iter_units())):
             if not disk_unit.owned or not disk_unit.is_open:
                 continue
             try:

@@ -25,6 +25,11 @@ from amitools.util.Win32Disk import DiskLock, is_windows_disk
 
 from .spec import RAW_KEYS, RDB_KEYS
 
+# the block devices vamos exposes: hard disks via scsi.device, floppies via
+# trackdisk.device (each owns an independent unit namespace)
+SCSI_DEVICE = "scsi.device"
+FLOPPY_DEVICE = "trackdisk.device"
+
 # characters allowed in a sanitized default raw-device name
 _SAFE_NAME_CHARS = frozenset(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
@@ -157,6 +162,10 @@ class DiskPartition:
     ``dol_GlobVec``. Both are ``None`` when the RDB has no matching driver.
     A native handler without an explicit ``binary=`` mounts with them
     (HANDLER.md step 24d).
+
+    ``device`` is the block device that serves the partition (``scsi.device``
+    for an RDB hard disk, ``trackdisk.device`` for a floppy), so a native
+    handler opens the right device (FLOPPY.md).
     """
 
     name: str
@@ -164,6 +173,7 @@ class DiskPartition:
     dos_env: object
     driver_data: Optional[bytes] = None
     driver_globvec: Optional[int] = None
+    device: str = SCSI_DEVICE
 
 
 @dataclass(frozen=True)
@@ -441,12 +451,14 @@ class RawDiskImage:
         options=None,
         unit: int = 0,
         name=None,
+        device: str = SCSI_DEVICE,
     ):
         self.image = Path(image)
         self.read_only = read_only
         self.options = dict(options or {})
         self.unit = unit
         self.name = name
+        self.device = device
         self.block_size = 512
         self.total_blocks = 0
         self.cyls = 0
@@ -580,7 +592,9 @@ class RawDiskImage:
         raw image has no partition table, so the whole disk is published as a
         single partition: index 0, the whole-disk geometry and no RDB driver.
         """
-        return DiskPartition(self._device_name(), 0, self._make_dos_env())
+        return DiskPartition(
+            self._device_name(), 0, self._make_dos_env(), device=self.device
+        )
 
     def close(self) -> None:
         blkdev = self.blkdev
@@ -608,7 +622,15 @@ class RawDiskImage:
         )
 
 
-def open_disk_backend(image, *, read_only=True, options=None, unit=0):
+def open_disk_backend(
+    image,
+    *,
+    read_only=True,
+    options=None,
+    unit=0,
+    device=SCSI_DEVICE,
+    name=None,
+):
     """open the backend matching an image's on-disk type (HANDLER.md 25b).
 
     An RDB image (``RDSK`` magic or an ``.rdb``/``.rdisk`` extension) gets a
@@ -616,7 +638,9 @@ def open_disk_backend(image, *, read_only=True, options=None, unit=0):
     one named by ``part``); every other image gets a :class:`RawDiskImage`.
     ``options`` carries the raw geometry/type keys (``type``/``bs``/``chs``/
     ``algo``) and the optional ``name``; each image kind rejects the other
-    kind's keys so a mistyped option fails loudly.
+    kind's keys so a mistyped option fails loudly. ``device`` records which
+    block device (``scsi.device``/``trackdisk.device``) serves the image and
+    ``name`` overrides the synthetic raw device name.
     """
     options = dict(options or {})
     factory = BlkDevFactory()
@@ -635,11 +659,12 @@ def open_disk_backend(image, *, read_only=True, options=None, unit=0):
         raise ValueError(
             "raw image does not accept RDB options: %s" % ", ".join(sorted(rdb_keys))
         )
-    name = options.pop("name", None)
+    name = options.pop("name", name)
     return RawDiskImage(
         image,
         read_only=read_only,
         options=options,
         unit=unit,
         name=name,
+        device=device,
     )

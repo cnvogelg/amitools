@@ -5,7 +5,11 @@ from amitools.fs.blkdev.DiskGeometry import DiskGeometry
 from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
 from amitools.fs.block.BootBlock import BootBlock
 from amitools.fs.rdb.RDisk import RDisk
-from amitools.vamos.lib.ScsiDevice import CMD_READ
+from amitools.vamos.lib.ScsiDevice import (
+    CMD_READ,
+    CMD_WRITE,
+    TDERR_WRITE_PROT,
+)
 from amitools.vamos.lib.dos.Error import DOSFALSE, DOSTRUE
 from amitools.vamos.libstructs import (
     DevProcStruct,
@@ -16,6 +20,7 @@ from amitools.vamos.libstructs import (
 )
 
 LDF_DEVICES = 1 << 2
+TD_PROTSTATUS = 15
 
 
 def _make_rdb(path):
@@ -174,3 +179,152 @@ def pytask_disk_exposes_raw_adf_device_test(vamos_task, tmp_path):
         ],
     )
     assert exit_codes == [0]
+
+
+def pytask_floppy_mounts_adf_on_trackdisk_test(vamos_task, tmp_path):
+    adf_path = tmp_path / "workbench.adf"
+    _make_adf(adf_path)
+
+    def proc(ctx, task):
+        dos_proxy = ctx.proxies.get_dos_lib_proxy()
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+
+        # the floppy is published as DF0: on trackdisk.device
+        name = ctx.alloc.alloc_cstr("DF0")
+        device_addr = dos_proxy.FindDosEntry(0, name.addr, LDF_DEVICES)
+        assert device_addr != 0
+        device = DosListDeviceStruct(ctx.mem, device_addr)
+        assert device.dol_Type.val == 0
+        assert device.dol_Name.str == "DF0"
+
+        startup = FileSysStartupMsgStruct(ctx.mem, device.dol_Startup.val << 2)
+        assert startup.fssm_Unit.val == 0
+        assert startup.fssm_Device.str == "trackdisk.device"
+        env = DosEnvecStruct(ctx.mem, startup.fssm_Environ.aptr)
+        assert env.de_SizeBlock.val == 128  # longwords
+        assert env.de_LowCyl.val == 0
+        assert env.de_HighCyl.val == 79
+        assert env.de_Surfaces.val == 2
+        assert env.de_BlocksPerTrack.val == 11
+        assert env.de_DosType.val == DosType.DOS3
+
+        # and it is reachable through GetDeviceProc
+        devproc_name = ctx.alloc.alloc_cstr("DF0:")
+        devproc_addr = dos_proxy.GetDeviceProc(devproc_name.addr, 0)
+        assert devproc_addr != 0
+        devproc = DevProcStruct(ctx.mem, devproc_addr)
+        assert devproc.dvp_DevNode.aptr == device_addr
+        dos_proxy.FreeDeviceProc(devproc_addr)
+
+        # trackdisk.device unit 0 serves the raw ADF blocks
+        port = exec_proxy.CreateMsgPort()
+        request_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+        request = IORequestStruct(ctx.mem, request_addr)
+        data = ctx.alloc.alloc_memory(512, label="floppy read")
+        assert exec_proxy.OpenDevice("trackdisk.device", 0, request_addr, 0) == 0
+
+        # read-only by default: TD_PROTSTATUS reports write protection
+        request.command.val = TD_PROTSTATUS
+        request.offset.val = 0
+        request.length.val = 0
+        request.data.val = 0
+        assert exec_proxy.DoIO(request_addr) == 0
+        assert request.error.val == 0
+        assert request.actual.val == 1
+
+        request.command.val = CMD_READ
+        request.offset.val = 0
+        request.length.val = 512
+        request.data.val = data.addr
+        assert exec_proxy.DoIO(request_addr) == 0
+        assert request.error.val == 0
+        assert request.actual.val == 512
+        assert ctx.mem.r_block(data.addr, 4) == b"DOS\x03"
+
+        # a write through the protected image fails
+        request.command.val = CMD_WRITE
+        request.offset.val = 0
+        request.length.val = 512
+        request.data.val = data.addr
+        assert exec_proxy.DoIO(request_addr) == TDERR_WRITE_PROT
+        assert request.error.val == TDERR_WRITE_PROT
+        assert request.actual.val == 0
+
+        exec_proxy.CloseDevice(request_addr)
+        exec_proxy.DeleteIORequest(request_addr)
+        exec_proxy.DeleteMsgPort(port)
+        ctx.alloc.free_memory(data)
+        ctx.alloc.free_cstr(devproc_name)
+        ctx.alloc.free_cstr(name)
+        return 0
+
+    exit_codes = vamos_task.run(
+        [proc],
+        process=True,
+        args=[
+            "--vols-base-dir",
+            str(tmp_path / "volumes"),
+            "--floppy",
+            str(adf_path),
+        ],
+    )
+    assert exit_codes == [0]
+
+
+def pytask_floppy_rw_allows_writes_test(vamos_task, tmp_path):
+    adf_path = tmp_path / "data.adf"
+    _make_adf(adf_path)
+
+    def proc(ctx, task):
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+        port = exec_proxy.CreateMsgPort()
+        request_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+        request = IORequestStruct(ctx.mem, request_addr)
+        data = ctx.alloc.alloc_memory(512, label="floppy write")
+        ctx.mem.w_block(data.addr, b"\xa5" * 512)
+        assert exec_proxy.OpenDevice("trackdisk.device", 1, request_addr, 0) == 0
+
+        # ?rw is not write-protected ...
+        request.command.val = TD_PROTSTATUS
+        request.offset.val = 0
+        request.length.val = 0
+        request.data.val = 0
+        assert exec_proxy.DoIO(request_addr) == 0
+        assert request.actual.val == 0
+
+        # ... and the write reaches the image
+        request.command.val = CMD_WRITE
+        request.offset.val = 0
+        request.length.val = 512
+        request.data.val = data.addr
+        assert exec_proxy.DoIO(request_addr) == 0
+        assert request.error.val == 0
+        assert request.actual.val == 512
+
+        exec_proxy.CloseDevice(request_addr)
+        exec_proxy.DeleteIORequest(request_addr)
+        exec_proxy.DeleteMsgPort(port)
+        ctx.alloc.free_memory(data)
+        return 0
+
+    exit_codes = vamos_task.run(
+        [proc],
+        process=True,
+        args=[
+            "--vols-base-dir",
+            str(tmp_path / "volumes"),
+            "--floppy",
+            str(adf_path) + "?rw,unit=1",
+        ],
+    )
+    assert exit_codes == [0]
+
+    # the write actually modified the host image
+    from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+
+    adf = ADFBlockDevice(str(adf_path))
+    adf.open()
+    try:
+        assert adf.read_block(0) == b"\xa5" * 512
+    finally:
+        adf.close()

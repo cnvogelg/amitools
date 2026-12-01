@@ -80,3 +80,22 @@ def disk_spec_empty_path_test():
 def disk_spec_factory_options_strips_mode_test():
     spec = DiskSpec.parse("work.hdf?rw,bs=1024")
     assert spec.factory_options() == {"bs": "1024"}
+
+
+def disk_spec_unit_option_test():
+    # ``unit`` is parsed out of the options (it is not a factory key)
+    spec = DiskSpec.parse("floppy.adf?unit=1")
+    assert spec.unit == 1
+    assert spec.factory_options() == {}
+    assert DiskSpec.parse("floppy.adf?unit=0x2").unit == 2
+    # a plain spec has no pinned unit
+    assert DiskSpec.parse("floppy.adf").unit is None
+
+
+def disk_spec_unit_bad_test():
+    with pytest.raises(ValueError, match="needs a number"):
+        DiskSpec.parse("floppy.adf?unit")
+    with pytest.raises(ValueError, match="invalid disk unit"):
+        DiskSpec.parse("floppy.adf?unit=x")
+    with pytest.raises(ValueError, match="must not be negative"):
+        DiskSpec.parse("floppy.adf?unit=-1")

@@ -90,28 +90,42 @@ class BlkDevSpec:
         )
 
 
+def _iter_session_units(disk_session):
+    """yield ``(device, unit, backend)`` for every configured disk unit
+
+    A real :class:`~amitools.vamos.disk.DiskSession` exposes ``iter_units()``
+    with the owning device per unit; a minimal stand-in (tests) only has
+    ``get_units()``/``get_backend()`` and is assumed to be ``scsi.device``.
+    """
+    iter_units = getattr(disk_session, "iter_units", None)
+    if iter_units is not None:
+        for device, unit, disk_unit in iter_units():
+            yield device, unit, disk_unit.backend
+        return
+    for unit in disk_session.get_units():
+        yield DEFAULT_DEVICE, unit, disk_session.get_backend(unit)
+
+
 def _find_partition(disk_session, selector):
     """find a partition by DOS device name or RDB index across the units
 
-    Returns ``(unit, partition)`` or ``None``.
+    Returns ``(device, unit, partition)`` or ``None``.
     """
     if selector is None:
         return None
-    for unit in disk_session.get_units():
-        backend = disk_session.get_backend(unit)
+    for device, unit, backend in _iter_session_units(disk_session):
         for partition in getattr(backend, "partitions", ()):
             name = partition.name.rstrip(":")
             if selector == name or str(selector) == str(partition.index):
-                return unit, partition
+                return device, unit, partition
     return None
 
 
 def _first_partition(disk_session):
     """the first partition of the lowest unit that has one, or ``None``"""
-    for unit in disk_session.get_units():
-        backend = disk_session.get_backend(unit)
+    for device, unit, backend in _iter_session_units(disk_session):
         for partition in getattr(backend, "partitions", ()):
-            return unit, partition
+            return device, unit, partition
     return None
 
 
@@ -120,11 +134,13 @@ def resolve_blkdev(disk_session, config, name=None):
 
     ``config.device`` names the DOS device node of a partition, ``config.part``
     the RDB partition directly; ``name`` is the mount name used when neither is
-    set. A partition that can be resolved in the disk session supplies the unit,
-    the geometry and its DOS device name; otherwise a synthetic geometry is
+    set. A partition that can be resolved in the disk session supplies the
+    unit, the geometry, its DOS device name and the block device that serves it
+    (``scsi.device``/``trackdisk.device``); otherwise a synthetic geometry is
     used.
     """
     unit = config.unit
+    device = DEFAULT_DEVICE
     geometry = None
     partition_name = None
     driver_data = None
@@ -142,7 +158,8 @@ def resolve_blkdev(disk_session, config, name=None):
             # partition so a single-disk setup still mounts
             found = _first_partition(disk_session)
         if found is not None:
-            found_unit, partition = found
+            found_device, found_unit, partition = found
+            device = getattr(partition, "device", DEFAULT_DEVICE)
             geometry = partition.dos_env
             partition_name = partition.name.rstrip(":")
             # the RDB driver is an optional handler source (step 24d)
@@ -157,7 +174,7 @@ def resolve_blkdev(disk_session, config, name=None):
     if unit is None:
         unit = 0
     return BlkDevSpec(
-        DEFAULT_DEVICE,
+        device,
         unit,
         geometry,
         partition_name,

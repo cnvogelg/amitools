@@ -1,16 +1,19 @@
 """Per-image options on ``--disk`` (HANDLER.md step 25a).
 
-A ``--disk`` value is ``IMAGE[?key=val,key=val]``::
+A ``--disk``/``--floppy`` value is ``IMAGE[?key=val,key=val]``::
 
     --disk floppy.adf?name=DF0
     --disk work.hdf?rw,bs=512
     --disk game.adz
+    --floppy workbench.adf?ro
+    --floppy data.adf?unit=1
 
 The option list reuses the volume-spec syntax
 (:meth:`amitools.vamos.path.Spec._parse_cfg`): the keys are separated by
 commas, a bare key is ``True`` and ``key=on``/``key=false`` convert to
 booleans. ``rw``/``ro`` pick the per-disk mode, ``part=<name|index>`` selects
-one RDB partition, and every other key is handed to the block-device factory.
+one RDB partition, ``unit=<n>`` pins the trackdisk unit of a ``--floppy``, and
+every other key is handed to the block-device factory.
 An unknown key is a config error, so a typo fails loudly instead of being
 silently ignored. A ``?`` inside a path is therefore not supported; such an
 image must be renamed.
@@ -21,8 +24,10 @@ from typing import Mapping, Optional
 
 from amitools.vamos.cfgcore import split_nest
 
-# every option key a ``--disk`` entry may carry
-KNOWN_KEYS = frozenset(("rw", "ro", "name", "type", "bs", "chs", "algo", "part"))
+# every option key a ``--disk``/``--floppy`` entry may carry
+KNOWN_KEYS = frozenset(
+    ("rw", "ro", "name", "type", "bs", "chs", "algo", "part", "unit")
+)
 
 # the subset only meaningful for a raw (non-RDB) image
 RAW_KEYS = frozenset(("name", "type", "bs", "chs", "algo"))
@@ -58,11 +63,12 @@ def _parse_options(cfg_str):
 
 @dataclass(frozen=True)
 class DiskSpec:
-    """a ``--disk`` value split into the image path and its options"""
+    """a ``--disk``/``--floppy`` value split into the image path and options"""
 
     path: str
     options: Mapping[str, object] = field(default_factory=dict)
     read_only: Optional[bool] = None
+    unit: Optional[int] = None
 
     @classmethod
     def parse(cls, spec):
@@ -88,8 +94,24 @@ class DiskSpec:
             read_only = not bool(options.pop("rw"))
         elif has_ro:
             read_only = bool(options.pop("ro"))
-        return cls(path, options, read_only)
+        unit = None
+        if "unit" in options:
+            unit = _parse_unit(options.pop("unit"))
+        return cls(path, options, read_only, unit)
 
     def factory_options(self):
         """the options handed to the block-device factory (no mode keys)"""
         return dict(self.options)
+
+
+def _parse_unit(value):
+    """parse the ``?unit=`` value into a non-negative int"""
+    if isinstance(value, bool):
+        raise ValueError("disk unit needs a number")
+    try:
+        unit = int(str(value), 0)
+    except ValueError:
+        raise ValueError("invalid disk unit: %r" % value) from None
+    if unit < 0:
+        raise ValueError("disk unit must not be negative")
+    return unit

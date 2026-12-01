@@ -116,6 +116,9 @@ romtool scan kick31.rom -i
 # run an Amiga program; -V maps a host directory to an Amiga volume
 vamos -V work:/path/to/dir myprog
 
+# mount a floppy image as DF0: through trackdisk.device
+vamos --floppy workbench.adf myprog
+
 # run a Python command like an Amiga binary, or publish a command directory
 vamos hello.py world
 vamos -x --resident-dir ./my-commands

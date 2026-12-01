@@ -13,6 +13,7 @@ from amitools.fs.rdb.RDisk import RDisk
 from amitools.vamos.disk import DiskImage, DiskSession
 from amitools.vamos.disk import backend as backend_module
 from amitools.vamos.lib.dos.DosList import DosList
+from amitools.vamos.libstructs import FileSysStartupMsgStruct
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc
 
@@ -28,7 +29,7 @@ def _dos_impl():
     alloc = MemoryAlloc(mem)
     dos_list = DosList(None, None, mem, alloc)
     dos = SimpleNamespace(
-        alloc=alloc, dos_list=dos_list, update_dos_list_head=lambda: None
+        alloc=alloc, dos_list=dos_list, update_dos_list_head=lambda: None, mem=mem
     )
     return dos, dos_list
 
@@ -353,6 +354,109 @@ def disk_session_releases_owned_dos_allocations_test(tmp_path, detached):
         dos_list.free_list()
         assert alloc.get_free_bytes() == free_before
         session.release_dos(dos)
+    finally:
+        session.close()
+
+
+def disk_session_add_floppy_assigns_df_units_test(tmp_path):
+    first = tmp_path / "a.adf"
+    second = tmp_path / "b.adf"
+    _make_adf(first)
+    _make_adf(second)
+    session = DiskSession()
+    try:
+        assert session.add_floppy(first) == 0
+        assert session.add_floppy(second) == 1
+        assert session.get_units("trackdisk.device") == (0, 1)
+        assert session.get_backend(0, "trackdisk.device").dos_devices()[0].name == "DF0"
+        assert session.get_backend(1, "trackdisk.device").dos_devices()[0].name == "DF1"
+        # scsi units stay a separate namespace
+        assert session.get_units("scsi.device") == ()
+        assert session.get_devices() == ("trackdisk.device",)
+    finally:
+        session.close()
+
+
+def disk_session_floppy_smallest_free_unit_test(tmp_path):
+    first = tmp_path / "a.adf"
+    second = tmp_path / "b.adf"
+    third = tmp_path / "c.adf"
+    for path in (first, second, third):
+        _make_adf(path)
+    session = DiskSession()
+    try:
+        assert session.add_floppy(first) == 0
+        assert session.add_floppy(str(second) + "?unit=2") == 2
+        # the explicit unit 2 is reserved, so the next auto unit is 1
+        assert session.add_floppy(third) == 1
+    finally:
+        session.close()
+
+
+def disk_session_floppy_and_disk_share_unit_numbers_test(tmp_path):
+    adf = tmp_path / "floppy.adf"
+    hdf = tmp_path / "disk.hdf"
+    _make_adf(adf)
+    _make_rdb(hdf)
+    session = DiskSession([hdf])
+    try:
+        session.add_floppy(adf)
+        assert session.get_units("scsi.device") == (0,)
+        assert session.get_units("trackdisk.device") == (0,)
+        assert session.get_backend(0, "scsi.device") is not session.get_backend(
+            0, "trackdisk.device"
+        )
+    finally:
+        session.close()
+
+
+def disk_session_floppy_unit_range_test(tmp_path):
+    adf = tmp_path / "floppy.adf"
+    _make_adf(adf)
+    session = DiskSession()
+    with pytest.raises(ValueError, match="out of range"):
+        session.add_floppy(str(adf) + "?unit=4")
+
+
+def disk_session_floppy_duplicate_unit_test(tmp_path):
+    first = tmp_path / "a.adf"
+    second = tmp_path / "b.adf"
+    _make_adf(first)
+    _make_adf(second)
+    session = DiskSession()
+    session.add_floppy(str(first) + "?unit=0")
+    with pytest.raises(ValueError, match="already configured"):
+        session.add_floppy(str(second) + "?unit=0")
+
+
+def disk_session_floppy_dos_device_test(tmp_path):
+    adf = tmp_path / "workbench.adf"
+    _make_adf(adf)
+    dos, dos_list = _dos_impl()
+    session = DiskSession.from_config({"floppies": [str(adf)]}).open()
+    try:
+        assert session.get_backend(0, "trackdisk.device") is not None
+        session.install_dos(dos)
+        entry = dos_list.get_device_by_name("DF0")
+        assert entry is not None
+        assert entry.struct.dol_Task.aptr == 0
+        startup = FileSysStartupMsgStruct(dos.mem, entry.struct.dol_Startup.val << 2)
+        assert startup.fssm_Device.str == "trackdisk.device"
+        assert startup.fssm_Unit.val == 0
+    finally:
+        session.close()
+
+
+def disk_session_floppy_name_override_test(tmp_path):
+    adf = tmp_path / "workbench.adf"
+    _make_adf(adf)
+    session = DiskSession()
+    try:
+        unit = session.add_floppy(str(adf) + "?name=FLOPPY")
+        assert unit == 0
+        assert (
+            session.get_backend(0, "trackdisk.device").dos_devices()[0].name == "FLOPPY"
+        )
     finally:
         session.close()
 

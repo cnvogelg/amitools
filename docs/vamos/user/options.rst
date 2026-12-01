@@ -176,6 +176,41 @@ Disks
     gzipped floppy (``.adz``) is decompressed into memory and re-compressed when
     it is closed; a gzipped HDF stays read-only.
 
+Floppies
+--------
+
+``-F IMAGE``, ``--floppy IMAGE``
+    Expose a floppy image through ``trackdisk.device`` as ``DF0:``, ``DF1:``,
+    ...; repeat to add units. An ADF (DD/HD) or gzipped ``.adz`` is served at
+    whole-disk granularity, so software that talks to the device directly
+    (disk copiers, games, track loaders) works.
+
+    .. code-block:: text
+
+        vamos --floppy workbench.adf myprog
+        vamos -F wb.adf -F data.adf myprog
+
+    The unit is auto-assigned from the lowest free number (0 to 3); a value may
+    carry per-image options as ``IMAGE?key=val,key=val``:
+
+    * ``unit=N`` pins the trackdisk unit (``0``..``3``),
+    * ``rw``/``ro`` select the read/write mode,
+    * ``name=<NAME>`` overrides the DOS device name (default ``DF<N>``),
+    * ``type=``/``bs=``/``chs=``/``algo=`` override the raw geometry.
+
+    .. code-block:: text
+
+        vamos --floppy data.adf?unit=1 myprog
+        vamos --floppy workbench.adf?name=WB myprog
+
+    An explicit ``unit=`` is reserved, so later auto-assigned floppies skip it:
+    ``-F a.adf -F b.adf?unit=2 -F c.adf`` yields ``a=DF0``, ``b=DF2``,
+    ``c=DF1``. A duplicate or out-of-range unit is a configuration error.
+
+    Floppies are read-only by default, matching ``--disk``; ``?rw`` opts into
+    writes. A read-only image reports ``TD_PROTSTATUS`` and rejects every
+    write with a write-protect error.
+
 Program and process
 -------------------
 

@@ -4,7 +4,9 @@ A ``?handler=native`` volume references a ``--disk`` RDB partition through the
 ``DiskSession``: ``device`` names the DOS device node (``DH0``) that
 ``install_dos`` created, ``part`` the RDB partition directly. With neither set
 the mount name is tried and the first partition is the fallback. The block
-device the handler opens is always ``scsi.device``.
+device the handler opens is the one that owns the resolved partition
+(``scsi.device`` for a ``--disk`` image, ``trackdisk.device`` for a
+``--floppy``).
 """
 
 from types import SimpleNamespace
@@ -183,5 +185,21 @@ def handler_native_blkdev_raw_device_by_name_test(tmp_path):
         spec = resolve_blkdev(session, NativeConfig({"device": "floppy"}), "WORK")
         assert spec.geometry.surfaces == 2
         assert spec.partition_name == "floppy"
+    finally:
+        session.close()
+
+
+def handler_native_blkdev_floppy_device_test(tmp_path):
+    # a --floppy image is served by trackdisk.device, so the native handler
+    # opens that device (not scsi.device) for the resolved partition
+    image = tmp_path / "workbench.adf"
+    _make_adf(image)
+    session = DiskSession.from_config({"floppies": [str(image)]}).open()
+    try:
+        spec = resolve_blkdev(session, NativeConfig({"device": "DF0"}), "WORK")
+        assert spec.device == "trackdisk.device"
+        assert spec.unit == 0
+        assert spec.geometry.surfaces == 2
+        assert spec.partition_name == "DF0"
     finally:
         session.close()

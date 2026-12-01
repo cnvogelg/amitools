@@ -1,6 +1,8 @@
 """Disk image support for programs running under vamos."""
 
 from .backend import (
+    FLOPPY_DEVICE,
+    SCSI_DEVICE,
     BlockBackend,
     DiskImage,
     DiskPartition,
@@ -20,8 +22,10 @@ __all__ = [
     "DiskSession",
     "DiskSpec",
     "DosDevice",
+    "FLOPPY_DEVICE",
     "HostFileLock",
     "PartitionFileLock",
     "RawDiskImage",
+    "SCSI_DEVICE",
     "open_disk_backend",
 ]

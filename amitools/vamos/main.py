@@ -232,7 +232,7 @@ def main(
         # free the command stubs and traps while exec/dos are still alive
         slm.add_pre_shutdown_callback(lambda lib_mgr: cmd_mgr.shutdown())
 
-        if disk_session.get_units():
+        if disk_session.has_units():
             disk_session.install_devices(slm)
 
             # publish the RDB partitions before the native handler transports
