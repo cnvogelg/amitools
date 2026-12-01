@@ -631,17 +631,23 @@ def dospkt_do_packet64_reuses_its_packet_test():
     env = _inflight_env()
     env.h._pump = lambda: env.server.answer(res1=-1)
     env.h.do_packet(DosAction.ACTION_SEEK, 0x10, 0, 0)
-    after_classic = env.alloc.available()
-    # a DosPacket64 is larger: it doesn't take the classic packet's memory
+    pooled = env.alloc.available()
+    # one pooled packet carries a DosPacket64 and a classic packet again
     env.h._pump = lambda: _answer64(env.server, res1=0)
-    env.h.do_packet64(DosAction.ACTION_GET_FILE_SIZE64, 0x10)
-    after_both = env.alloc.available()
-    assert after_both < after_classic
-    # and each kind carries packet after packet in its own memory
-    env.h.do_packet64(DosAction.ACTION_GET_FILE_SIZE64, 0x10)
-    env.h._pump = lambda: env.server.answer(res1=-1)
+    env.h.do_packet64(DosAction.ACTION_CHANGE_FILE_POSITION64, 0x10, -1, 0, 0, -1)
+    assert env.alloc.available() == pooled
+    tails = []
+
+    def pump():
+        pkt_addr = MessageStruct(env.mem, env.server.queue[0]).node.name.aptr
+        tails.append(_r64(env.mem, pkt_addr + DP64_ARG5))
+        env.server.answer(res1=-1)
+
+    env.h._pump = pump
     env.h.do_packet(DosAction.ACTION_SEEK, 0x10, 0, 0)
-    assert env.alloc.available() == after_both
+    assert env.alloc.available() == pooled
+    # the classic packet doesn't carry the DosPacket64's dp_Arg5
+    assert tails == [0]
     env.h.shutdown()
     assert env.alloc.available() > env.baseline
 

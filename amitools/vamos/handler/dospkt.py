@@ -171,7 +171,10 @@ DP64_INIT = -3
 
 class _StdPacket:
     """a StandardPacket of :meth:`DosPktHandler.do_packet` or
-    :meth:`~DosPktHandler.do_packet64`, kept for reuse"""
+    :meth:`~DosPktHandler.do_packet64`, kept for reuse
+
+    Each one has room for a DosPacket64, so one pool serves both kinds: a
+    handler reads only the DosPacket of a classic packet."""
 
     __slots__ = ("mem_obj", "pool")
 
@@ -262,9 +265,8 @@ class DosPktHandler(PacketHandler):
         # structs kept while an abandoned packet points to them
         self._deferred = []
         # StandardPackets of do_packet() and do_packet64() that no packet in
-        # flight uses
+        # flight uses, each with room for a DosPacket64
         self._stdpkts = []
-        self._stdpkts64 = []
         self._lock = threading.RLock()
 
     # ----- attaching the transport -----
@@ -325,10 +327,9 @@ class DosPktHandler(PacketHandler):
             for struct in self._deferred:
                 struct.free()
             self._deferred = []
-            for stdpkt in self._stdpkts + self._stdpkts64:
+            for stdpkt in self._stdpkts:
                 self.alloc.free_memory(stdpkt.mem_obj)
             self._stdpkts = []
-            self._stdpkts64 = []
             if (
                 self._own_reply_port
                 and self.port_mgr is not None
@@ -402,20 +403,20 @@ class DosPktHandler(PacketHandler):
         ``words`` are the ones that can name memory. Returns the answered
         :class:`_InFlight`.
         """
-        if dp64:
-            size, pool = _STDPKT64_SIZE, self._stdpkts64
-        else:
-            size, pool = _STDPKT_SIZE, self._stdpkts
+        size = _STDPKT64_SIZE if dp64 else _STDPKT_SIZE
         with self._lock:
             self._check_attached()
-            stdpkt = pool.pop() if pool else None
+            stdpkt = self._stdpkts.pop() if self._stdpkts else None
             if stdpkt is None:
-                mem_obj = self.alloc.alloc_memory(size, label="DosPkt")
-                stdpkt = _StdPacket(mem_obj, pool)
+                # room for a DosPacket64, so one pool serves both kinds
+                mem_obj = self.alloc.alloc_memory(_STDPKT64_SIZE, label="DosPkt")
+                stdpkt = _StdPacket(mem_obj, self._stdpkts)
             msg_addr = stdpkt.mem_obj.addr
             pkt_addr = msg_addr + _MSG_SIZE
             mem = self.mem
-            mem.clear_block(msg_addr, size, 0)
+            # the whole block: a classic packet carries nothing left over
+            # from a DosPacket64 that used the memory before
+            mem.clear_block(msg_addr, _STDPKT64_SIZE, 0)
             mem.w32(pkt_addr + _DP_TYPE, int(action) & 0xFFFFFFFF)
             fill(mem, pkt_addr)
             try:
