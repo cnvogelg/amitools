@@ -12,4 +12,5 @@ the library configuration, and provides a Python API reference with examples.
     handler
     lib
     exec
+    utility
     api

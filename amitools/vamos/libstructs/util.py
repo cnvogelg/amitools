@@ -1,6 +1,7 @@
 from amitools.vamos.astructs import (
     AmigaStructDef,
     AmigaStruct,
+    APTR_VOID,
     UWORD,
     ULONG,
 )
@@ -10,6 +11,12 @@ from amitools.vamos.astructs import (
 @AmigaStructDef
 class TagItemStruct(AmigaStruct):
     _format = [(ULONG, "ti_Tag"), (ULONG, "ti_Data")]
+
+
+# NamedObject (the public part; the rest is private to utility.library)
+@AmigaStructDef
+class NamedObjectStruct(AmigaStruct):
+    _format = [(APTR_VOID, "no_Object")]
 
 
 # ClockData

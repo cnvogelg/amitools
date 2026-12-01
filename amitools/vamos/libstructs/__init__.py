@@ -84,7 +84,7 @@ from .exec_ import (
 )
 from .scsidisk import AmigaStruct, AmigaStructDef, SCSICmdStruct, UBYTE, ULONG, UWORD
 from .timer import IORequestBaseStruct, TimeRequestStruct, TimeValStruct
-from .util import ClockDataStruct, TagItemStruct
+from .util import ClockDataStruct, NamedObjectStruct, TagItemStruct
 
 __all__ = [
     "AChainStruct",
@@ -149,6 +149,7 @@ __all__ = [
     "MinNodeStruct",
     "MsgPortFlags",
     "MsgPortStruct",
+    "NamedObjectStruct",
     "NodeStruct",
     "NodeType",
     "NotifyRequestStruct",
