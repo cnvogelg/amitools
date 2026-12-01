@@ -9,7 +9,7 @@ PIP ?= $(PYTHON) -m pip
 SHOW_CMD = open
 #PYTHON = python-dbg
 
-.PHONY: help init format check fix fix-unsafe test docs show bootcode
+.PHONY: help init format check lint fix fix-unsafe test docs show bootcode
 .PHONY: clean clean_all clean_git clean_py install sdist bdist upload docker-build
 
 help:
@@ -17,6 +17,7 @@ help:
 	@echo
 	@echo "format      format source code with ruff"
 	@echo "check       lint and check formatting with ruff"
+	@echo "lint        lint and format source code with ruff (with fixes)"
 	@echo "fix         apply safe ruff check fixes"
 	@echo "fix-unsafe  apply safe and unsafe ruff check fixes"
 	@echo
@@ -49,6 +50,10 @@ format:
 check:
 	ruff check .
 	ruff format --check .
+
+lint:
+	ruff check --fix .
+	ruff format .
 
 fix:
 	ruff check --fix .
