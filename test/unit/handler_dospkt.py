@@ -25,7 +25,7 @@ from amitools.vamos.handler import (
     HostFileSysHandler,
     default_registry,
 )
-from amitools.vamos.handler.dospkt import PacketTimeout, packet_factory
+from amitools.vamos.handler.dospkt import DP64_INIT, PacketTimeout, packet_factory
 from amitools.vamos.lib.dos.action import DosAction
 from amitools.vamos.lib.lexec.PortManager import PortManager
 from amitools.vamos.libstructs import (
@@ -518,3 +518,161 @@ def dospkt_message_names_its_reply_port_test():
     assert msg.reply_port.aptr == env.h.reply_port
     # and is a message, as PutMsg() makes it, not a reply
     assert msg.node.type.val == NodeType.NT_MESSAGE
+
+
+# --------------------------------------------------------------------------
+# 64-bit packets: do_packet64() and struct DosPacket64
+# --------------------------------------------------------------------------
+
+# struct DosPacket64 as the AmigaOS 4 SDK and AROS lay it out, written out
+# here instead of taken from dospkt.py, so that the tests check the layout
+DP64_RES0 = 12
+DP64_RES2 = 16
+DP64_RES1 = 24
+DP64_ARG1 = 32
+DP64_ARG2 = 40
+DP64_ARG3 = 48
+DP64_ARG4 = 52
+DP64_ARG5 = 56
+DP64_SIZE = 64
+
+FIVE_GIB = 5 << 30
+
+
+def _r64(mem, addr):
+    return (mem.r32(addr) << 32) | mem.r32(addr + 4)
+
+
+def _answer64(server, res1, res2=0, index=0):
+    """reply as a handler that knows the DosPacket64: dp_Res0 stays"""
+    msg_addr = server.queue.pop(index)
+    pkt_addr = MessageStruct(server.mem, msg_addr).node.name.aptr
+    res1 &= 0xFFFFFFFFFFFFFFFF
+    server.mem.w32(pkt_addr + DP64_RES1, res1 >> 32)
+    server.mem.w32(pkt_addr + DP64_RES1 + 4, res1 & 0xFFFFFFFF)
+    server.mem.w32(pkt_addr + DP64_RES2, res2)
+    server.port_mgr.put_msg(DosPacketStruct(server.mem, pkt_addr).port.aptr, msg_addr)
+
+
+def dospkt_do_packet64_builds_a_dospacket64_test():
+    env = _inflight_env()
+    sent = []
+
+    def pump():
+        msg_addr = env.server.queue[0]
+        msg = MessageStruct(env.mem, msg_addr)
+        pkt_addr = msg.node.name.aptr
+        mem = env.mem
+        sent.append(
+            dict(
+                length=msg.length.val,
+                type=mem.r32(pkt_addr + 8),
+                res0=mem.r32s(pkt_addr + DP64_RES0),
+                arg1=mem.r32(pkt_addr + DP64_ARG1),
+                arg2=_r64(mem, pkt_addr + DP64_ARG2),
+                arg3=mem.r32(pkt_addr + DP64_ARG3),
+                arg4=mem.r32(pkt_addr + DP64_ARG4),
+                arg5=_r64(mem, pkt_addr + DP64_ARG5),
+            )
+        )
+        _answer64(env.server, res1=1)
+
+    env.h._pump = pump
+    env.h.do_packet64(
+        DosAction.ACTION_CHANGE_FILE_POSITION64, 0x10, FIVE_GIB + 3, -1, 0x2000, 0
+    )
+    assert sent == [
+        dict(
+            length=MessageStruct.get_size() + DP64_SIZE,
+            type=DosAction.ACTION_CHANGE_FILE_POSITION64,
+            res0=DP64_INIT,
+            arg1=0x10,
+            arg2=FIVE_GIB + 3,
+            arg3=0xFFFFFFFF,
+            arg4=0x2000,
+            arg5=0,
+        )
+    ]
+    # a negative 64-bit argument goes out in two's complement
+    sent.clear()
+    env.h.do_packet64(DosAction.ACTION_CHANGE_FILE_POSITION64, 0x10, -2, 1, 0, -1)
+    assert sent[0]["arg2"] == 0xFFFFFFFFFFFFFFFE
+    assert sent[0]["arg5"] == 0xFFFFFFFFFFFFFFFF
+
+
+def dospkt_do_packet64_returns_the_64_bit_result_test():
+    env = _inflight_env()
+    env.h._pump = lambda: _answer64(env.server, res1=FIVE_GIB)
+    assert env.h.do_packet64(DosAction.ACTION_GET_FILE_SIZE64, 0x10) == (
+        DP64_INIT,
+        FIVE_GIB,
+        0,
+    )
+    # -1LL is a failure, and stays -1
+    env.h._pump = lambda: _answer64(env.server, res1=-1, res2=ERROR_OBJECT_IN_USE)
+    assert env.h.do_packet64(DosAction.ACTION_GET_FILE_POSITION64, 0x10) == (
+        DP64_INIT,
+        -1,
+        ERROR_OBJECT_IN_USE,
+    )
+
+
+def dospkt_do_packet64_to_a_handler_without_it_test():
+    # an older handler answers an unknown packet as a DosPacket: its 32-bit
+    # dp_Res1 lands over dp_Res0
+    env = _inflight_env()
+    env.h._pump = lambda: env.server.answer(res1=0, res2=ERROR_ACTION_NOT_KNOWN)
+    res0, _, res2 = env.h.do_packet64(DosAction.ACTION_GET_FILE_SIZE64, 0x10)
+    assert res0 != DP64_INIT
+    assert (res0, res2) == (0, ERROR_ACTION_NOT_KNOWN)
+
+
+def dospkt_do_packet64_reuses_its_packet_test():
+    env = _inflight_env()
+    env.h._pump = lambda: env.server.answer(res1=-1)
+    env.h.do_packet(DosAction.ACTION_SEEK, 0x10, 0, 0)
+    pooled = env.alloc.available()
+    # one pooled packet carries a DosPacket64 and a classic packet again
+    env.h._pump = lambda: _answer64(env.server, res1=0)
+    env.h.do_packet64(DosAction.ACTION_CHANGE_FILE_POSITION64, 0x10, -1, 0, 0, -1)
+    assert env.alloc.available() == pooled
+    tails = []
+
+    def pump():
+        pkt_addr = MessageStruct(env.mem, env.server.queue[0]).node.name.aptr
+        tails.append(_r64(env.mem, pkt_addr + DP64_ARG5))
+        env.server.answer(res1=-1)
+
+    env.h._pump = pump
+    env.h.do_packet(DosAction.ACTION_SEEK, 0x10, 0, 0)
+    assert env.alloc.available() == pooled
+    # the classic packet doesn't carry the DosPacket64's dp_Arg5
+    assert tails == [0]
+    env.h.shutdown()
+    assert env.alloc.available() > env.baseline
+
+
+def dospkt_late_reply_to_a_dospacket64_test():
+    env = _inflight_env()
+    fh = env.alloc.alloc_memory(64)
+    _abandon(
+        env,
+        env.h.do_packet64,
+        DosAction.ACTION_GET_FILE_SIZE64,
+        0x10,
+        0,
+        fh.addr,
+    )
+    assert env.h.pending() == [DosAction.ACTION_GET_FILE_SIZE64]
+    # the FileHandle in dp_Arg3 is named; the packet stays allocated
+    assert env.h.holds(fh.addr)
+    held = env.alloc.available()
+    _answer64(env.server, res1=FIVE_GIB)
+    assert env.h.poll() == 1
+    assert env.h.pending() == []
+    assert not env.h.holds(fh.addr)
+    # the packet goes back to the pool and carries the next one
+    assert env.alloc.available() == held
+    env.h._pump = lambda: _answer64(env.server, res1=7)
+    assert env.h.do_packet64(DosAction.ACTION_GET_FILE_SIZE64, 0x10)[1] == 7
+    assert env.alloc.available() == held
