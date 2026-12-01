@@ -9,15 +9,21 @@ import os
 from types import SimpleNamespace
 
 import pytest
-from handler_contract import HandlerContract, expect_error, read_all
+from handler_contract import HandlerContract, expect_error, make_file, read_all
 
-from amitools.vamos.handler import HostFileSysHandler
+from amitools.vamos.handler import (
+    MODE_NEWFILE,
+    MODE_OLDFILE,
+    MODE_READWRITE,
+    HandlerInfoData,
+    HostFileSysHandler,
+)
 
 
-def make_handler(tmp_path, name="work"):
+def make_handler(tmp_path, name="work", read_only=False):
     root = tmp_path / "root"
     root.mkdir()
-    return HostFileSysHandler(name, str(root)), root
+    return HostFileSysHandler(name, str(root), read_only=read_only), root
 
 
 @pytest.fixture
@@ -107,3 +113,61 @@ def handler_filesys_rename_disk_test(tmp_path):
     h.rename_disk("newvol")
     # a host directory has no stored volume name: only the handler changes
     assert h.name == "newvol"
+
+
+def handler_filesys_read_only_test(tmp_path):
+    # prepare a file/dir with a writable handler on the same root
+    rw, root = make_handler(tmp_path)
+    make_file(rw, "file.txt", b"hello")
+    rw.create_dir("dir")
+
+    h = HostFileSysHandler("work", str(root), read_only=True)
+    assert h.read_only is True
+    # read access works
+    assert read_all(h, "file.txt") == b"hello"
+    assert h.examine_object(h.locate_object("dir")).name == "dir"
+    # the disk reports itself as write protected
+    assert h.disk_info(None).disk_state == HandlerInfoData.DISK_STATE_WRITE_PROTECTED
+    assert h.info(h.locate_object("")).disk_state == (
+        HandlerInfoData.DISK_STATE_WRITE_PROTECTED
+    )
+    # every mutating action is refused with ERROR_WRITE_PROTECTED (223)
+    expect_error(223, h.find_output, "new.txt", MODE_NEWFILE)
+    expect_error(223, h.find_output, "file.txt", MODE_NEWFILE)
+    expect_error(223, h.find_update, "file.txt")
+    expect_error(223, h.create_dir, "newdir")
+    expect_error(223, h.delete_object, "file.txt")
+    expect_error(223, h.rename_object, "file.txt", "other.txt")
+    expect_error(223, h.set_protect, "file.txt", 0)
+    expect_error(223, h.set_date, "file.txt", 1000000)
+    expect_error(223, h.set_comment, "file.txt", "note")
+    lock = h.locate_object("")
+    expect_error(223, h.make_link, lock, "link", "file.txt", True)
+    expect_error(223, h.rename_disk, "newvol")
+    # opening a handle for write via a lock is refused too
+    file_lock = h.locate_object("file.txt")
+    expect_error(223, h.fh_from_lock, file_lock, MODE_READWRITE)
+    # but a read-only handle is fine
+    fh = h.fh_from_lock(file_lock, MODE_OLDFILE)
+    assert h.read(fh, -1) == b"hello"
+    h.end(fh)
+    # nothing was created or changed on the host
+    assert not (root / "new.txt").exists()
+    assert not (root / "newdir").exists()
+    assert (root / "file.txt").read_bytes() == b"hello"
+
+
+def handler_filesys_write_protect_toggle_test(tmp_path):
+    h, root = make_handler(tmp_path)
+    make_file(h, "file.txt", b"hello")
+    h.write_protect(True)
+    assert h.write_protected is True
+    assert h.read_only is True
+    expect_error(223, h.find_output, "new.txt", MODE_NEWFILE)
+    expect_error(223, h.delete_object, "file.txt")
+    # ACTION_WRITE_PROTECT can lift the protection again
+    h.write_protect(False)
+    assert h.write_protected is False
+    assert h.read_only is False
+    make_file(h, "new.txt", b"x")
+    assert (root / "new.txt").read_bytes() == b"x"

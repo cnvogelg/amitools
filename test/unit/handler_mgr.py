@@ -194,6 +194,19 @@ def handler_mgr_bind_volume_test(tmp_path):
     assert handler.root_path == str(work)
 
 
+def handler_mgr_bind_volume_read_only_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    mgr2 = HandlerManager(pm)
+    volume = pm.get_vol_mgr().get_volume("work")
+    # ``?ro`` reaches the hostfs factory and marks the handler read-only
+    volume.cfg["ro"] = True
+    handler = mgr2.bind_volume(volume)
+    assert isinstance(handler, HostFileSysHandler)
+    assert handler.read_only is True
+    # a mutating action is refused
+    expect_error(223, handler.create_dir, "newdir")
+
+
 def handler_mgr_bind_volume_type_test(tmp_path):
     pm, mgr, root, work = setup_mgr(tmp_path)
 

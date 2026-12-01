@@ -257,7 +257,9 @@ Built-in handlers
 ``hostfs`` -- ``HostFileSysHandler``
     The default. Backs a volume with a host directory tree; every path is
     resolved relative to the volume root and mapped to the host file system
-    case-insensitively.
+    case-insensitively. ``?ro`` mounts the volume read-only: reads work as
+    usual, but every mutating action is refused with
+    ``ERROR_WRITE_PROTECTED`` and the disk reports itself as write protected.
 
 ``adfs`` -- ``AdfsHandler``
     An AmigaDOS file system (OFS/FFS) inside an image file, through the

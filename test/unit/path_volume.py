@@ -150,6 +150,15 @@ def path_volume_cfg_test(tmpdir):
     assert v.is_volume("MY")
 
 
+def path_volume_ro_cfg_test(tmpdir):
+    my_path = str(tmpdir.mkdir("bla"))
+    v = VolumeManager()
+    vol = v.add_volume("My:" + my_path + "?ro")
+    assert vol
+    # the read-only option is kept in the volume config for the hostfs factory
+    assert vol.cfg["ro"] is True
+
+
 def path_volume_create_test(tmpdir):
     v = VolumeManager(str(tmpdir))
     assert v.setup()

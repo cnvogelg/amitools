@@ -71,12 +71,19 @@ class HostFileSysFile(HandlerFile):
 class HostFileSysHandler(FileSystemHandler):
     """file system handler backed by a host directory tree"""
 
-    def __init__(self, name, root_path, file_system=None):
+    def __init__(self, name, root_path, file_system=None, read_only=False):
         super().__init__(name)
         self.root_path = root_path
         self.fs = file_system or HostFileSystem()
+        # ``?ro`` marks the volume read-only: every mutating action is
+        # refused with ``ERROR_WRITE_PROTECTED`` (see ``_check_writable``)
+        self.read_only = bool(read_only)
 
     # ----- helpers -----
+
+    def _check_writable(self):
+        if self.read_only:
+            raise HandlerError(ERROR_WRITE_PROTECTED)
 
     def _sys_path(self, rel_path, fast=False):
         """map a volume-relative Amiga path to a host path"""
@@ -134,7 +141,9 @@ class HostFileSysHandler(FileSystemHandler):
 
     def _info_data(self, sys_path):
         usage = self.fs.disk_usage(sys_path)
-        if usage.read_only:
+        # a ``?ro`` volume is reported as write protected even if the host
+        # medium itself is writable
+        if self.read_only or usage.read_only:
             disk_state = HandlerInfoData.DISK_STATE_WRITE_PROTECTED
         else:
             disk_state = HandlerInfoData.DISK_STATE_VALIDATED
@@ -209,6 +218,8 @@ class HostFileSysHandler(FileSystemHandler):
     def fh_from_lock(self, lock, mode=MODE_OLDFILE):
         if self.fs.is_dir(lock.sys_path):
             raise HandlerError(ERROR_OBJECT_WRONG_TYPE)
+        if mode != MODE_OLDFILE:
+            self._check_writable()
         py_mode = "rb" if mode == MODE_OLDFILE else "rb+"
         try:
             fobj = self.fs.open(lock.sys_path, py_mode)
@@ -236,6 +247,7 @@ class HostFileSysHandler(FileSystemHandler):
         return self._make_file(fobj, sys_path)
 
     def find_output(self, ami_path, mode=MODE_NEWFILE):
+        self._check_writable()
         sys_path = self._sys_path(ami_path)
         exists = self.fs.exists(sys_path)
         if mode == MODE_NEWFILE:
@@ -265,6 +277,7 @@ class HostFileSysHandler(FileSystemHandler):
             raise HandlerError(ERROR_READ_PROTECTED)
 
     def write(self, fh, data):
+        self._check_writable()
         try:
             fh.fobj.write(data)
         except OSError:
@@ -285,6 +298,7 @@ class HostFileSysHandler(FileSystemHandler):
             raise HandlerError(ERROR_SEEK_ERROR)
 
     def set_file_size(self, fh, size, mode):
+        self._check_writable()
         fobj = fh.fobj
         try:
             if mode == -1:  # OFFSET_BEGINNING
@@ -314,6 +328,7 @@ class HostFileSysHandler(FileSystemHandler):
     # ----- names -----
 
     def delete_object(self, ami_path):
+        self._check_writable()
         sys_path = self._sys_path(ami_path)
         if not self.fs.exists(sys_path):
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
@@ -328,6 +343,7 @@ class HostFileSysHandler(FileSystemHandler):
             raise HandlerError(ERROR_OBJECT_IN_USE)
 
     def rename_object(self, old_path, new_path):
+        self._check_writable()
         old_sys_path = self._sys_path(old_path)
         new_sys_path = self._sys_path(new_path)
         if not self.fs.exists(old_sys_path):
@@ -338,6 +354,7 @@ class HostFileSysHandler(FileSystemHandler):
             raise HandlerError(ERROR_OBJECT_IN_USE)
 
     def set_protect(self, ami_path, mask):
+        self._check_writable()
         sys_path = self._sys_path(ami_path)
         if not self.fs.exists(sys_path):
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
@@ -355,16 +372,19 @@ class HostFileSysHandler(FileSystemHandler):
             raise HandlerError(ERROR_OBJECT_WRONG_TYPE)
 
     def set_comment(self, ami_path, comment):
+        self._check_writable()
         # the typical host file system does not store Amiga comments
         log_handler.info("set_comment: '%s' ignored", ami_path)
 
     def set_date(self, ami_path, date):
+        self._check_writable()
         sys_path = self._sys_path(ami_path)
         if not self.fs.exists(sys_path):
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
         self.fs.utime(sys_path, (date, date))
 
     def create_dir(self, ami_path):
+        self._check_writable()
         sys_path = self._sys_path(ami_path)
         try:
             self.fs.mkdir(sys_path)
@@ -381,14 +401,22 @@ class HostFileSysHandler(FileSystemHandler):
     # ----- volume maintenance -----
 
     def rename_disk(self, new_name):
+        self._check_writable()
         # a host directory has no stored volume name: only the handler's
         # volume name changes
         log_handler.info("rename_disk: '%s' -> '%s'", self.name, new_name)
         self.name = new_name
 
+    def write_protect(self, enable):
+        # a write protected host volume refuses all write access (mirrors the
+        # ADFS handler; ACTION_WRITE_PROTECT toggles it at runtime)
+        super().write_protect(enable)
+        self.read_only = bool(enable)
+
     # ----- links -----
 
     def make_link(self, lock, name, dest, soft):
+        self._check_writable()
         if not soft:
             # a host file system cannot express a hard link as a distinct
             # AmigaDOS link object

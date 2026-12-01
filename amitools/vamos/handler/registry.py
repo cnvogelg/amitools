@@ -46,8 +46,13 @@ class HandlerRegistry:
 
 
 def hostfs_factory(name, path, cfg, file_system):
-    """factory for a handler backed by a host directory tree"""
-    return HostFileSysHandler(name, path, file_system=file_system)
+    """factory for a handler backed by a host directory tree
+
+    ``?ro`` marks the volume read-only: mutating actions are refused with
+    ``ERROR_WRITE_PROTECTED``.
+    """
+    read_only = bool(cfg.get("ro", False)) if cfg else False
+    return HostFileSysHandler(name, path, file_system=file_system, read_only=read_only)
 
 
 def nil_factory(name, path, cfg, file_system):

@@ -78,6 +78,14 @@ path. Options that accept lists can be repeated or take comma-separated values.
 
         vamos -V work:/abs/path?handler=hostfs -V scratch:?handler=ram,size=2048 myprog
 
+    A ``hostfs`` volume accepts ``?ro`` to mount it read-only: reads work as
+    usual, but every mutating operation (create, write, delete, rename, set
+    protection/date, ...) fails with ``ERROR_WRITE_PROTECTED``.
+
+    .. code-block:: text
+
+        vamos -V system:/abs/path/to/system?ro myprog
+
     A volume whose source is a *file* is an ADFS image volume: the handler
     defaults to ``adfs`` and the file is not mapped to the host file system.
     The image is a raw floppy image (``.adf``), a hardfile (``.hdf``) or one

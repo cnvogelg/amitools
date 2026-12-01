@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+### vamos
+
+* Added a `?ro` option to `hostfs` volumes to mount them read-only: reads work as usual, but every mutating operation fails with `ERROR_WRITE_PROTECTED` and the volume reports itself as write protected
+
 ## [0.10.0][11] (2026-11-28)
 
 ### global
