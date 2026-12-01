@@ -42,7 +42,7 @@ Vamos
 -----
 
 * :doc:`vamos/index` - virtual AmigaOS runtime
-* :doc:`vamos/user/index` - User's Manual: configuration, options, running and debugging
+* :doc:`vamos/user/index` - User's Manual: configuration, options, running, use cases and debugging
 * :doc:`vamos/dev/index` - Developer's Manual: architecture, handlers, libraries and API
 
 Libraries
