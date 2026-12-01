@@ -58,11 +58,17 @@ def _add_shell_seg_volume(vrun):
         vrun.add_volume_or_skip(SHELL_SEG_VOL, SHELL_SEG_DIR)
 
 
-def _run_shell(vrun, work_dir, script, *commands):
+def _run_shell(
+    vrun, work_dir, script, *commands, shell_from=None, shell_exit=False, cmd_line=None
+):
     """run one shell session and return ``(rc, stdout, stderr)``.
 
     ``commands`` are the ``cli:C`` programs the script runs; they are marked
-    executable so the shell's ``LoadSeg`` check passes.
+    executable so the shell's ``LoadSeg`` check passes.  ``shell_from`` names
+    the startup file the shell reads before the stdin script; ``shell_exit``
+    makes the shell exit once that file is exhausted.  ``cmd_line`` is a list
+    of positional arguments passed to vamos; they form the command line the
+    shell runs before the stdin script.
     """
     add_cli_volume(vrun)
     _add_shell_seg_volume(vrun)
@@ -79,7 +85,13 @@ def _run_shell(vrun, work_dir, script, *commands):
         CLI_PATH,
         "-Vwork:" + str(work_dir),
     ]
-    return vrun.run_prog(SHELL_SEG, vargs=vargs, stdin=script, timeout=CLI_TIMEOUT)
+    if shell_from is not None:
+        vargs += ["--shell-from", shell_from]
+    if shell_exit:
+        vargs += ["--shell-exit"]
+    if cmd_line is None:
+        cmd_line = []
+    return vrun.run_prog(*cmd_line, vargs=vargs, stdin=script, timeout=CLI_TIMEOUT)
 
 
 def cli_shell_copy_type_test(vrun, tmp_path):
@@ -108,6 +120,167 @@ def cli_shell_execute_test(vrun, tmp_path):
     )
     # the script's output follows the first prompt, then the next prompt
     assert stdout == [PROMPT + "hello", "world", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_shell_from_test(vrun, tmp_path):
+    """``--shell-from`` reads commands from a file before the interactive shell.
+
+    The shell runs the startup file's command and then continues with the
+    stdin script, so ``endcli`` still ends the session.
+    """
+    make_work_tree(tmp_path)
+    (tmp_path / "startup.txt").write_text("type work:in.txt\n")
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        tmp_path,
+        "endcli\n",
+        "Type",
+        shell_from="work:startup.txt",
+    )
+    # the shell reads the startup file without a prompt, then continues with
+    # stdin: the prompt precedes the endcli output
+    assert stdout == ["hello", "world", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_shell_from_host_path_test(vrun, tmp_path):
+    """``--shell-from`` accepts a host path and maps it to an Amiga path."""
+    make_work_tree(tmp_path)
+    startup = tmp_path / "startup.txt"
+    startup.write_text("type work:in.txt\n")
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        tmp_path,
+        "endcli\n",
+        "Type",
+        shell_from=str(startup),
+    )
+    assert stdout == ["hello", "world", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_shell_exit_test(vrun, tmp_path):
+    """``--shell-exit`` ends the session after ``--shell-from``, ignoring stdin.
+
+    The stdin script would report an unknown command; with ``--shell-exit`` the
+    shell has already exited after the startup file, so it is never read.  The
+    startup file is also the standard input, so the shell stays in its
+    interactive prompt loop while reading it.
+    """
+    make_work_tree(tmp_path)
+    (tmp_path / "startup.txt").write_text("type work:in.txt\n")
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        tmp_path,
+        "nosuchcmd\n",
+        "Type",
+        shell_from="work:startup.txt",
+        shell_exit=True,
+    )
+    assert stdout == [PROMPT + "hello", "world", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_cmd_line_test(vrun, tmp_path):
+    """Positional arguments form a command line the shell runs first.
+
+    The command line is read before the interactive shell, so ``endcli`` from
+    stdin still ends the session.
+    """
+    make_work_tree(tmp_path)
+    retcode, stdout, stderr = _run_shell(
+        vrun, tmp_path, "endcli\n", "Type", cmd_line=["type", "work:a.txt"]
+    )
+    assert stdout == [PROMPT + "banana", "apple", "cherry", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_cmd_line_shell_from_test(vrun, tmp_path):
+    """The command line is read after the ``--shell-from`` startup file."""
+    make_work_tree(tmp_path)
+    (tmp_path / "startup.txt").write_text("type work:in.txt\n")
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        tmp_path,
+        "endcli\n",
+        "Type",
+        shell_from="work:startup.txt",
+        cmd_line=["type", "work:a.txt"],
+    )
+    # both the startup file and the command line are script input (no prompt);
+    # the prompt only appears for the interactive stdin afterwards
+    assert stdout == [
+        "hello",
+        "world",
+        "banana",
+        "apple",
+        "cherry",
+        PROMPT_ENDING,
+    ]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_cmd_line_shell_exit_test(vrun, tmp_path):
+    """``--shell-exit`` leaves the shell after the command line has run.
+
+    The stdin script would report an unknown command; the shell has already
+    exited after the command line, so it is never read.
+    """
+    make_work_tree(tmp_path)
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        tmp_path,
+        "nosuchcmd\n",
+        "Type",
+        shell_exit=True,
+        cmd_line=["type", "work:a.txt"],
+    )
+    assert stdout == [PROMPT + "banana", "apple", "cherry", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_cmd_line_shell_from_exit_test(vrun, tmp_path):
+    """``--shell-exit`` runs the startup file and then the command line."""
+    make_work_tree(tmp_path)
+    (tmp_path / "startup.txt").write_text("type work:in.txt\n")
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        tmp_path,
+        "nosuchcmd\n",
+        "Type",
+        shell_from="work:startup.txt",
+        shell_exit=True,
+        cmd_line=["type", "work:a.txt"],
+    )
+    # the startup file is also the standard input, so the shell prompts before
+    # each of its commands (the file's line and the appended command line)
+    assert stdout == [
+        PROMPT + "hello",
+        "world",
+        PROMPT + "banana",
+        "apple",
+        "cherry",
+        PROMPT_ENDING,
+    ]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_cmd_line_raw_test(vrun, tmp_path):
+    """``-R`` parses the single positional as an Amiga command line."""
+    make_work_tree(tmp_path)
+    retcode, stdout, stderr = _run_shell(
+        vrun, tmp_path, "endcli\n", "Type", cmd_line=["-R", "type work:a.txt"]
+    )
+    assert stdout == [PROMPT + "banana", "apple", "cherry", PROMPT_ENDING]
     assert stderr == []
     assert retcode == ENDCLI_RETCODE
 

@@ -124,6 +124,27 @@ class FileManager:
     def get_output(self):
         return self.std_output
 
+    def dup_input_handle(self, fh):
+        """create a second handle that reads from the same source as ``fh``.
+
+        The new handle has its own push-back buffer (``setbuf``) but keeps
+        reading from ``fh``'s underlying stream once that buffer is exhausted.
+        It is registered like any other DOS handle and does not own the
+        stream, so closing it must not close ``fh``.
+        """
+        new = FileHandle(
+            fh.obj,
+            fh.ami_path,
+            fh.name,
+            handler=fh.handler,
+            handler_file=fh.handler_file,
+            need_close=False,
+            auto_flush=fh.auto_flush,
+            is_nil=fh.is_nil,
+        )
+        self._register_file(new)
+        return new
+
     def _ami_name(self, ami_path):
         name = AmiPath(str(ami_path)).filename()
         return name if name else str(ami_path)

@@ -25,6 +25,9 @@ from .ucli import MicroCLI
 
 NT_PROCESS = 13
 
+# default startup file a shell reads its commands from before going interactive
+SHELL_FROM_DEFAULT = "S:Vamos-Startup"
+
 
 class ProcessBase(DosProcess):
     """shared lifecycle for running an AmigaDOS program.
@@ -57,6 +60,8 @@ class ProcessBase(DosProcess):
             input_fh = self.ctx.dos_lib.file_mgr.get_input()
         if output_fh is None:
             output_fh = self.ctx.dos_lib.file_mgr.get_output()
+        self.input_fh = input_fh
+        self.output_fh = output_fh
 
         self.init_cwd(cwd, cwd_lock)
 
@@ -453,12 +458,17 @@ class BinProcess(ProcessBase):
 class ShellProcess(ProcessBase):
     """run a shell segment, e.g. ``L:shell-seg`` (the ``shell`` mode).
 
-    The shell counterpart of ``BinProcess``: a BCPL shell is entered through
-    the BCPL call-in, a C/assembler shell through the BCPL-compatible entry
-    stub at seglist ``+8``.  The shell receives a startup ``DosPacket`` in D1
-    instead of an argument string in D0/A0, ``cli_CurrentInput`` is redirected
-    to ``S:Vamos-Startup`` when that file exists, and A6 holds the BCPL return
-    address the entry stub returns through.
+    The shell counterpart of ``BinProcess``: the entry point is the BCPL
+    call-in at seglist ``+8``, the shell receives a startup ``DosPacket`` in
+    D1 instead of an argument string in D0/A0, ``cli_CurrentInput`` is
+    redirected to the startup file named by ``shell_from`` (default
+    ``S:Vamos-Startup``) when that file exists, and A6 holds the BCPL return
+    address the entry stub returns through.  ``arg_str`` is the command line
+    the shell runs after the startup file (appended to the startup handle, or
+    used as the current input when there is no startup file) before it goes
+    interactive.  With ``shell_exit`` the shell exits once all of its input is
+    exhausted instead of going interactive (and a command that reads standard
+    input consumes the rest of that input).
     """
 
     def __init__(
@@ -471,7 +481,16 @@ class ShellProcess(ProcessBase):
         stack_size=4096,
         cwd=None,
         cwd_lock=None,
+        shell_from=SHELL_FROM_DEFAULT,
+        shell_exit=False,
     ):
+        # set before super().__init__(): it builds the CLI and calls
+        # _setup_cli_input, which reads these
+        self.shell_from = shell_from
+        self.shell_exit = shell_exit
+        # a shell ignores its argument string; reuse it to carry the command
+        # line that is fed to the shell as its first input
+        self.cmd_line = arg_str or ""
         super().__init__(
             ctx,
             bin_file,
@@ -527,15 +546,68 @@ class ShellProcess(ProcessBase):
         log_proc.info("shell startup packet: BPTR %08x", regs[REG_D1])
 
     def _setup_cli_input(self, cli):
-        # a shell reads its startup commands from S:Vamos-Startup
-        startup_file = "S:Vamos-Startup"
+        # A shell reads its startup commands from shell_from and then the
+        # command line before it goes interactive.  A None/empty path means
+        # "no startup file" (e.g. a host path that could not be mapped).
         file_mgr = self.ctx.dos_lib.file_mgr
-        fh = file_mgr.open(self.cwd_lock, startup_file, "rb+")
-        if fh is not None:
-            log_proc.info("using startup file: %s", startup_file)
-            cli.cli_CurrentInput.aptr = fh.mem.addr
+        startup_fh = None
+        startup_file = self.shell_from
+        if startup_file:
+            startup_fh = file_mgr.open(self.cwd_lock, startup_file, "rb+")
+            if startup_fh is not None:
+                log_proc.info("using startup file: %s", startup_file)
+            else:
+                log_proc.info("startup file not found: %s", startup_file)
+
+        # The command line follows the startup file, so it is appended to the
+        # startup handle as a fixed suffix.  Without a startup file the command
+        # line is the current input itself: it goes into the fixed prefix buffer
+        # of a dedicated handle, because the shell makes that handle the
+        # command's input and ``RunCommand`` overwrites the push-back buffer
+        # with the command's arguments.
+        cmd_fh = None
+        if self.cmd_line and startup_fh is None:
+            if self.shell_exit:
+                cmd_fh = file_mgr.open(None, "NIL:", "r")
+            else:
+                cmd_fh = file_mgr.dup_input_handle(self.input_fh)
+            if cmd_fh is not None:
+                cmd_fh.setprebuf(self.cmd_line)
+        elif startup_fh is not None and self.cmd_line:
+            startup_fh.settail(self.cmd_line)
+
+        # the startup file, else the command line, is the current input; with
+        # shell_exit and nothing else, an empty stream makes the shell exit
+        current_fh = startup_fh if startup_fh is not None else cmd_fh
+        if current_fh is None and self.shell_exit:
+            current_fh = file_mgr.open(None, "NIL:", "r")
+        if current_fh is not None:
+            cli.cli_CurrentInput.aptr = current_fh.mem.addr
+            # a shell rebuilds its own CLI from the startup packet, so mirror
+            # the current input there too (dp_Arg4)
+            if self.shell_packet is not None:
+                self.shell_packet.dp_Arg4.val = current_fh.b_addr
+
+        # The standard input the shell falls back to once the current input is
+        # exhausted.  With a startup file and shell_exit the startup file is
+        # also the standard input, so the shell exits once the file (and the
+        # command line appended to it) is read; a command that reads standard
+        # input consumes the rest of that input.  Without shell_exit the real
+        # standard input is kept (and left untouched), so the shell goes
+        # interactive.  A command line without a startup file is its own
+        # standard input.
+        if startup_fh is not None:
+            standard_fh = startup_fh if self.shell_exit else None
+        elif cmd_fh is not None:
+            standard_fh = cmd_fh
+        elif self.shell_exit:
+            standard_fh = current_fh
         else:
-            log_proc.info("startup file not found: %s", startup_file)
+            standard_fh = None
+        if standard_fh is not None:
+            cli.cli_StandardInput.aptr = standard_fh.mem.addr
+            if self.shell_packet is not None:
+                self.shell_packet.dp_Arg2.val = standard_fh.b_addr
 
     def is_native_shell(self):
         return True
@@ -557,6 +629,11 @@ class ShellProcess(ProcessBase):
         shell_packet.dp_Type.val = self._shell_packet_type()
         shell_packet.dp_Res2.val = 0  # indicate correct startup
         shell_packet.dp_Res1.val = 0  # indicate RUN
+        # the standard input/output the shell should use; dp_Arg4 (the
+        # current input) is filled in once the startup file is known
+        shell_packet.dp_Arg2.val = self.input_fh.b_addr
+        shell_packet.dp_Arg3.val = self.output_fh.b_addr
+        shell_packet.dp_Arg4.val = 0
         shell_packet.dp_Link.aptr = self.shell_message.addr
         shell_packet.dp_Port.aptr = self.shell_port
         shell_message.mn_Node.ln_Name.aptr = self.shell_packet.addr

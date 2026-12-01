@@ -112,10 +112,18 @@ class _FakeFH:
     def __init__(self, b_addr):
         self.b_addr = b_addr
         self.buf = None
+        self.prebuf = None
+        self.tail = None
         self.mem = SimpleNamespace(addr=b_addr << 2)
 
     def setbuf(self, data):
         self.buf = data
+
+    def setprebuf(self, data):
+        self.prebuf = data
+
+    def settail(self, data):
+        self.tail = data
 
 
 class _FakeLock:
@@ -284,11 +292,18 @@ def dos_bin_process_free_test():
 class _FakeFileMgr:
     def __init__(self, startup_fh=None):
         self.startup_fh = startup_fh
+        self.nil_fh = _FakeFH(0x50)
+        self.dup_fh = _FakeFH(0x60)
         self.opened = []
 
     def open(self, lock, name, mode):
         self.opened.append((name, mode))
+        if name == "NIL:":
+            return self.nil_fh
         return self.startup_fh
+
+    def dup_input_handle(self, fh):
+        return self.dup_fh
 
 
 class _ShellCtx(_BinCtx):
@@ -372,6 +387,183 @@ def dos_shell_process_no_startup_file_test():
         cli = CLIStruct(ctx.mem, proc.get_cli_struct())
         assert ctx.file_mgr.opened == [("S:Vamos-Startup", "rb+")]
         assert cli.cli_CurrentInput.aptr == 0x10 << 2
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_custom_startup_file_test():
+    # shell_from names the startup file the shell reads before going interactive
+    startup_fh = _FakeFH(0x30)
+    ctx = _ShellCtx(startup_fh=startup_fh)
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        shell_from="work:my-startup",
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert ctx.file_mgr.opened == [("work:my-startup", "rb+")]
+        assert cli.cli_CurrentInput.aptr == startup_fh.mem.addr
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_no_startup_configured_test():
+    # an empty/None shell_from disables the startup file: no file is opened
+    ctx = _ShellCtx(startup_fh=_FakeFH(0x30))
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        shell_from=None,
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert ctx.file_mgr.opened == []
+        assert cli.cli_CurrentInput.aptr == 0x10 << 2
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_shell_exit_test():
+    # shell_exit points standard input at the startup file so the shell exits
+    # once it is exhausted instead of going interactive
+    startup_fh = _FakeFH(0x30)
+    ctx = _ShellCtx(startup_fh=startup_fh)
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        shell_from="work:startup",
+        shell_exit=True,
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert ctx.file_mgr.opened == [("work:startup", "rb+")]
+        assert cli.cli_CurrentInput.aptr == startup_fh.mem.addr
+        assert cli.cli_StandardInput.aptr == startup_fh.mem.addr
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_shell_exit_no_startup_test():
+    # without a startup file or a command line shell_exit has nothing to read:
+    # the shell is pointed at an empty stream so it exits right away
+    ctx = _ShellCtx(startup_fh=None)
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        shell_exit=True,
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert ctx.file_mgr.opened == [("S:Vamos-Startup", "rb+"), ("NIL:", "r")]
+        assert cli.cli_CurrentInput.aptr == ctx.file_mgr.nil_fh.mem.addr
+        assert cli.cli_StandardInput.aptr == ctx.file_mgr.nil_fh.mem.addr
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_cmd_line_test():
+    # a command line with a startup file is appended to the startup handle as a
+    # fixed suffix, so the shell reads it after the file; the shell stays
+    # interactive afterwards (standard input is the real one)
+    startup_fh = _FakeFH(0x30)
+    ctx = _ShellCtx(startup_fh=startup_fh)
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        "dir work:opt\n",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        shell_from="work:startup",
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert ctx.file_mgr.opened == [("work:startup", "rb+")]
+        assert cli.cli_CurrentInput.aptr == startup_fh.mem.addr
+        assert cli.cli_StandardInput.aptr == ctx.input_fh.mem.addr
+        assert startup_fh.tail == "dir work:opt\n"
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_cmd_line_no_startup_test():
+    # without a startup file the command line is the first input, buffered on a
+    # dedicated handle that falls back to the real standard input
+    ctx = _ShellCtx(startup_fh=None)
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        "dir\n",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert ctx.file_mgr.opened == [("S:Vamos-Startup", "rb+")]
+        assert cli.cli_CurrentInput.aptr == ctx.file_mgr.dup_fh.mem.addr
+        assert cli.cli_StandardInput.aptr == ctx.file_mgr.dup_fh.mem.addr
+        assert ctx.file_mgr.dup_fh.prebuf == "dir\n"
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_cmd_line_exit_test():
+    # with shell_exit the startup file is also the standard input and the
+    # command line is appended to it, so the shell exits once both are read
+    startup_fh = _FakeFH(0x30)
+    ctx = _ShellCtx(startup_fh=startup_fh)
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        "dir\n",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        shell_from="work:startup",
+        shell_exit=True,
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert ctx.file_mgr.opened == [("work:startup", "rb+")]
+        assert cli.cli_CurrentInput.aptr == startup_fh.mem.addr
+        assert cli.cli_StandardInput.aptr == startup_fh.mem.addr
+        assert startup_fh.tail == "dir\n"
+    finally:
+        proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_cmd_line_exit_no_startup_test():
+    # no startup file: the command line is the only input, then EOF
+    ctx = _ShellCtx(startup_fh=None)
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        "dir\n",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        shell_exit=True,
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert ctx.file_mgr.opened == [("S:Vamos-Startup", "rb+"), ("NIL:", "r")]
+        assert cli.cli_CurrentInput.aptr == ctx.file_mgr.nil_fh.mem.addr
+        assert cli.cli_StandardInput.aptr == ctx.file_mgr.nil_fh.mem.addr
+        assert ctx.file_mgr.nil_fh.prebuf == "dir\n"
     finally:
         proc.free()
         ctx.cleanup()

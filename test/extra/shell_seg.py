@@ -62,7 +62,7 @@ def shell_seg_endcli_test(vrun):
     check_shell_seg(vrun)
     stdin = "endcli\n"
     retcode, stdout, stderr = vrun.run_prog(
-        "wb:l/Shell-Seg", vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
+        vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
     )
     assert stdout == ["\x0f0.SYS:> PROCESS 0 ENDING"]
     assert stderr == []
@@ -75,7 +75,7 @@ def shell_seg_proc_args_test(vrun, vamos):
     cmd_name = vamos.get_prog_bin_name("proc_args")
     stdin = cmd_name + "\nendcli\n"
     retcode, stdout, stderr = vrun.run_prog(
-        "wb:l/Shell-Seg", vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
+        vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
     )
     # RunCommand() sets pr_Arguments to the rest of the command line, so
     # GetArgStr() returns the shell's argument string.  vc mangles it (see
@@ -96,7 +96,7 @@ def shell_seg_run_proc_args_test(vrun, vamos):
     cmd_name = vamos.get_prog_bin_name("proc_args")
     stdin = "run " + cmd_name + "\nendcli\n"
     retcode, stdout, stderr = vrun.run_prog(
-        "wb:l/Shell-Seg", vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
+        vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
     )
     # Run starts a nested shell that executes the command (the fake SYS_Input
     # handle carries the command line), so proc_args prints its argument
@@ -125,10 +125,10 @@ def _run_shell_seg(vrun, name, stdin, extra_args=()):
     _add_shell_seg_volume(vrun)
     vrun.skip_if_prog_not_available(os.path.join(SHELL_SEG_DIR, name))
     seg = "{}:{}".format(SHELL_SEG_VOL, name)
-    # the positional is ignored by the shell mode; the seg is named by
-    # --shell-bin so the run goes through ShellProcess, not the binary path
+    # the shell is named by --shell-bin so the run goes through ShellProcess,
+    # not the binary path; no positional command line is given
     return vrun.run_prog(
-        seg, vargs=list(extra_args) + ["-x", "--shell-bin", seg], stdin=stdin
+        vargs=list(extra_args) + ["-x", "--shell-bin", seg], stdin=stdin
     )
 
 

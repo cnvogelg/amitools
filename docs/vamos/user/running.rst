@@ -60,7 +60,30 @@ name it explicitly:
     vamos -x --shell-bin wb:l/Shell-Seg
 
 If available the shell reads the file ``S:Vamos-Startup`` as its startup
-configuration file.
+configuration file. Use ``--shell-from`` to name another file; both Amiga and
+host paths are accepted:
+
+.. code-block:: text
+
+    vamos -x --shell-from wb:s/startup-sequence
+    vamos -x --shell-from /home/me/startup
+
+Positional arguments are joined into a command line that the shell runs after
+the startup file and before it goes interactive:
+
+.. code-block:: text
+
+    vamos -x dir work:
+    vamos -x --shell-from wb:s/startup-sequence echo hello
+
+Add ``--shell-exit`` to exit once that input has been read instead of staying
+interactive, for example to run a startup script as a batch job. The startup
+file then also serves as the shell's standard input:
+
+.. code-block:: text
+
+    vamos -x --shell-from wb:s/startup-sequence --shell-exit
+    vamos -x --shell-exit dir work:
 
 Old AmigaDOS (BCPL) programs
 ----------------------------

@@ -216,11 +216,15 @@ Program and process
 
 ``-x``, ``--shell``
     Run an Amiga Shell instead of a binary. This is a shortcut for
-    ``-M shell``.
+    ``-M shell``. Positional arguments are joined into a command line that the
+    shell runs first (see ``--shell-from`` and ``--shell-exit`` for the input
+    order); ``-R``/``--raw-arg`` parses the single positional as an Amiga
+    command line.
 
     .. code-block:: text
 
         vamos -x
+        vamos -x dir work:
 
 ``--shell-bin NAME``
     Set the Amiga path of the Shell seg loaded by ``-x``/``-M shell``
@@ -229,6 +233,30 @@ Program and process
     .. code-block:: text
 
         vamos -x --shell-bin wb:l/Shell-Seg
+
+``-f FILE``, ``--shell-from FILE``
+    Read shell commands from ``FILE`` before the interactive shell starts
+    (default: ``S:Vamos-Startup``). Both Amiga and host paths are accepted; a
+    host path is mapped to an Amiga path. If the file does not exist the shell
+    starts interactively. Any positional command line is read after this file.
+
+    .. code-block:: text
+
+        vamos -x --shell-from wb:s/startup-sequence
+        vamos -x --shell-from /home/me/startup
+
+``-X``, ``--shell-exit``
+    Exit the shell once the input has been read instead of going interactive.
+    Without a command line the ``--shell-from`` file is the input; the startup
+    file is also used as the shell's standard input, so a command that reads
+    standard input consumes the rest of the file. With a positional command
+    line the shell reads the startup file first and then the command line.
+    Useful to run a startup script as a batch job.
+
+    .. code-block:: text
+
+        vamos -x --shell-from wb:s/startup-sequence --shell-exit
+        vamos -x --shell-exit dir work:
 
 ``-P``, ``--pure-ami-paths``
     Do not interpret the program name as a host-system path.

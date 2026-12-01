@@ -39,6 +39,8 @@ class FileHandle:
         self.auto_flush = auto_flush
         # buffering
         self.unch = bytearray()
+        self.prebuf = bytearray()
+        self.tail = bytearray()
         self.ch = -1
         self.is_nil = is_nil
         # handler-less record locks (offset, length, mode); a handler-backed
@@ -187,9 +189,17 @@ class FileHandle:
         if len(self.unch) > 0:
             # first unget char
             self.ch = self.unch.pop(0)
+        elif len(self.prebuf) > 0:
+            # a fixed prefix that ``setbuf`` must not discard (the shell
+            # command line, which ``RunCommand`` would otherwise overwrite
+            # with the command's arguments)
+            self.ch = self.prebuf.pop(0)
         else:
             # handle NIL:
             if self.is_nil:
+                if len(self.tail) > 0:
+                    self.ch = self.tail.pop(0)
+                    return self.ch
                 return -1
 
             d = self.read(1)
@@ -197,8 +207,12 @@ class FileHandle:
             # -1 on Error
             if d == -1:
                 return -1
-                # -2 on EOF
+                # -2 on EOF, unless a fixed suffix follows the stream (the
+                # shell command line read after the startup file)
             elif d == b"":
+                if len(self.tail) > 0:
+                    self.ch = self.tail.pop(0)
+                    return self.ch
                 return -2
             self.ch = d[0]
         return self.ch
@@ -238,6 +252,26 @@ class FileHandle:
         if isinstance(s, str):
             s = s.encode("latin-1")
         self.unch = bytearray(s)
+
+    def setprebuf(self, s):
+        """set a fixed prefix read before the underlying stream.
+
+        Unlike :meth:`setbuf` this is not cleared by ``RunCommand``, which
+        overwrites the push-back buffer with the command's arguments.
+        """
+        if isinstance(s, str):
+            s = s.encode("latin-1")
+        self.prebuf = bytearray(s)
+
+    def settail(self, s):
+        """set a fixed suffix read once the underlying stream hits EOF.
+
+        Used to append the shell command line after a startup file handle so
+        both share one DOS file handle (and thus one standard input).
+        """
+        if isinstance(s, str):
+            s = s.encode("latin-1")
+        self.tail = bytearray(s)
 
     def setvbuf(self, buf, buf_type, size):
         self.buf = buf

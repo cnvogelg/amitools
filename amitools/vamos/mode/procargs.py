@@ -40,6 +40,32 @@ class ProcArgs(object):
             return None
         return cl.get_cmd(), cl.get_arg_str()
 
+    def make_shell_cmd_line(self, cmd_cfg):
+        """return the shell command line built from the positional args.
+
+        The shell reads whole lines, so the result always ends in a newline.
+        Returns ``None`` when no command was given (or a raw arg is invalid).
+        """
+        args = cmd_cfg.args
+        if not args:
+            return None
+        if cmd_cfg.raw_arg:
+            # a single raw command line: validate it like proc mode does
+            if len(args) > 1:
+                log_proc.error("raw arg only allows a single argument!")
+                return None
+            cl = CommandLine()
+            res = cl.parse_line(args[0])
+            if res != cl.LINE_OK:
+                log_proc.error("raw arg is invalid! (error %d)", res)
+                return None
+            cmd_line = args[0]
+        else:
+            cmd_line = sys_args_to_ami_arg_str(args)
+        if not cmd_line.endswith("\n"):
+            cmd_line += "\n"
+        return cmd_line
+
     def make_bin_path(self, cmd_cfg, path):
         """resolve a single binary path (host or Amiga) to an Amiga path"""
         return self._resolve_binary(path, cmd_cfg.pure_ami_path)

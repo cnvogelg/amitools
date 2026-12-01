@@ -10,6 +10,8 @@ def cfg_proc_dict_test():
                 "args": ["a", "b", "c,d", "(e)", "*f"],
                 "shell": True,
                 "shell_bin": "wb:l/Shell-Seg",
+                "shell_from": "S:Vamos-Startup",
+                "shell_exit": False,
                 "pure_ami_path": True,
                 "raw_arg": True,
                 "mode": "proc",
@@ -40,6 +42,8 @@ def cfg_proc_ini_test():
                 "args": None,
                 "shell": True,
                 "shell_bin": "wb:l/Shell-Seg",
+                "shell_from": "S:Vamos-Startup",
+                "shell_exit": False,
                 "pure_ami_path": True,
                 "raw_arg": True,
                 "mode": "proc",
@@ -48,6 +52,18 @@ def cfg_proc_ini_test():
             "vars": None,
         }
     }
+
+
+def cfg_proc_shell_short_args_test():
+    # -f and -X are the short forms of --shell-from and --shell-exit
+    lp = ProcessParser()
+    ap = argparse.ArgumentParser()
+    lp.setup_args(ap)
+    args = ap.parse_args(["-f", "wb:s/startup", "-X"])
+    lp.parse_args(args)
+    cfg = lp.get_cfg_dict()["process"]["command"]
+    assert cfg["shell_from"] == "wb:s/startup"
+    assert cfg["shell_exit"] is True
 
 
 def cfg_proc_args_test():
@@ -59,6 +75,7 @@ def cfg_proc_args_test():
             "-x",
             "--shell-bin",
             "wb:l/Shell-Seg",
+            "--shell-exit",
             "-P",
             "-R",
             "-s",
@@ -82,6 +99,8 @@ def cfg_proc_args_test():
                 "args": ["foo", "a", "b", "c,d", "(e)", "*f"],
                 "shell": True,
                 "shell_bin": "wb:l/Shell-Seg",
+                "shell_from": "S:Vamos-Startup",
+                "shell_exit": True,
                 "pure_ami_path": True,
                 "raw_arg": True,
                 "mode": "proc",

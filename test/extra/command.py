@@ -202,7 +202,7 @@ def _run_shell(vrun, stdin, resident_dir=None):
     vargs = ["-x", "--shell-bin", seg]
     if resident_dir is not None:
         vargs += ["--resident-dir", resident_dir]
-    return vrun.run_prog(seg, vargs=vargs, stdin=stdin)
+    return vrun.run_prog(vargs=vargs, stdin=stdin)
 
 
 def command_samples_hello_shell_test(vrun):
@@ -280,7 +280,6 @@ def command_internal_disabled_test(vrun):
     _check_shell_seg(vrun)
     seg = "seg:" + SHELL_SEG_NAME
     retcode, stdout, stderr = vrun.run_prog(
-        seg,
         vargs=["-x", "--shell-bin", seg, "--no-internal-commands"],
         stdin="vamos version\nendcli\n",
     )

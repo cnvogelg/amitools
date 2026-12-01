@@ -115,3 +115,48 @@ def proc_args_make_bin_path_unmappable_test():
     adapter = ProcArgs(HostFS(["/host/shell"]), lambda p: None)
     cfg = make_cfg([], pure_ami_path=False)
     assert adapter.make_bin_path(cfg, "/host/shell") is None
+
+
+def proc_args_shell_cmd_line_empty_test():
+    # no positional args: no command line
+    adapter = ProcArgs(HostFS(), lambda path: None)
+    assert adapter.make_shell_cmd_line(make_cfg([])) is None
+
+
+def proc_args_shell_cmd_line_test():
+    # the positional args are joined and terminated with a newline
+    adapter = ProcArgs(HostFS(), lambda path: None)
+    assert (
+        adapter.make_shell_cmd_line(make_cfg(["dir", "work:opt"])) == "dir work:opt\n"
+    )
+
+
+def proc_args_shell_cmd_line_quoting_test():
+    # args needing quoting are quoted like a regular Amiga argument
+    adapter = ProcArgs(HostFS(), lambda path: None)
+    assert adapter.make_shell_cmd_line(make_cfg(["type", "a b"])) == 'type "a b"\n'
+
+
+def proc_args_shell_cmd_line_raw_test():
+    # a single raw command line is passed through unchanged
+    adapter = ProcArgs(HostFS(), lambda path: None)
+    assert (
+        adapter.make_shell_cmd_line(make_cfg(["dir work:opt"], raw_arg=True))
+        == "dir work:opt\n"
+    )
+
+
+def proc_args_shell_cmd_line_raw_keeps_newline_test():
+    adapter = ProcArgs(HostFS(), lambda path: None)
+    assert adapter.make_shell_cmd_line(make_cfg(["dir\n"], raw_arg=True)) == "dir\n"
+
+
+def proc_args_shell_cmd_line_raw_two_args_test():
+    adapter = ProcArgs(HostFS(), lambda path: None)
+    assert adapter.make_shell_cmd_line(make_cfg(["a", "b"], raw_arg=True)) is None
+
+
+def proc_args_shell_cmd_line_raw_invalid_test():
+    # an empty raw arg is not a valid command line
+    adapter = ProcArgs(HostFS(), lambda path: None)
+    assert adapter.make_shell_cmd_line(make_cfg([""], raw_arg=True)) is None

@@ -9,6 +9,8 @@ class ProcessParser(Parser):
                     "args": ValueList(str, allow_split=False),
                     "shell": False,
                     "shell_bin": Value(str, "L:shell-seg"),
+                    "shell_from": Value(str, "S:Vamos-Startup"),
+                    "shell_exit": False,
                     "pure_ami_path": False,
                     "raw_arg": False,
                     "mode": Value(str, "proc"),
@@ -33,6 +35,19 @@ class ProcessParser(Parser):
                         "--shell-bin",
                         action="store",
                         help="Amiga path of the shell seg used by -x/--mode shell",
+                    ),
+                    "shell_from": Argument(
+                        "-f",
+                        "--shell-from",
+                        action="store",
+                        help="read shell commands from this file (Amiga or host "
+                        "path) before the interactive shell",
+                    ),
+                    "shell_exit": Argument(
+                        "-X",
+                        "--shell-exit",
+                        action="store_true",
+                        help="exit the shell after reading the --shell-from file",
                     ),
                     "pure_ami_path": Argument(
                         "-P",
@@ -71,6 +86,8 @@ class ProcessParser(Parser):
                 "command": {
                     "shell": "shell",
                     "shell_bin": "shell_bin",
+                    "shell_from": "shell_from",
+                    "shell_exit": "shell_exit",
                     "pure_ami_path": "pure_ami_paths",
                     "raw_arg": "raw_arg",
                 },
