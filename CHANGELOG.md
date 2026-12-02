@@ -11,6 +11,7 @@
 * Added `-F`/`--floppy` to expose floppy images (ADF/ADZ) as `DF0:`..`DF3:` through `trackdisk.device`, with per-image `unit=`, `rw`/`ro`, `name=` and raw geometry options; floppies are read-only by default and a native handler can mount `DFx:` too
 * Added a `?ro` option to `hostfs` volumes to mount them read-only: reads work as usual, but every mutating operation fails with `ERROR_WRITE_PROTECTED` and the volume reports itself as write protected
 * Fixed `SameLock()` to return `LOCK_SAME`, `LOCK_SAME_VOLUME` or `LOCK_DIFFERENT` instead of a `DOSTRUE`/`DOSFALSE` boolean, which read inverted (`DOSTRUE` is `LOCK_DIFFERENT`), and `MatchNext()` to report the directory that holds each entry of an `APF_DODIR` scan in `ap_Current->an_Lock`: `C:Copy ALL` no longer stops with *Infinite loop* and now copies files below the first level, and `C:Dir ALL` no longer needs the scan's base directory lock there
+* Fixed `utility.library` `ToUpper()` for Latin-1: `ß` crashed it (Python upper-cases it to `"SS"`) and `ÿ` and `µ` returned characters above 255; like `ToLower()` it now maps only `a`-`z` and `à`-`þ` (not `÷`)
 
 ## [0.10.0][11] (2026-11-28)
 

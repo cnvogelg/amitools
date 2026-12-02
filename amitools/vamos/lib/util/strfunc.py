@@ -6,8 +6,12 @@ class StringMixin:
     """utility.library string LVOs (fd banner: international strings)."""
 
     def ToUpper(self, ctx):
-        a = ctx.cpu.r_reg(REG_D0) & 0xFF
-        return ord(chr(a).upper())
+        # Latin-1 only, the inverse of ToLower: str.upper() turns sharp s into
+        # "SS" and maps y diaeresis and the micro sign outside Latin-1
+        value = ctx.cpu.r_reg(REG_D0) & 0xFF
+        if 97 <= value <= 122 or 224 <= value <= 254 and value != 247:
+            return value - 32
+        return value
 
     def ToLower(self, ctx):
         value = ctx.cpu.r_reg(REG_D0) & 0xFF

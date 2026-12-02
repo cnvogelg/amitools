@@ -38,6 +38,29 @@ def utility_lower_latin1_test(os_ctx, source, result):
     assert UtilityLibrary().ToLower(os_ctx) == result
 
 
+@pytest.mark.parametrize(
+    "source,result",
+    [
+        (97, 65),
+        (122, 90),
+        (224, 192),
+        (254, 222),
+        (65, 65),
+        (247, 247),  # division sign
+        (223, 223),  # sharp s: no Latin-1 capital (Python gives "SS")
+        (255, 255),  # y diaeresis: its capital is outside Latin-1 (U+0178)
+        (181, 181),  # micro sign: Python gives the Greek capital mu (U+039C)
+        (0x161, 65),
+    ],
+)
+def utility_upper_latin1_test(os_ctx, source, result):
+    from amitools.vamos.lib.UtilityLibrary import UtilityLibrary
+    from amitools.vamos.machine import REG_D0
+
+    os_ctx.cpu.w_reg(REG_D0, source)
+    assert UtilityLibrary().ToUpper(os_ctx) == result
+
+
 @pytest.fixture
 def os_ctx():
     mem = MockMemory(size_kib=512)
