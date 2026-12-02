@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""extract-arexx.py - populate test/arexx from AmigaOS 3.2.3 sources.
+"""extract-arexx.py - populate test/apps/arexx from AmigaOS 3.2.3 sources.
 
 The extracted files are copyrighted AmigaOS binaries and must never be
 committed.  The script scans the given sources for every known ARexx file,
@@ -11,7 +11,7 @@ Sources may be directories (scanned recursively), Amiga disk images
 point it at the folder holding the original AmigaOS 3.2 / 3.2.3 disk images.
 
 usage:
-    python3 test/arexx/extract-arexx.py <source> [<source> ...] [-o OUT]
+    python3 test/apps/arexx/extract-arexx.py <source> [<source> ...] [-o OUT]
 """
 
 import argparse
@@ -20,9 +20,9 @@ import importlib
 import os
 import sys
 
-# repo root is two levels above this script (test/arexx/<script>)
+# repo root is three levels above this script (test/apps/arexx/<script>)
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, os.pardir, os.pardir))
+REPO = os.path.abspath(os.path.join(HERE, os.pardir, os.pardir, os.pardir))
 sys.path.insert(1, REPO)
 
 BlkDevFactory = importlib.import_module(

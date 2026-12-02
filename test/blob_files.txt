@@ -15,21 +15,21 @@
 #
 # See test/README.md ("Copyrighted test fixtures").
 
-# --- ARexx (AmigaOS 3.2.3) -- see test/arexx/README.md ---------------------
-arexx/Libs/rexxsyslib.library
-arexx/Libs/rexxsupport.library
-arexx/System/RexxMast
-arexx/Classes/arexx.class
-arexx/Rexxc/HI
-arexx/Rexxc/RX
-arexx/Rexxc/RXC
-arexx/Rexxc/RXLIB
-arexx/Rexxc/RXSET
-arexx/Rexxc/TCC
-arexx/Rexxc/TCO
-arexx/Rexxc/TE
-arexx/Rexxc/TS
-arexx/Rexxc/WaitForPort
+# --- ARexx (AmigaOS 3.2.3) -- see test/apps/arexx/README.md --------------
+apps/arexx/Libs/rexxsyslib.library
+apps/arexx/Libs/rexxsupport.library
+apps/arexx/System/RexxMast
+apps/arexx/Classes/arexx.class
+apps/arexx/Rexxc/HI
+apps/arexx/Rexxc/RX
+apps/arexx/Rexxc/RXC
+apps/arexx/Rexxc/RXLIB
+apps/arexx/Rexxc/RXSET
+apps/arexx/Rexxc/TCC
+apps/arexx/Rexxc/TCO
+apps/arexx/Rexxc/TE
+apps/arexx/Rexxc/TS
+apps/arexx/Rexxc/WaitForPort
 
 # --- Shell-Seg (various AmigaOS releases) -- see test/shell-seg/README.md ---
 shell-seg/Shell-Seg-1.3

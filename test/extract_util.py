@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """extract_util.py - shared helpers for the AmigaOS test-fixture extractors.
 
-The ``test/arexx`` and ``test/cli`` fixtures are populated from the original
+The ``test/apps/arexx`` and ``test/cli`` fixtures are populated from the original
 (copyrighted) AmigaOS disk images.  Their extractors share the Amiga disk-image
 scanning, the SHA-1 helpers, the name matching and the Unix ``compress``
 (``.Z``) LZW decoder used for the AmigaOS 3.2.3 update members.

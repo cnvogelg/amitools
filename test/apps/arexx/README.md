@@ -10,9 +10,9 @@ These files are **copyrighted AmigaOS binaries**. They are **never committed**
 to this repository (`.gitignore` ignores them). Populate this folder locally
 with the extraction script described below.
 
-For CI they are bundled (encrypted) into `../blob.tar.zstd.enc` and restored
-with `../blob_decode.sh`; see section 4 of `../README.md`. The same files are
-listed in `../blob_files.txt`.
+For CI they are bundled (encrypted) into `../../blob.tar.zstd.enc` and restored
+with `../../blob_decode.sh`; see section 4 of `../../README.md`. The same files
+are listed in `../../blob_files.txt`.
 
 ## Contents
 
@@ -47,7 +47,7 @@ Run `extract-arexx.py` with one or more sources. A source may be a folder
 `.hdf`, `.hdz`, `.hdf.gz`, `.rdb`, `.rdisk`):
 
 ```sh
-python3 test/arexx/extract-arexx.py \
+python3 test/apps/arexx/extract-arexx.py \
     ~/Documents/FS-UAE/Floppies/AmigaOS3.2 \
     ~/Documents/FS-UAE/Floppies/AmigaOS-3.2.3/Update3.2.3/ADFs
 ```

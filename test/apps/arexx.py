@@ -1,9 +1,15 @@
 """Run the original AmigaOS ARexx environment (rexxsyslib + RexxMast + RX).
 
 The ARexx binaries are copyrighted AmigaOS files and are never committed; the
-tests skip unless the fixtures were extracted into ``test/arexx`` (see
-``test/arexx/README.md``).
+tests skip unless the fixtures were extracted into ``test/apps/arexx`` (see
+``test/apps/arexx/README.md``).
 """
+
+import os
+
+AREX_DIR = "apps/arexx"
+AREX_VOL = "arexx"
+AREX_VOL_ARG = "-V{}:{}".format(AREX_VOL, AREX_DIR)
 
 REXXSYSLIB_SHA1 = "54982a5e9919097050c3fe56cb319e20763e6326"
 REXXMAST_SHA1 = "c5ff779e18ea2d15275f62ccab5746b2d66d2d5d"
@@ -33,11 +39,15 @@ BANNER = [
 
 def _check_arexx(vrun):
     # add_volume_or_skip appends to the shared vamos args; keep it idempotent
-    if "-Varexx:arexx" not in vrun.vamos_args:
-        vrun.add_volume_or_skip("arexx", "arexx")
-    vrun.skip_if_prog_not_available("arexx/Libs/rexxsyslib.library", REXXSYSLIB_SHA1)
-    vrun.skip_if_prog_not_available("arexx/System/RexxMast", REXXMAST_SHA1)
-    vrun.skip_if_prog_not_available("arexx/Rexxc/RX", RX_SHA1)
+    if AREX_VOL_ARG not in vrun.vamos_args:
+        vrun.add_volume_or_skip(AREX_VOL, AREX_DIR)
+    vrun.skip_if_prog_not_available(
+        os.path.join(AREX_DIR, "Libs", "rexxsyslib.library"), REXXSYSLIB_SHA1
+    )
+    vrun.skip_if_prog_not_available(
+        os.path.join(AREX_DIR, "System", "RexxMast"), REXXMAST_SHA1
+    )
+    vrun.skip_if_prog_not_available(os.path.join(AREX_DIR, "Rexxc", "RX"), RX_SHA1)
 
 
 def arexx_rx_script_test(vrun):

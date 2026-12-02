@@ -156,7 +156,7 @@ can be found in the host file system. The default is `volumes/sc`.
 ## 4. Copyrighted test fixtures
 
 Some tests need original, copyrighted AmigaOS binaries (currently the ARexx
-runtime, see `arexx/README.md`, the shell variants in `shell-seg/`, see
+runtime, see `apps/arexx/README.md`, the shell variants in `shell-seg/`, see
 `shell-seg/README.md`, the CLI commands in `cli/`, see `cli/README.md`, and the
 Manx Aztec C toolchain in `apps/aztec_c/`, see `apps/aztec_c/README.md`).
 These files are **never committed**. Instead
