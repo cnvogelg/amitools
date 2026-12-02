@@ -64,3 +64,25 @@ def cli_dir_all_test(vrun, tmp_path):
     stdout, stderr = run_cli_rc(vrun, "Dir", "work:", "ALL", vargs=work_vargs(tmp_path))
     assert stdout == _ALL
     assert stderr == []
+
+
+def cli_dir_all_deep_test(vrun, tmp_path):
+    """``ALL`` recurses below the first subdirectory.
+
+    For each directory it enters, Dir compares ``ap_Current->an_Lock`` with the
+    locks of the directories above it (``SameLock()``) to detect a loop.
+    """
+    skip_if_cmd_missing(vrun, "Dir", DIR_SHA1)
+    for rel in ("top.txt", "sub/mid.txt", "sub/deeper/low.txt"):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x\n")
+    stdout, stderr = run_cli_rc(vrun, "Dir", "work:", "ALL", vargs=work_vargs(tmp_path))
+    assert stdout == [
+        "     sub (dir)",
+        "          deeper (dir)",
+        "            low.txt",
+        "       mid.txt",
+        "  top.txt",
+    ]
+    assert stderr == []
