@@ -10,6 +10,7 @@
 * `-x`/`-M shell` now parses positional arguments like the process mode and feeds them to the shell as a command line, read after the `--shell-from` file (or as the only input) and before the interactive shell; `-R`/`--raw-arg` is supported too
 * Added `-F`/`--floppy` to expose floppy images (ADF/ADZ) as `DF0:`..`DF3:` through `trackdisk.device`, with per-image `unit=`, `rw`/`ro`, `name=` and raw geometry options; floppies are read-only by default and a native handler can mount `DFx:` too
 * Added a `?ro` option to `hostfs` volumes to mount them read-only: reads work as usual, but every mutating operation fails with `ERROR_WRITE_PROTECTED` and the volume reports itself as write protected
+* The `adfs` image handler now opens PFS3 volumes as well as OFS/FFS, recognized by the boot block, so a PFS3 hardfile or RDB partition can be mounted with `-V` without the native `pfs3aio` handler. Soft links are followed as on OFS/FFS, and `Format` without a DOS type keeps a PFS3 volume PFS3
 
 ## [0.10.0][11] (2026-11-28)
 

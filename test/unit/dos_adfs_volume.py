@@ -7,13 +7,18 @@ operations (``Lock``, ``Examine``, ``OpenFromLock``, ``Read``, ``Open``,
 
     dos.library -> lock/file manager -> handler manager -> AdfsHandler -> amitools.fs
 
-is exercised, not only the handler manager.
+is exercised, not only the handler manager. It runs on an OFS floppy image
+and on a PFS3 hardfile.
 """
+
+import pytest
 
 from amitools.fs import DosType
 from amitools.fs.ADFSVolume import ADFSVolume
 from amitools.fs.FSString import FSString
+from amitools.fs.VolumeFactory import create_volume, open_volume
 from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
 from amitools.vamos.astructs import CSTR, LONG
 from amitools.vamos.handler import MODE_NEWFILE, AdfsHandler
 from amitools.vamos.lib.dos.Error import DOSTRUE
@@ -39,8 +44,22 @@ def make_image(path, name="work"):
     return str(path)
 
 
-def dos_adfs_volume_e2e_test(tmp_path):
-    image = make_image(tmp_path / "disk.adf")
+def make_pfs3_image(path, name="work"):
+    """create a small PFS3 hardfile with one file and return its path"""
+    blkdev = BlkDevFactory().create(str(path), options={"size": "2M"})
+    volume = create_volume(blkdev, FSString(name), dos_type=DosType.PFS3)
+    volume.write_file(DATA, FSString("hello.txt"))
+    volume.close()
+    blkdev.close()
+    return str(path)
+
+
+@pytest.mark.parametrize("fs", ["ofs", "pfs3"])
+def dos_adfs_volume_e2e_test(tmp_path, fs):
+    if fs == "pfs3":
+        image = make_pfs3_image(tmp_path / "disk.hdf")
+    else:
+        image = make_image(tmp_path / "disk.adf")
 
     def proc(ctx, task):
         # the volume is served by the adfs handler over the image file
@@ -183,10 +202,8 @@ def dos_adfs_volume_e2e_test(tmp_path):
     assert main(cfg_files=[], args=args, mode=mode, single_return_code=False) == [0]
 
     # after unmounting, the new file is persisted in the image file system
-    blkdev = ADFBlockDevice(image)
-    blkdev.open()
-    volume = ADFSVolume(blkdev)
-    volume.open()
+    blkdev = BlkDevFactory().open(image)
+    volume = open_volume(blkdev)
     node = volume.get_path_name(FSString("new.txt"))
     assert node is not None
     assert node.get_file_data() == NEW_DATA
@@ -194,7 +211,9 @@ def dos_adfs_volume_e2e_test(tmp_path):
     link = volume.get_link_path_name(FSString("link.txt"))
     assert link is not None
     assert link.get_target().get_unicode() == "hello.txt"
-    assert volume.read_file(FSString("link.txt")) == DATA
+    if fs == "ofs":
+        # (PFS3Volume does not follow soft links itself)
+        assert volume.read_file(FSString("link.txt")) == DATA
     volume.close()
     blkdev.close()
 

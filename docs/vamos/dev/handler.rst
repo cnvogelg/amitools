@@ -262,8 +262,9 @@ Built-in handlers
     ``ERROR_WRITE_PROTECTED`` and the disk reports itself as write protected.
 
 ``adfs`` -- ``AdfsHandler``
-    An AmigaDOS file system (OFS/FFS) inside an image file, through the
-    ``amitools.fs`` package. The volume path is the image: a raw floppy image
+    An AmigaDOS file system (OFS/FFS or PFS3) inside an image file, through
+    the ``amitools.fs`` package; the file system is recognized by the volume's
+    boot block. The volume path is the image: a raw floppy image
     (``.adf``), a hardfile (``.hdf``) or one RDB partition (``.rdb``, selected
     with ``?part=``). The image type is auto-detected from the contents and the
     file extension; ``?img=`` forces it (``adf``/``adf_hd``/``hdf``/``rdb``, or
