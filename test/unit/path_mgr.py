@@ -225,6 +225,11 @@ def path_mgr_volpath_test(tmpdir):
     # allow parent of root
     env = AmiPathEnv(cwd="foo:")
     assert vp("/", env=env) == AmiPath("foo:")
+    # relpath in an assign cwd (a lock taken through an assign): resolved
+    env = AmiPathEnv(cwd="b:x")
+    assert vp(AmiPath("foo"), env=env) == AmiPath("root:bla/x/foo")
+    with pytest.raises(AmiPathError):
+        vp(AmiPath("foo"), env=AmiPathEnv(cwd="a:"))
     # volpath
     assert vp(AmiPath("work:bla")) == AmiPath("work:bla")
     # multi assign
@@ -257,6 +262,14 @@ def path_mgr_volpaths_test(tmpdir):
     # allow parent of root
     env = AmiPathEnv(cwd="foo:")
     assert vp("/", env=env) == [AmiPath("foo:")]
+    # relpath in an assign cwd (a lock taken through an assign): resolved
+    env = AmiPathEnv(cwd="b:x")
+    assert vp(AmiPath("foo"), env=env) == [AmiPath("root:bla/x/foo")]
+    env = AmiPathEnv(cwd="a:")
+    assert vp(AmiPath("foo"), env=env) == [
+        AmiPath("root:bla/foo"),
+        AmiPath("sys:c/foo/foo"),
+    ]
     # volpath
     assert vp(AmiPath("work:bla")) == [AmiPath("work:bla")]
     # multi assign

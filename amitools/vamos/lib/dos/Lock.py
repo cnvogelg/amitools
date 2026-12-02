@@ -280,15 +280,22 @@ def dup_lock(dos, ctx, lock_b_addr):
     return dup.b_addr
 
 
+# SameLock() results (dos/dos.h). They are not a DOSTRUE/DOSFALSE boolean:
+# DOSTRUE (-1) would read as LOCK_DIFFERENT and DOSFALSE (0) as LOCK_SAME.
+LOCK_SAME = 0
+LOCK_SAME_VOLUME = 1
+LOCK_DIFFERENT = 0xFFFFFFFF  # -1
+
+
 def same_lock(dos, ctx, lock1_b_addr, lock2_b_addr):
     lock1 = dos.lock_mgr.get_by_b_addr(lock1_b_addr)
     lock2 = dos.lock_mgr.get_by_b_addr(lock2_b_addr)
     if lock1 is None or lock2 is None:
-        return DOSFALSE
+        return LOCK_DIFFERENT
     if lock1 is lock2:
-        return DOSTRUE
-        # two locks on the same handler are compared by the handler; locks
-        # from different handlers are never the same object
+        return LOCK_SAME
+    # two locks on the same handler (volume) are compared by the handler; locks
+    # from different handlers are on different volumes
     if (
         lock1.handler is not None
         and lock1.handler is lock2.handler
@@ -296,10 +303,13 @@ def same_lock(dos, ctx, lock1_b_addr, lock2_b_addr):
         and lock2.handler_lock is not None
     ):
         same = lock1.handler.same_lock(lock1.handler_lock, lock2.handler_lock)
-        return DOSTRUE if same else DOSFALSE
+        return LOCK_SAME if same else LOCK_SAME_VOLUME
     if lock1.handler is None and lock2.handler is None:
-        return DOSTRUE if lock1.key == lock2.key else DOSFALSE
-    return DOSFALSE
+        if lock1.key == lock2.key:
+            return LOCK_SAME
+        if lock1.vol_addr and lock1.vol_addr == lock2.vol_addr:
+            return LOCK_SAME_VOLUME
+    return LOCK_DIFFERENT
 
 
 def open_from_lock(dos, ctx, lock_b_addr):

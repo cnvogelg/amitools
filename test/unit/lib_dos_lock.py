@@ -30,7 +30,12 @@ from amitools.vamos.lib.dos.Error import (
     ERROR_OBJECT_WRONG_TYPE,
 )
 from amitools.vamos.lib.dos.FileManager import FileManager
-from amitools.vamos.lib.dos.Lock import Lock
+from amitools.vamos.lib.dos.Lock import (
+    LOCK_DIFFERENT,
+    LOCK_SAME,
+    LOCK_SAME_VOLUME,
+    Lock,
+)
 from amitools.vamos.lib.dos.LockManager import LockManager
 from amitools.vamos.lib.DosLibrary import DosLibrary
 from amitools.vamos.libstructs import (
@@ -137,14 +142,25 @@ def env(tmp_path):
 # ----- SameLock (the D1/D2 fix) -----
 
 
+def lib_dos_same_lock_values_test():
+    # dos/dos.h: LOCK_SAME 0, LOCK_SAME_VOLUME 1, LOCK_DIFFERENT -1. Not a
+    # boolean: DOSTRUE (-1) is LOCK_DIFFERENT and DOSFALSE (0) is LOCK_SAME, so
+    # a boolean result made C:Copy ALL report "Infinite loop" for every subdir.
+    assert (LOCK_SAME, LOCK_SAME_VOLUME, LOCK_DIFFERENT) == (0, 1, 0xFFFFFFFF)
+    assert LOCK_SAME == DOSFALSE and LOCK_DIFFERENT == DOSTRUE
+
+
 def lib_dos_same_lock_distinct_objects_test(env):
     # SameLock reads D1 and D2; the old code read D1 twice, so two different
     # locks always compared equal
     dir_lock = env.make_lock("d")
     file_lock = env.make_lock("f")
-    assert env.call2(env.lib.SameLock, dir_lock.b_addr, file_lock.b_addr) == DOSFALSE
+    assert (
+        env.call2(env.lib.SameLock, dir_lock.b_addr, file_lock.b_addr)
+        == LOCK_SAME_VOLUME
+    )
     # a lock is the same as itself
-    assert env.call2(env.lib.SameLock, dir_lock.b_addr, dir_lock.b_addr) == DOSTRUE
+    assert env.call2(env.lib.SameLock, dir_lock.b_addr, dir_lock.b_addr) == LOCK_SAME
 
 
 def lib_dos_same_lock_same_object_test(env):
@@ -152,22 +168,38 @@ def lib_dos_same_lock_same_object_test(env):
     a = env.make_lock("d")
     b = env.make_lock("d")
     assert a is not b
-    assert env.call2(env.lib.SameLock, a.b_addr, b.b_addr) == DOSTRUE
+    assert env.call2(env.lib.SameLock, a.b_addr, b.b_addr) == LOCK_SAME
+
+
+def lib_dos_same_lock_other_handler_test(env, tmp_path):
+    # locks on different handlers are on different volumes
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    work = HostFileSysHandler("WORK", str(work_dir))
+    a = env.make_lock("d")
+    b = env.lock_mgr.register_handler_lock(work, work.locate_object("", False), "WORK:")
+    assert env.call2(env.lib.SameLock, a.b_addr, b.b_addr) == LOCK_DIFFERENT
 
 
 def lib_dos_same_lock_handlerless_test(env):
-    # handler-less locks compare by their DOS key
+    # handler-less locks compare by their DOS key, then by their volume
+    volumes = {"sys": 0x1000, "work": 0x2000}
+    env.dos_list.get_entry_by_name = lambda name: SimpleNamespace(
+        mem=SimpleNamespace(addr=volumes[name.lower()])
+    )
     a = env.lock_mgr._register_lock(Lock("a", "SYS:a"))
     same = env.lock_mgr._register_lock(Lock("a", "SYS:a"))
     other = env.lock_mgr._register_lock(Lock("b", "SYS:b"))
-    assert env.call2(env.lib.SameLock, a.b_addr, same.b_addr) == DOSTRUE
-    assert env.call2(env.lib.SameLock, a.b_addr, other.b_addr) == DOSFALSE
+    elsewhere = env.lock_mgr._register_lock(Lock("c", "WORK:c"))
+    assert env.call2(env.lib.SameLock, a.b_addr, same.b_addr) == LOCK_SAME
+    assert env.call2(env.lib.SameLock, a.b_addr, other.b_addr) == LOCK_SAME_VOLUME
+    assert env.call2(env.lib.SameLock, a.b_addr, elsewhere.b_addr) == LOCK_DIFFERENT
 
 
 def lib_dos_same_lock_null_test(env):
     a = env.make_lock("d")
-    assert env.call2(env.lib.SameLock, a.b_addr, 0) == DOSFALSE
-    assert env.call2(env.lib.SameLock, 0, a.b_addr) == DOSFALSE
+    assert env.call2(env.lib.SameLock, a.b_addr, 0) == LOCK_DIFFERENT
+    assert env.call2(env.lib.SameLock, 0, a.b_addr) == LOCK_DIFFERENT
 
 
 # ----- DupLock (COPY_DIR, must keep file locks working) -----
