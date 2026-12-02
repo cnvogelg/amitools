@@ -153,7 +153,12 @@ class LibMgrCfg(object):
                 cfg = self.get_dev_cfg(name, False)
                 is_lib = False
             else:
-                raise ValueError("invalid name lib/dev: " + name)
+                # A guest may call OpenLibrary() with an arbitrary name that
+                # has no known lib/dev extension (e.g. Aztec C opens the bare
+                # name "environment"). Such a name simply has no dedicated
+                # config: treat it as a library and fall back to the default
+                # instead of failing the emulation.
+                continue
             if cfg:
                 return cfg
         if is_lib:

@@ -240,6 +240,25 @@ def libmgr_cfg_mgr_auto_test():
     assert dev_default.get_num_fake_funcs() == 3
 
 
+def libmgr_cfg_mgr_unknown_name_test():
+    """a bare name without a lib/dev extension falls back to the default.
+
+    A guest may call ``OpenLibrary()`` with an arbitrary name (Aztec C opens
+    the bare name ``environment``); it must not raise but use the library
+    default.  An unknown name in a list is skipped and a later known one wins.
+    """
+    cfg = get_custom_cfg()
+    mgr = LibMgrCfg.from_dict(cfg)
+    assert mgr
+    # a single unknown name falls back to the library default
+    lib_default = mgr.get_cfg("environment")
+    assert lib_default is mgr.get_lib_default()
+    # in a list the unknown name is skipped and the known one is used
+    lib_cfg = mgr.get_cfg(["environment", "foo.library"])
+    assert lib_cfg.get_create_mode() == LibCfg.CREATE_MODE_AMIGA
+    assert lib_cfg.get_force_version() == 42
+
+
 def libmgr_cfg_mgr_base_name_test():
     cfg = get_custom_cfg()
     mgr = LibMgrCfg.from_dict(cfg)
