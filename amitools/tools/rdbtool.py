@@ -302,13 +302,22 @@ class ResizeCommand(Command):
 
 
 class InitCommand(OpenCommand):
+    # reserve enough room for RDB, partition blocks and file system drivers
+    MIN_RDB_BYTES = 512 * 1024
+
+    def default_rdb_cyls(self, geo):
+        cyl_bytes = geo.heads * geo.secs * geo.block_bytes
+        rdb_cyls = -(-self.MIN_RDB_BYTES // cyl_bytes)
+        # but never take more than 1/16 of a small disk
+        return max(1, min(rdb_cyls, geo.cyls // 16))
+
     def init_rdisk(self, blkdev):
         opts = KeyValue.parse_key_value_strings(self.opts)
         # number of cylinders for RDB
         if "rdb_cyls" in opts:
             rdb_cyls = int(opts["rdb_cyls"])
         else:
-            rdb_cyls = 1
+            rdb_cyls = self.default_rdb_cyls(blkdev.geo)
         rdisk = RDisk(blkdev)
         disk_names = None
         image_file = self.args.image_file

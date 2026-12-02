@@ -13,6 +13,7 @@
 * Fixed `SameLock()` to return `LOCK_SAME`, `LOCK_SAME_VOLUME` or `LOCK_DIFFERENT` instead of a `DOSTRUE`/`DOSFALSE` boolean, which read inverted (`DOSTRUE` is `LOCK_DIFFERENT`), and `MatchNext()` to report the directory that holds each entry of an `APF_DODIR` scan in `ap_Current->an_Lock`: `C:Copy ALL` no longer stops with *Infinite loop* and now copies files below the first level, and `C:Dir ALL` no longer needs the scan's base directory lock there
 * Fixed `utility.library` `ToUpper()` for Latin-1: `ß` crashed it (Python upper-cases it to `"SS"`) and `ÿ` and `µ` returned characters above 255; like `ToLower()` it now maps only `a`-`z` and `à`-`þ` (not `÷`)
 * Fixed opening a relative name in a current directory taken through an assign (`CurrentDir()` to a lock on `my:dir`, then `Open("file")`): the joined path kept the unresolved assign and named no handler, so it failed with `ERROR_OBJECT_NOT_FOUND`. Programs that `CurrentDir()` to the lock `MatchFirst()` reports, such as `C:Copy my:file`, now read files given through an assign
+* The `adfs` image handler now opens PFS3 volumes as well as OFS/FFS, recognized by the boot block, so a PFS3 hardfile or RDB partition can be mounted with `-V` without the native `pfs3aio` handler. Soft links are followed as on OFS/FFS, and `Format` without a DOS type keeps a PFS3 volume PFS3
 
 ## [0.10.0][11] (2026-11-28)
 
