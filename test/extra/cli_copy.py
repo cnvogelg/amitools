@@ -95,3 +95,28 @@ def cli_copy_all_test(vrun, tmp_path):
     assert stderr == []
     for rel, data in _TREE.items():
         assert (tmp_path / "dst" / rel[len("src/") :]).read_text() == data
+
+
+def cli_copy_through_assign_test(vrun, tmp_path):
+    """``Copy`` reads sources given through an assign.
+
+    Copy CurrentDir()s to the lock ``MatchFirst()`` reports in
+    ``ap_Current->an_Lock``, a lock taken through the assign, and opens
+    ``fib_FileName`` relative to it.
+    """
+    skip_if_cmd_missing(vrun, "Copy", COPY_SHA1)
+    _make_tree(tmp_path)
+    vargs = work_vargs(tmp_path) + ["-a", "pkg:work:src"]
+    stdout, stderr = run_cli_rc(
+        vrun, "Copy", "pkg:sub/mid.txt", "work:mid.txt", vargs=vargs
+    )
+    assert stdout == []
+    assert stderr == []
+    assert (tmp_path / "mid.txt").read_text() == "mid\n"
+    stdout, stderr = run_cli_rc(
+        vrun, "Copy", "pkg:", "work:dst", "ALL", "QUIET", vargs=vargs
+    )
+    assert stdout == []
+    assert stderr == []
+    for rel, data in _TREE.items():
+        assert (tmp_path / "dst" / rel[len("src/") :]).read_text() == data

@@ -374,6 +374,15 @@ class PathManager:
         )
         return res_path.collapse_parent_steps()
 
+    def _is_assign_cwd_path(self, abs_path):
+        """a relative path joined to a current dir that is an assign path
+
+        The current dir is a lock's path, and a lock taken through an assign
+        keeps the assign ("my:dir"). Such a joined path must still be resolved
+        like any assign path, or it names no volume and no handler.
+        """
+        return not abs_path.is_local() and self.is_assign_path(abs_path)
+
     def volpath(self, ami_path, env=None, strict=False):
         """return a volume path.
 
@@ -390,9 +399,12 @@ class PathManager:
             ami_path = AmiPath(ami_path)
         # if its a local path then simply append cwd
         if ami_path.is_local():
-            return self.abspath(ami_path, env)
+            abs_path = self.abspath(ami_path, env)
+            if not self._is_assign_cwd_path(abs_path):
+                return abs_path
+            ami_path = abs_path
         # if its already a volume path then keep it
-        elif self.is_volume_path(ami_path):
+        if self.is_volume_path(ami_path):
             return ami_path
         # if its an assign path: resolve it
         elif self.is_assign_path(ami_path):
@@ -423,8 +435,11 @@ class PathManager:
         if type(ami_path) is str:
             ami_path = AmiPath(ami_path)
         if ami_path.is_local():
-            return [self.abspath(ami_path, env)]
-        elif self.is_volume_path(ami_path):
+            abs_path = self.abspath(ami_path, env)
+            if not self._is_assign_cwd_path(abs_path):
+                return [abs_path]
+            ami_path = abs_path
+        if self.is_volume_path(ami_path):
             return [ami_path]
         elif self.is_assign_path(ami_path):
             # assigns
