@@ -52,3 +52,13 @@ bcpl/Ram-Handler-1.3
 bcpl/Echo-1.3
 bcpl/Type-1.3
 bcpl/EndCLI-1.3
+
+# --- Aztec C 5.0a (Manx) -- see test/apps/aztec_c/README.md ---------------
+apps/aztec_c/bin
+apps/aztec_c/lib
+apps/aztec_c/include
+apps/aztec_c/asm
+apps/aztec_c/crt_src
+apps/aztec_c/arp
+apps/aztec_c/res_lib
+apps/aztec_c/examples

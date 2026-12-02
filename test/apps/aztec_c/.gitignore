@@ -1,0 +1,11 @@
+# Aztec C 5.0a (copyrighted Manx Software Systems material) -- never commit
+# it.  Populate this folder locally with extract-aztec_c.py.
+/bin/
+/lib/
+/include/
+/asm/
+/crt_src/
+/arp/
+/res_lib/
+/examples/
+__pycache__/

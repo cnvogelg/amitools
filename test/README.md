@@ -157,7 +157,8 @@ can be found in the host file system. The default is `volumes/sc`.
 
 Some tests need original, copyrighted AmigaOS binaries (currently the ARexx
 runtime, see `arexx/README.md`, the shell variants in `shell-seg/`, see
-`shell-seg/README.md`, and the CLI commands in `cli/`, see `cli/README.md`).
+`shell-seg/README.md`, the CLI commands in `cli/`, see `cli/README.md`, and the
+Manx Aztec C toolchain in `apps/aztec_c/`, see `apps/aztec_c/README.md`).
 These files are **never committed**. Instead
 they are listed in `blob_files.txt` and stored encrypted in
 `blob.tar.zstd.enc`; the tests skip themselves when the files are absent.
