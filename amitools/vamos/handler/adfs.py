@@ -1,7 +1,8 @@
 """ADFS handler: an AmigaDOS file system on a real block device.
 
-The handler wraps :mod:`amitools.fs` so an OFS/FFS volume (a DD/HD floppy
-image, a hardfile or one RDB partition) is usable through the handler API.
+The handler wraps :mod:`amitools.fs` so an OFS/FFS or PFS3 volume (a DD/HD
+floppy image, a hardfile or one RDB partition) is usable through the handler
+API. The file system is chosen from the volume's boot block.
 It is *block* based: the source of blocks is an
 :class:`amitools.fs.blkdev.BlockDevice`, so the handler never touches the
 host file system.
@@ -16,8 +17,8 @@ refuses to create one (AmigaDOS behavior).
 """
 
 from amitools.fs import DosType
+from amitools.fs.ADFSDir import MAX_LINK_DEPTH
 from amitools.fs.ADFSSoftLink import ADFSSoftLink
-from amitools.fs.ADFSVolume import ADFSVolume
 from amitools.fs.FSError import (
     DELETE_NOT_ALLOWED,
     FILE_NOT_FOUND,
@@ -33,7 +34,10 @@ from amitools.fs.FSError import (
 from amitools.fs.FileName import FileName
 from amitools.fs.FSString import FSString
 from amitools.fs.TimeStamp import TimeStamp, amiga_epoch
+from amitools.fs.VolumeFactory import create_volume, open_volume
 from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
+from amitools.fs.pfs3.PFS3Node import PFS3DirLink, PFS3FileLink, PFS3SoftLink
+from amitools.fs.pfs3.PFS3Volume import PFS3Volume
 from amitools.vamos.log import log_handler
 from amitools.vamos.path.amipath import collapse_parent_steps
 
@@ -82,12 +86,22 @@ def _adfs_error(code):
     return _ADFS_ERROR_MAP.get(code, ERROR_NOT_IMPLEMENTED)
 
 
+def _node_key(node):
+    """the number that identifies a node within its volume: the header
+    block on OFS/FFS, the anode on PFS3 (it has no header blocks). A PFS3
+    hard link has the key of the object it links to"""
+    if isinstance(node, (PFS3FileLink, PFS3DirLink)):
+        return node.entry.link
+    if isinstance(node.volume, PFS3Volume):
+        return node.anode
+    return node.block.blk_num
+
+
 class AdfsLock(HandlerLock):
     """lock on an object in an ADFS volume"""
 
     def __init__(self, node, rel_path):
-        # the block number identifies the object within the volume
-        super().__init__(key=node.block.blk_num)
+        super().__init__(key=_node_key(node))
         self.node = node
         self.rel_path = rel_path
         self._entries = None
@@ -184,15 +198,15 @@ class AdfsFile(HandlerFile):
 
 
 class AdfsHandler(FileSystemHandler):
-    """file system handler backed by an :class:`ADFSVolume`"""
+    """file system handler backed by an :class:`ADFSVolume` or a
+    :class:`PFS3Volume`"""
 
     def __init__(self, name, blkdev, read_only=False):
         super().__init__(name)
         self.blkdev = blkdev
         self.read_only = bool(read_only or getattr(blkdev, "read_only", False))
-        self.volume = ADFSVolume(blkdev)
         try:
-            self.volume.open()
+            self.volume = open_volume(blkdev)
         except Exception as e:
             raise HandlerError(ERROR_NOT_IMPLEMENTED, str(e)) from None
 
@@ -206,15 +220,52 @@ class AdfsHandler(FileSystemHandler):
 
     # ----- helpers -----
 
-    def _rel(self, ami_path):
-        """collapse AmigaDOS parent steps in a volume-relative path"""
+    def _rel(self, ami_path, follow_last=False):
+        """collapse AmigaDOS parent steps in a volume-relative path. On PFS3
+        its soft links are followed, too: in the last component only if
+        follow_last"""
         rel = str(ami_path)
         if rel in ("", ":"):
             return ""
         dirs = collapse_parent_steps(rel.split("/"))
         if dirs is None:
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
+        if isinstance(self.volume, PFS3Volume):
+            dirs = self._follow_pfs3_links(dirs, follow_last)
         return "/".join(dirs)
+
+    def _follow_pfs3_links(self, dirs, follow_last):
+        """replace the soft links in path components dirs by their targets.
+        ADFSVolume follows soft links when it looks up a path, PFS3Volume
+        does not, so this does it the same way: a target is relative to the
+        link's directory, or to the root if it starts with ``/`` or ``:``"""
+        for _ in range(MAX_LINK_DEPTH):
+            node = self.volume.root_dir
+            for i, name in enumerate(dirs):
+                if isinstance(node, PFS3DirLink):
+                    node = node.get_target_dir()
+                if node is None or not node.is_dir():
+                    return dirs  # the lookup reports it
+                fn = FileName(FSString(name), is_intl=True, is_longname=True)
+                node = node.get_path([fn])
+                if not isinstance(node, PFS3SoftLink):
+                    continue
+                if i == len(dirs) - 1 and not follow_last:
+                    return dirs
+                target = node.get_target().get_unicode()
+                base = [] if target[:1] in ("/", ":") else dirs[:i]
+                for comp in target.split("/"):
+                    if comp == "..":
+                        if not base:
+                            raise HandlerError(ERROR_OBJECT_NOT_FOUND)
+                        base.pop()
+                    elif comp not in ("", "."):
+                        base.append(comp)
+                dirs = base + dirs[i + 1 :]
+                break
+            else:
+                return dirs
+        raise HandlerError(ERROR_TOO_MANY_LEVELS)
 
     def _make_lock(self, node, rel_path):
         lock = AdfsLock(node, rel_path)
@@ -232,18 +283,21 @@ class AdfsHandler(FileSystemHandler):
 
     def _node(self, ami_path):
         """resolve an existing node, or raise ``ERROR_OBJECT_NOT_FOUND``"""
-        rel = self._rel(ami_path)
+        rel = self._rel(ami_path, follow_last=True)
         try:
             node = self.volume.get_path_name(FSString(rel))
         except Exception as e:
             raise HandlerError(_adfs_error(getattr(e, "code", None))) from None
+        if isinstance(node, PFS3DirLink):
+            # a hard link to a directory is followed, as on OFS/FFS
+            node = node.get_target_dir()
         if node is None:
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
         return node, rel
 
     def _file_node(self, ami_path):
         """resolve an existing file node, or raise ``ERROR_OBJECT_NOT_FOUND``"""
-        rel = self._rel(ami_path)
+        rel = self._rel(ami_path, follow_last=True)
         try:
             node = self.volume.get_file_path_name(FSString(rel))
         except Exception as e:
@@ -304,9 +358,15 @@ class AdfsHandler(FileSystemHandler):
         return HandlerInfoData(
             num_blocks=self.volume.get_total_blocks(),
             num_blocks_used=self.volume.get_used_blocks(),
-            bytes_per_block=self.blkdev.block_bytes,
+            bytes_per_block=self._block_bytes(),
             disk_state=disk_state,
         )
+
+    def _block_bytes(self):
+        # PFS3 counts its blocks in units of one or more sectors
+        if isinstance(self.volume, PFS3Volume):
+            return self.volume.disk.B
+        return self.blkdev.block_bytes
 
     def _write_back(self, fh):
         """materialize a dirty or new file onto the volume"""
@@ -587,7 +647,7 @@ class AdfsHandler(FileSystemHandler):
             raise HandlerError(_adfs_error(getattr(e, "code", None))) from None
         if node is None:
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
-        if not isinstance(node, ADFSSoftLink):
+        if not isinstance(node, (ADFSSoftLink, PFS3SoftLink)):
             raise HandlerError(ERROR_OBJECT_WRONG_TYPE)
         return node.get_target().get_unicode()
 
@@ -602,11 +662,18 @@ class AdfsHandler(FileSystemHandler):
         self.name = new_name
 
     def format(self, vol_name, dos_type):
+        """format the volume with the file system of dos_type; without one
+        it keeps its file system (PFS3) or becomes OFS"""
         self._check_writable()
         if not dos_type:
-            dos_type = DosType.DOS0
+            if isinstance(self.volume, PFS3Volume):
+                dos_type = DosType.PFS3
+            else:
+                dos_type = DosType.DOS0
         try:
-            self.volume.create(FSString(vol_name), dos_type=dos_type)
+            self.volume = create_volume(
+                self.blkdev, FSString(vol_name), dos_type=dos_type
+            )
         except Exception as e:
             raise HandlerError(_adfs_error(getattr(e, "code", None))) from None
         self.name = vol_name

@@ -73,7 +73,8 @@ def ram_factory(name, path, cfg, file_system):
 def adfs_factory(name, path, cfg, file_system):
     """factory for a handler backed by an ADFS image file
 
-    The volume path is the image file (ADF/HDF/RDB). ``?img=`` forces the
+    The volume path is the image file (ADF/HDF/RDB), holding an OFS/FFS or
+    a PFS3 volume. ``?img=`` forces the
     image type and ``?part=`` selects an RDB partition; without ``img`` the
     type is auto-detected from the contents and the file extension.
     """
