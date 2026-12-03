@@ -1,0 +1,48 @@
+Short:    VirusExecutor v2.31
+Author:   virusexecutor@c2i.net (Jan Erik Olausen)
+Uploader: virusexecutor@c2i.net (Jan Erik Olausen)
+Version:  2.31
+Type:     util/virus
+Replaces: util/virus/VirusExecutor.lha
+Requires: xvs.library (included), reqtools.library, xfdmaster.library, xadmaster.library, 68020+
+
+
+SOME FEATURES
+¯¯¯¯¯¯¯¯¯¯¯¯¯
+VirusExecutor is a virus killer that's meant to be easy to use. There's
+no 'advanced' options in the program that you almost never use anyway.
+This doesn't mean that VE is in the lack of power!
+
+ * Easy to use (hopefully) ;)
+ * Checks and download new versions of important files from Aminet
+ * Automatically analyzes an unknown bootblock. Detects 99% of any new virus.
+ * Bootblock database for recording of utilities boots, loaders etc.
+ * Checks files inside archives (multiple)
+ * Checks memory every 3 seconds for viruses
+ * 'File watch' feature using MD5 128 bits security
+ * A huge patch brain with over 2.000 known patch entries
+ * Locale support
+ * SegTracker support
+ * disassembler.library support
+
+Changes since last version
+
+
+2.31  - Removed requesters when checking from Shell...
+        Thanks to Matthias Scheler.
+      - Fixed bug when detecting custom chips...
+        Thanks to Charlene.
+      - Forgot to remove som debugging output...
+        Thanks to Michel 'DMX' Bagmeijer.
+      - Fixed bug if you try to use an old PatchBrain file...
+      - You can now choose which volume to check on 'Check ALL valid volumes'
+        Thanks to Michel 'DMX' Bagmeijer.
+      - New catalog: nederlands by Michel 'DMX' Bagmeijer
+      - Updated catalogs: français by Herve and polski by Wojciech Pasiecznik
+
+
+The author
+
+
+Email: virusexecutor@c2i.net
+  Web: http://home4.inet.tele.dk/vht-dk/amiga/ve/ve.htm

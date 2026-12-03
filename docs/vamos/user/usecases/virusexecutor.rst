@@ -34,6 +34,10 @@ Where the files come from:
 * ``xfdmaster.library`` and ``xadmaster.library`` are optional. Without them
   VE still scans plain files; it just cannot unpack archives.
 
+VE, ``xvs.library`` and ``reqtools.library`` are freely distributable, so
+amitools keeps a ready-to-run copy in ``test/apps/virusex`` and drives it from
+``test/apps/virusex.py``; the layout below matches that folder.
+
 Host layout
 -----------
 

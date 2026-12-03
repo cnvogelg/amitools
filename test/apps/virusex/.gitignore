@@ -1,0 +1,3 @@
+# VirusExecutor writes its settings next to the executable at runtime.
+VirusExecutor.prefs
+__pycache__/

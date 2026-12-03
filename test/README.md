@@ -163,6 +163,11 @@ These files are **never committed**. Instead
 they are listed in `blob_files.txt` and stored encrypted in
 `blob.tar.zstd.enc`; the tests skip themselves when the files are absent.
 
+Not every fixture is copyrighted: some third-party applications are freely
+distributable (currently the VirusExecutor scanner, see
+`apps/virusex/README.md`). Those are committed directly and their tests always
+run.
+
 The manifest `blob_files.txt` lists every such file (paths relative to this
 `test/` directory, one per line, `#` comments allowed; a directory entry
 includes everything below it). A file listed there must also be ignored by a
