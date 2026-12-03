@@ -129,7 +129,7 @@ Total: **58** commands.
 
 ## Tests
 
-The tests live in `../extra/cli_<prog>.py` (one module per command) and drive
+The tests live in `cli_<prog>.py` (one module per command) and drive
 the commands through `vamos` in `proc` mode:
 
 ```text
@@ -137,11 +137,11 @@ bin/vamos --no-ts -c test.vamosrc -Vcli:cli -p cli:C -- cli:C/<name> [args...]
 ```
 
 They run **in-process** (`VamosRunner.run_prog`) and skip cleanly when the
-fixture is absent. The shared helper is `../extra/cli_util.py`; a scratch
+fixture is absent. The shared helper is `cli_util.py`; a scratch
 hostfs volume (`tmp_path`) is passed as `work:` for tests that need input or
 output files.
 
-`../extra/cli_shell.py` additionally runs the real AmigaOS shell
+`cli_shell.py` additionally runs the real AmigaOS shell
 (`Shell-Seg-47.48` from `../shell-seg/`) through vamos' `shell` mode and feeds
 it a script on stdin, so several commands run inside one session (command
 search path, `RunCommand`, the prompt and the shell's error handling). It
@@ -149,7 +149,7 @@ skips when either the shell seg or the commands are missing.
 
 ## Status under vamos
 
-The table below is kept in sync with `../extra/cli_*.py`. "works" means the
+The table below is kept in sync with `cli_*.py`. "works" means the
 command ran to completion with the expected effect. Behavioral bugs are pinned
 as `xfail` so the test flips to `xpass` once vamos is fixed; they are tracked
 in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).

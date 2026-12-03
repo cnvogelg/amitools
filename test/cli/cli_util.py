@@ -1,4 +1,4 @@
-"""Shared helpers for the ``test/extra/cli_*.py`` command tests.
+"""Shared helpers for the ``test/cli/cli_*.py`` command tests.
 
 The commands are the original AmigaOS 3.2.3 CLI programs extracted into
 ``test/cli/C`` (see ``test/cli/README.md``).  They are copyrighted and never
