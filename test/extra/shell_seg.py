@@ -1,16 +1,14 @@
 """Run original AmigaOS shells under ``vamos -x``.
 
-Two sources of Shell-Seg binaries are used:
+The shells come from ``test/shell-seg``, one seg per shell version (see its
+README).  ``shell_seg_variant_endcli_test`` runs each of them through the
+``shell`` mode (``-x --shell-bin seg:<name>``); the AmigaOS 3.1.4 seg
+(``Shell-Seg-46.10``) additionally drives the ``RunCommand``/``run`` argument
+passing tests below.
 
-* ``volumes/wb/l/Shell-Seg`` (AmigaOS 3.1.4) drives the ``wb:`` fixture tests
-  below, which also exercise ``RunCommand``/``run`` argument passing.
-* ``test/shell-seg`` holds one seg per shell version (see its README);
-  ``shell_seg_variant_endcli_test`` runs each of them through the ``shell``
-  mode (``-x --shell-bin seg:<name>``).
-
-The ``test/shell-seg`` binaries are copyrighted AmigaOS files extracted
-locally with ``test/shell-seg/extract-shell-seg.py``, so every variant test
-skips when its seg is missing.
+The binaries are copyrighted AmigaOS files extracted locally with
+``test/shell-seg/extract-shell-seg.py``, so every test skips when its seg is
+missing.
 """
 
 import os
@@ -24,6 +22,12 @@ from bcpl_cmds import BCPL_DIR, ECHO_SHA1, ENDCLI_SHA1
 SHELL_SEG_DIR = "shell-seg"
 SHELL_SEG_VOL = "seg"
 SHELL_SEG_VOL_ARG = "-V{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_DIR)
+
+# the AmigaOS 3.1.4 shell: a C shell that also exercises RunCommand()/run
+# argument passing (see the tests below).  Its SHA-1 pins the fixture.
+SHELL_SEG_46_10 = "Shell-Seg-46.10"
+SHELL_SEG_46_10_SHA1 = "8609de3b11da6b5d40d375a8d383fa2513316b28"
+SHELL_SEG_46_10_BIN = "{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_46_10)
 
 PROMPT_ENDING = "\x0f0.SYS:> PROCESS 0 ENDING"
 
@@ -52,17 +56,25 @@ SHELL_SEG_ENDCLI_RETCODE = {
 }
 
 
+def _add_shell_seg_volume(vrun):
+    """expose test/shell-seg as the ``seg:`` volume (at most once)"""
+    if SHELL_SEG_VOL_ARG not in vrun.vamos_args:
+        vrun.add_volume_or_skip(SHELL_SEG_VOL, SHELL_SEG_DIR)
+
+
 def check_shell_seg(vrun):
-    sha1 = "8609de3b11da6b5d40d375a8d383fa2513316b28"
-    vrun.add_volume_or_skip("wb", "volumes/wb")
-    vrun.skip_if_prog_not_available("volumes/wb/l/Shell-Seg", sha1)
+    """make the AmigaOS 3.1.4 shell available; skip when it is missing"""
+    _add_shell_seg_volume(vrun)
+    vrun.skip_if_prog_not_available(
+        os.path.join(SHELL_SEG_DIR, SHELL_SEG_46_10), SHELL_SEG_46_10_SHA1
+    )
 
 
 def shell_seg_endcli_test(vrun):
     check_shell_seg(vrun)
     stdin = "endcli\n"
     retcode, stdout, stderr = vrun.run_prog(
-        vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
+        vargs=["-x", "--shell-bin", SHELL_SEG_46_10_BIN], stdin=stdin
     )
     assert stdout == ["\x0f0.SYS:> PROCESS 0 ENDING"]
     assert stderr == []
@@ -75,7 +87,7 @@ def shell_seg_proc_args_test(vrun, vamos):
     cmd_name = vamos.get_prog_bin_name("proc_args")
     stdin = cmd_name + "\nendcli\n"
     retcode, stdout, stderr = vrun.run_prog(
-        vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
+        vargs=["-x", "--shell-bin", SHELL_SEG_46_10_BIN], stdin=stdin
     )
     # RunCommand() sets pr_Arguments to the rest of the command line, so
     # GetArgStr() returns the shell's argument string.  vc mangles it (see
@@ -96,7 +108,7 @@ def shell_seg_run_proc_args_test(vrun, vamos):
     cmd_name = vamos.get_prog_bin_name("proc_args")
     stdin = "run " + cmd_name + "\nendcli\n"
     retcode, stdout, stderr = vrun.run_prog(
-        vargs=["-x", "--shell-bin", "wb:l/Shell-Seg"], stdin=stdin
+        vargs=["-x", "--shell-bin", SHELL_SEG_46_10_BIN], stdin=stdin
     )
     # Run starts a nested shell that executes the command (the fake SYS_Input
     # handle carries the command line), so proc_args prints its argument
@@ -113,12 +125,6 @@ def shell_seg_run_proc_args_test(vrun, vamos):
 
 
 # ----- the seg variants collected in test/shell-seg -----
-
-
-def _add_shell_seg_volume(vrun):
-    """expose test/shell-seg as the ``seg:`` volume (at most once)"""
-    if SHELL_SEG_VOL_ARG not in vrun.vamos_args:
-        vrun.add_volume_or_skip(SHELL_SEG_VOL, SHELL_SEG_DIR)
 
 
 def _run_shell_seg(vrun, name, stdin, extra_args=()):

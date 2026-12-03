@@ -152,8 +152,8 @@ with vamos.
 The `Makefile` in this directory contains a line *SASC_INSTALL_DIR* that
 describes the location where the `sc` directory of the Amiga installation
 can be found in the host file system. The default is `apps/sas_c/sc`, the
-self-contained fixture (see `apps/sas_c/README.md`). Set it to e.g.
-`volumes/sc` to build from another SAS/C 6.58 installation.
+self-contained fixture (see `apps/sas_c/README.md`). Set it to the path of
+another SAS/C 6.58 installation to build from that one.
 
 ## 4. Copyrighted test fixtures
 
