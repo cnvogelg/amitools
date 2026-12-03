@@ -73,7 +73,7 @@ Documentation
 * :doc:`user/config` -- the configuration concept (INI/JSON files and the command line)
 * :doc:`user/options` -- every command-line option, grouped and with examples
 * :doc:`user/running` -- running programs, the search path and the Amiga Shell
-* :doc:`user/usecases` -- complete setups for real applications (ARexx, VirusExecutor, Aztec C)
+* :doc:`user/usecases` -- complete setups for real applications (ARexx, VirusExecutor, Aztec C, SAS/C)
 * :doc:`user/graphics` -- graphics support, SDL windows and offline PNG output
 * :doc:`user/debugging` -- logging, tracing, disassembly and profiling
 

@@ -62,3 +62,6 @@ apps/aztec_c/crt_src
 apps/aztec_c/arp
 apps/aztec_c/res_lib
 apps/aztec_c/examples
+
+# --- SAS/C 6.58 (SAS Institute) -- see test/apps/sas_c/README.md ----------
+apps/sas_c/sc

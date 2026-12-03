@@ -16,3 +16,4 @@ tested with.
     usecases/arexx
     usecases/virusexecutor
     usecases/aztec_c
+    usecases/sas_c

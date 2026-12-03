@@ -1,0 +1,4 @@
+# SAS/C 6.58 (copyrighted SAS Institute material) -- never commit it.
+# Populate this folder locally with extract-sas_c.py.
+/sc/
+__pycache__/

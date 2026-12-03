@@ -1,9 +1,7 @@
 [volumes]
-wb=volumes/wb
-sc=volumes/sc
+sc=${SASC_INSTALL_DIR}
 
 [assigns]
-sys=wb:
 include=sc:include
 includeasm=sc:include
 lib=sc:lib

@@ -48,7 +48,7 @@ LIB_POSTFIXES += sc sc-dbg sc-res sc-res-dbg
 LIB_BUILD_DIRS = $(LIB_BUILD_DIR) $(patsubst %,$(LIB_BUILD_DIR)-%,$(LIB_POSTFIXES))
 
 # external data
-SASC_INSTALL_DIR ?= volumes/sc
+SASC_INSTALL_DIR ?= apps/sas_c/sc
 export SASC_INSTALL_DIR
 
 # compilers
@@ -161,8 +161,8 @@ sasc-docker:
 	docker/drun --dir ../.. amitools /usr/bin/make sasc VAMOS=vamos HOME=$(PWD) ONLY_SOURCE=$(ONLY_SOURCE)
 
 check:
-	@if [ ! -d volumes/sc ]; then \
-		echo "directory 'volumes/sc' is missing!" ; \
+	@if [ ! -d "$(SASC_INSTALL_DIR)" ]; then \
+		echo "directory '$(SASC_INSTALL_DIR)' is missing!" ; \
 		exit 1 ; \
 	fi
 

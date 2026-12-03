@@ -1,0 +1,8 @@
+# smakefile for test/apps/sas_c.py -- builds hello from hello.c
+all: hello
+
+hello: hello.o
+    sc LINK TO hello hello.o
+
+hello.o: hello.c
+    sc NOSTKCHK SMALLDATA SMALLCODE STRICT ANSI hello.c

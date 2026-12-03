@@ -29,7 +29,7 @@ AmigaOS binaries:
   - *gcc*: gcc 6.5 with AmigaOS support
   - *vc*: [vbcc](http://sun.hasenbraten.de/vbcc/) and [vasm]()
   - *agcc*: gcc 4.x with AROS m68k support
-  - *sc*: SAS C v6.52 Amiga version running in vamos (commercial)
+  - *sc*: SAS C v6.58 Amiga version running in vamos (commercial)
 
 ### 3.1 amiga-gcc
 
@@ -143,7 +143,7 @@ patch used by your AROS build if you need it to survive a clean/reconfigure.
 > export PATH=$PWD/install/bin:$PATH
 ```
 
-### 3.4 SAS C 6.52
+### 3.4 SAS C 6.58
 
 This is no cross-compiler but the native Amiga compiler. You will need a
 pre-installed directory tree from the Amiga installation to run it here
@@ -151,14 +151,17 @@ with vamos.
 
 The `Makefile` in this directory contains a line *SASC_INSTALL_DIR* that
 describes the location where the `sc` directory of the Amiga installation
-can be found in the host file system. The default is `volumes/sc`.
+can be found in the host file system. The default is `apps/sas_c/sc`, the
+self-contained fixture (see `apps/sas_c/README.md`). Set it to e.g.
+`volumes/sc` to build from another SAS/C 6.58 installation.
 
 ## 4. Copyrighted test fixtures
 
 Some tests need original, copyrighted AmigaOS binaries (currently the ARexx
 runtime, see `apps/arexx/README.md`, the shell variants in `shell-seg/`, see
-`shell-seg/README.md`, the CLI commands in `cli/`, see `cli/README.md`, and the
-Manx Aztec C toolchain in `apps/aztec_c/`, see `apps/aztec_c/README.md`).
+`shell-seg/README.md`, the CLI commands in `cli/`, see `cli/README.md`, the
+Manx Aztec C toolchain in `apps/aztec_c/`, see `apps/aztec_c/README.md`, and
+the SAS/C 6.58 toolchain in `apps/sas_c/`, see `apps/sas_c/README.md`).
 These files are **never committed**. Instead
 they are listed in `blob_files.txt` and stored encrypted in
 `blob.tar.zstd.enc`; the tests skip themselves when the files are absent.
