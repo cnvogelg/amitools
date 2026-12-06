@@ -683,7 +683,7 @@ def str_to_long(dos, ctx, str_addr, val_addr):
     string = ctx.mem.r_cstr(str_addr)
     match = re.match(r"([+-]?[0-9]+)", string)
     if match:
-        ctx.mem.w32(val_addr, int(match.group(1)))
+        ctx.mem.w32(val_addr, int(match.group(1)) & 0xFFFFFFFF)
         return len(match.group(1))
     ctx.mem.w32(val_addr, 0)
     return -1
