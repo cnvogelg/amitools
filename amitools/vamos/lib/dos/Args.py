@@ -681,11 +681,12 @@ def read_item(dos, ctx, buff_ptr, maxchars, csrc_ptr):
 
 def str_to_long(dos, ctx, str_addr, val_addr):
     string = ctx.mem.r_cstr(str_addr)
-    match = re.search(r"(\+|\-|)[0-9]*", string)
-    if len(match.group(0)) > 0:
-        ctx.mem.w32(val_addr, int(match.group(0)))
-        return len(match.group(0))
-    return 0
+    match = re.match(r"([+-]?[0-9]+)", string)
+    if match:
+        ctx.mem.w32(val_addr, int(match.group(1)))
+        return len(match.group(1))
+    ctx.mem.w32(val_addr, 0)
+    return -1
 
 
 class ArgsMixin:
