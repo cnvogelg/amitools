@@ -15,6 +15,8 @@ class DosProcess(ExecTask):
         super().__init__(
             machine, alloc, name, ami_task=self.proc.task, ami_proc=self.proc, **kw_args
         )
+        self.proc.pr_StackSize.val = self.stack.get_size()
+        self.proc.pr_StackBase.aptr = self.stack.get_upper()
 
     def free(self):
         self.proc.free()
