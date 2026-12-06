@@ -1,11 +1,12 @@
 from amitools.vamos.lib.lexec.interruptfunc import InterruptMixin
+from amitools.vamos.lib.lexec.signalfunc import SignalMixin
 from amitools.vamos.libstructs import InterruptStruct
 from amitools.vamos.machine.mock import MockCPU
 from amitools.vamos.machine.regs import REG_D0
 from lib_exec_helper import ExecHost, make_exec_lib
 
 
-class Host(ExecHost, InterruptMixin):
+class Host(ExecHost, InterruptMixin, SignalMixin):
     pass
 
 
@@ -86,3 +87,11 @@ def exec_add_rem_int_server_test():
     # remove the tail
     host.RemIntServer(host.ctx, 7, a)
     assert vec.iv_Node.aptr == 0
+
+
+def exec_forbid_permit_no_sched_task_test():
+    # Forbid()/Permit() can be called from native LibExpunge during shutdown
+    # when no scheduler task is active (get_my_sched_task() returns None)
+    host = _host()
+    assert host.Forbid(host.ctx) is None
+    assert host.Permit(host.ctx) is None
