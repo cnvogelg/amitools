@@ -52,3 +52,17 @@ def task_dosproc_simple_native_test():
     task.free()
 
     cleanup(ctx)
+
+
+def task_dosproc_stack_fields_test():
+    ctx = setup()
+
+    def func(task):
+        return 0
+
+    task = DosProcess(ctx.machine, ctx.alloc, "foo", func=func, stack_size=8192)
+    assert task.proc.pr_StackSize.val == task.stack.get_size()
+    assert task.proc.pr_StackBase.aptr == task.stack.get_upper()
+    task.free()
+
+    cleanup(ctx)
