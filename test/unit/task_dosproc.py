@@ -63,6 +63,7 @@ def task_dosproc_stack_fields_test():
     task = DosProcess(ctx.machine, ctx.alloc, "foo", func=func, stack_size=8192)
     assert task.proc.pr_StackSize.val == task.stack.get_size()
     assert task.proc.pr_StackBase.aptr == task.stack.get_upper()
+    assert task.proc.pr_ReturnAddr.aptr == task.stack.get_initial_sp()
     task.free()
 
     cleanup(ctx)
