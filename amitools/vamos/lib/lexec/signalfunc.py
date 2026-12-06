@@ -139,11 +139,17 @@ class SignalMixin(FuncBaseMixin):
 
     def forbid(self):
         sched_task = self.get_my_sched_task()
+        if sched_task is None:
+            log_exec.info("Forbid (no task)")
+            return
         cnt = sched_task.forbid()
         log_exec.info("Forbid (cnt=%d)", cnt)
 
     def permit(self):
         sched_task = self.get_my_sched_task()
+        if sched_task is None:
+            log_exec.info("Permit (no task)")
+            return
         # a reschedule request in ExecBase->SysFlags, e.g. from sched_yield(),
         # is honored when the forbidden state ends, like an expired time slice
         if sched_task.forbid_cnt == 1:
