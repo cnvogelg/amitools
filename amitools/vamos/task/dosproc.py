@@ -17,6 +17,7 @@ class DosProcess(ExecTask):
         )
         self.proc.pr_StackSize.val = self.stack.get_size()
         self.proc.pr_StackBase.aptr = self.stack.get_upper()
+        self.proc.pr_ReturnAddr.aptr = self.stack.get_initial_sp()
 
     def free(self):
         self.proc.free()
