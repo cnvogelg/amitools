@@ -501,11 +501,11 @@ def is_interactive(dos, ctx, fh_b_addr):
 
 def wait_for_char(dos, ctx, fh_b_addr, timeout):
     fh = dos.file_mgr.get_by_b_addr(fh_b_addr)
-    log_dos.info("WaitForChar(fh=%s,timeout=%d ms)", fh, timeout)
+    log_dos.info("WaitForChar(fh=%s,timeout=%d us)", fh, timeout)
 
     if fh.is_interactive():
-        # timeout is given in us resolution so convert it
-        timeout = timeout / 1_000_000
+        # timeout is given in microseconds; the handler API also uses
+        # microseconds, so pass it through unchanged
         ok = fh.wait_for_char(timeout)
         if ok:
             # char is available

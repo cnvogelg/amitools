@@ -352,6 +352,8 @@ class PacketDecoder:
 
         if action == DosAction.ACTION_WAIT_CHAR:
             handler = self._handler()
+            # dp_Arg1 is a timeout in microseconds (like WaitForChar()); the
+            # handler API also uses microseconds, so pass it through unchanged
             return DOSTRUE if handler.wait_for_char(None, a1) else DOSFALSE
 
         # --- names ---

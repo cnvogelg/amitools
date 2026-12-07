@@ -392,8 +392,9 @@ class Handler:
     def wait_for_char(self, fh, timeout):
         """wait for input becoming available (ACTION_WAIT_CHAR)
 
-        Returns True if a character is available, False on timeout and None if
-        the handler does not support waiting. Only interactive handlers
+        ``timeout`` is given in microseconds (the ACTION_WAIT_CHAR dp_Arg1
+        unit). Returns True if a character is available, False on timeout and
+        None if the handler does not support waiting. Only interactive handlers
         (consoles) implement this.
         """
         self._unsupported("wait_for_char")

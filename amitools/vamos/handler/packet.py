@@ -485,6 +485,7 @@ class PacketHandler(Handler):
 
     def wait_for_char(self, fh, timeout):
         with self._call(DosAction.ACTION_WAIT_CHAR) as call:
+            # both the handler API and ACTION_WAIT_CHAR dp_Arg1 use microseconds
             call.arg(1, timeout)
             return bool(call.send())
 

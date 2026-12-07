@@ -579,9 +579,11 @@ def handler_decode_screen_mode_test(dec):
 
 def handler_decode_wait_char_test(dec):
     mem, h = dec.mem, dec.h
-    pkt = _pkt(mem, DosAction.ACTION_WAIT_CHAR, arg1=50)
+    # dp_Arg1 is microseconds and the handler API uses microseconds too, so
+    # the timeout is passed through unchanged
+    pkt = _pkt(mem, DosAction.ACTION_WAIT_CHAR, arg1=1_000_000)
     assert dec.harness.decode(pkt) == DOSTRUE
-    assert h.calls[-1] == ("wait_for_char", None, 50)
+    assert h.calls[-1] == ("wait_for_char", None, 1_000_000)
 
 
 # --------------------------------------------------------------------------

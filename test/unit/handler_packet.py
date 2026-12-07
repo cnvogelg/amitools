@@ -423,6 +423,22 @@ def handler_packet_notify_test(rec):
     assert rec.last()["arg1"] == 0x1234
 
 
+def handler_packet_interactive_mode_test(rec):
+    fh = PacketFile(0x77, "f")
+    # SetMode: cooked -> ACTION_SCREEN_MODE dp_Arg1=0, raw -> 1
+    rec.set_mode(fh, True)
+    call = rec.last()
+    assert call["action"] == DosAction.ACTION_SCREEN_MODE
+    assert call["arg1"] == 0
+    rec.set_mode(fh, False)
+    assert rec.last()["arg1"] == 1
+    # WaitForChar: the handler API and dp_Arg1 both carry microseconds
+    rec.wait_for_char(fh, 500_000)
+    call = rec.last()
+    assert call["action"] == DosAction.ACTION_WAIT_CHAR
+    assert call["arg1"] == 500_000
+
+
 def handler_packet_filehandle_missing_obj_test():
     from amitools.vamos.lib.dos.FileHandle import FileHandle
 

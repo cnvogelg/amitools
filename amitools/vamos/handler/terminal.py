@@ -172,8 +172,13 @@ class Terminal:
             return False
 
     def wait_for_char(self, timeout):
-        """return True for a char available, False no char, None not supported"""
+        """return True for a char available, False no char, None not supported
+
+        ``timeout`` is given in microseconds (like WaitForChar()) but
+        :func:`select.select` expects seconds.
+        """
         if select:
+            timeout = timeout / 1_000_000
             rx, _, _ = select.select([self.fd], [], [], timeout)
             return self.fd in rx
         else:
@@ -190,7 +195,7 @@ class Terminal:
             return self.in_conv.read(size)
         else:
             try:
-                self.obj.read1(size)
+                return self.obj.read1(size)
             except IOError:
                 return -1
 

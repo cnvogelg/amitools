@@ -479,6 +479,8 @@ def lib_dos_fileio_wait_for_char_test(env):
         == DOSTRUE
     )
     assert env.lib.io_err == 1
+    # the timeout stays in microseconds down to the stream
+    assert console.obj.wait_calls == [1_000_000]
     # no char available
     console.obj.wait_result = False
     assert (
