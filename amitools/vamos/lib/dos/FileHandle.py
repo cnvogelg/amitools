@@ -96,7 +96,8 @@ class FileHandle:
         fh.fh_Args.val = self.b_addr
         # fh_Type is the packet port of the handler owning this file
         fh.fh_Type.aptr = self._handler_port()
-        # buffer handling: set fh_End != 0 (to prepare for EOF hack in FGetS)
+        # buffer handling: set fh_End != 0 so the 'endcli' faked-EOF check in
+        # getc() only triggers when the shell explicitly clears it
         fh.fh_End.val = 1
         return self.b_addr
 
@@ -201,6 +202,15 @@ class FileHandle:
                     self.ch = self.tail.pop(0)
                     return self.ch
                 return -1
+
+            # faked EOF: the shell's 'endcli' clears fh_End of the console
+            # input handle to force an end-of-file on the next read (the
+            # original AmigaOS shell does the same).  Honor it here so every
+            # character reader (FGetC/FGetS/ReadItem) sees the EOF, not just
+            # FGetS.
+            struct = getattr(self, "struct", None)
+            if struct is not None and struct.fh_End.val == 0:
+                return -2
 
             d = self.read(1)
 

@@ -228,6 +228,14 @@ def lib_dos_fileio_fgetc_test(env):
     assert env.lib.FGetC(env.ctx, fh.b_addr) == -1
 
 
+def lib_dos_fileio_fgetc_faked_eof_test(env):
+    # the 'endcli' hack: the shell clears fh_End of its input handle to force
+    # EOF.  FGetC (and thus ReadItem) must report EOF instead of reading on.
+    fh = env.make_file(b"AB")
+    fh.struct.fh_End.val = 0
+    assert env.lib.FGetC(env.ctx, fh.b_addr) == -1
+
+
 def lib_dos_fileio_fputc_test(env):
     stream = _Stream()
     fh = env.make_file(obj=stream)

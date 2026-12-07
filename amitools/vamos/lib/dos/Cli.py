@@ -1694,7 +1694,13 @@ def run_command(dos, ctx, b_addr, stack, args, length):
         io_err = getattr(dos, "io_err", 0)
         input_fh.setbuf("")
         if saved_fh is not None:
-            fh_struct.fh_Buf.val, fh_struct.fh_Pos.val, fh_struct.fh_End.val = saved_fh
+            # restore the console input buffer state, but do not undo a faked
+            # EOF: the shell's built-in 'endcli' (EndShell) clears fh_End to 0
+            # so the next read returns EOF and the shell leaves its prompt
+            # loop.  Only restore fh_End if the command left it non-zero.
+            fh_struct.fh_Buf.val, fh_struct.fh_Pos.val = saved_fh[:2]
+            if fh_struct.fh_End.val != 0:
+                fh_struct.fh_End.val = saved_fh[2]
         dos.io_err = io_err
     return ret_code
 

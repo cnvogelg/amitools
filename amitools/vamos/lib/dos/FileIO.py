@@ -7,7 +7,7 @@ stdout-only helpers (``PutStr``/``WriteChars``) live in :mod:`Stdio`.
 """
 
 from amitools.vamos.astructs import CSTR, LONG
-from amitools.vamos.libstructs import FileHandleStruct, DateStampStruct
+from amitools.vamos.libstructs import DateStampStruct
 from amitools.vamos.log import log_dos
 from amitools.vamos.handler import HandlerError
 
@@ -307,12 +307,6 @@ def ungetc(dos, ctx, fh_b_addr, val):
 
 
 def fgets(dos, ctx, fh_b_addr, buf_addr, buflen):
-    # Hack for 'endcli': check FH if fh_End was set to 0 (faked EOF)
-    fh_acc = FileHandleStruct(ctx.mem, fh_b_addr << 2)
-    fh_end = fh_acc.fh_End.val
-    if fh_end == 0:
-        return 0
-
     fh = _get_fh(dos, ctx, fh_b_addr, False)
     if fh is None:
         return 0

@@ -600,6 +600,76 @@ def lib_dos_cli_run_command_test(monkeypatch):
     assert lib.io_err == 42
 
 
+class _FhField:
+    def __init__(self, val):
+        self.val = val
+
+
+class _FhStruct:
+    """the FileHandleStruct fields run_command saves and restores"""
+
+    def __init__(self):
+        self.fh_Buf = _FhField(0x1234)
+        self.fh_Pos = _FhField(3)
+        self.fh_End = _FhField(1)
+
+
+def _make_run_command_ctx(mem, cpu, input_fh):
+    ctx = _make_ctx(mem, cpu)
+    input_fh.setbuf = lambda s: setattr(input_fh, "buf", s)
+    ctx.process.get_input = lambda: input_fh
+    mem.w_cstr(DEST_ADDR, "arg1")
+    return ctx
+
+
+def lib_dos_cli_run_command_fh_restore_test(monkeypatch):
+    mem = MockMemory()
+    cpu = MockCPU()
+    input_fh = SimpleNamespace(buf=None, struct=_FhStruct())
+    ctx = _make_run_command_ctx(mem, cpu, input_fh)
+    lib = DosLibrary()
+    lib.seg_lists = {0x10: "prog"}
+
+    seen = []
+
+    def fake_run(proc, prog_start, args, length, stack, bcpl_entry=None):
+        # while the command runs the handle carries the command line
+        seen.append(
+            (
+                input_fh.struct.fh_Buf.val,
+                input_fh.struct.fh_Pos.val,
+                input_fh.struct.fh_End.val,
+            )
+        )
+        return 0
+
+    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    assert lib.RunCommand(ctx, 0x10, 0, DEST_ADDR, 4) == 0
+    assert seen == [(DEST_ADDR >> 2, 0, 4)]
+    # a command that leaves fh_End alone gets the original buffer state back
+    assert (input_fh.struct.fh_Buf.val, input_fh.struct.fh_Pos.val) == (0x1234, 3)
+    assert input_fh.struct.fh_End.val == 1
+
+
+def lib_dos_cli_run_command_faked_eof_test(monkeypatch):
+    mem = MockMemory()
+    cpu = MockCPU()
+    input_fh = SimpleNamespace(buf=None, struct=_FhStruct())
+    ctx = _make_run_command_ctx(mem, cpu, input_fh)
+    lib = DosLibrary()
+    lib.seg_lists = {0x10: "prog"}
+
+    def fake_run(proc, prog_start, args, length, stack, bcpl_entry=None):
+        # the shell's EndShell fakes EOF by clearing fh_End of its input
+        input_fh.struct.fh_End.val = 0
+        return 0
+
+    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    assert lib.RunCommand(ctx, 0x10, 0, DEST_ADDR, 4) == 0
+    # the faked EOF survives the buffer restore, so the shell sees EOF next
+    assert input_fh.struct.fh_End.val == 0
+
+
 def lib_dos_cli_run_command_bcpl_test(monkeypatch):
     mem = MockMemory()
     cpu = MockCPU()
