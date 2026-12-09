@@ -18,11 +18,12 @@ def _cmd_cfg(no_internal=False, resident_dir=None):
 
 
 def command_builtin_discovered_test():
-    """the built-in dir publishes vamos and skips __init__/_helpers"""
+    """the built-in dir publishes its commands and skips __init__/_helpers"""
     ctx = Context()
     register_commands(ctx.resident, _cmd_cfg())
-    # the built-in vamos command is registered as a resident command
+    # both built-in commands are registered as resident commands
     assert ctx.find("vamos") != 0
+    assert ctx.find("Execute") != 0
     # the package's __init__ is not a command
     assert ctx.find("__init__") == 0
     ctx.cleanup()
@@ -46,10 +47,10 @@ def command_builtin_resident_dir_order_test(tmp_path):
     ctx = Context()
     register_commands(ctx.resident, _cmd_cfg(resident_dir=[str(tmp_path)]))
     names = [name for name, _, _ in ctx.resident.entries]
-    # built-in first, then the user dir (sorted); the user vamos is last
-    assert names[0] == "vamos"
+    # the built-in dir (sorted: Execute, vamos) is registered before the user
+    # dir (sorted: extra, vamos), so the user vamos is last and wins the lookup
+    assert names.index("Execute") < names.index("extra")
     assert names[-1] == "vamos"
-    assert "extra" in names
     # the last registered command of a name wins the resident lookup
     assert ctx.find("vamos") == ctx.resident.entries[-1][1]
     ctx.cleanup()

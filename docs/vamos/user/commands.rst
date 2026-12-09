@@ -113,6 +113,11 @@ a small guaranteed set of helpers even without ``--resident-dir``. The first is
     0.SYS:> vamos version
     0.9.2
 
+The second is ``Execute``: it runs a shell script (a file with the ``s``
+protection bit, named directly or through ``execute``) on shells that have no
+built-in ``Execute`` of their own, such as AmigaOS 3.1.4. The AmigaOS 3.2 shell
+ships its own ``Execute`` and uses that instead.
+
 Use ``--no-internal-commands`` to skip them. The built-in commands are
 registered first, so a ``--resident-dir`` command (or a file on the command
 path) with the same name takes precedence; built-ins are a fallback, not an

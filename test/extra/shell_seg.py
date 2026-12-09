@@ -13,9 +13,12 @@ missing.
 
 import os
 import shutil
+import stat
 import subprocess
 
 import pytest
+
+from amitools.vamos.cmdcore.version import get_amitools_version
 
 from bcpl_cmds import BCPL_DIR, ECHO_SHA1, ENDCLI_SHA1
 
@@ -29,7 +32,8 @@ SHELL_SEG_46_10 = "Shell-Seg-46.10"
 SHELL_SEG_46_10_SHA1 = "8609de3b11da6b5d40d375a8d383fa2513316b28"
 SHELL_SEG_46_10_BIN = "{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_46_10)
 
-PROMPT_ENDING = "\x0f0.SYS:> PROCESS 0 ENDING"
+PROMPT = "\x0f0.SYS:> "
+PROMPT_ENDING = PROMPT + "PROCESS 0 ENDING"
 
 # the 1.3 shell is a BCPL program and has no built-in EndCLI: it runs the BCPL
 # C:EndCLI command, which ends it by setting cli_Background.  The shell then
@@ -100,6 +104,51 @@ def shell_seg_proc_args_test(vrun, vamos):
     ]
     assert stderr == []
     assert retcode == 212
+
+
+def _make_script(path, text, script_bit=True):
+    """write a shell script; ``script_bit`` adds the Amiga ``s`` bit.
+
+    hostfs maps the host sticky bit to ``FIBF_SCRIPT``, so the shell treats the
+    file as a script when it is run directly by name.
+    """
+    with open(path, "w") as f:
+        f.write(text)
+    mode = os.stat(path).st_mode | 0o600
+    if script_bit:
+        mode |= stat.S_ISVTX
+    os.chmod(path, mode)
+
+
+def shell_seg_script_test(vrun, tmp_path):
+    """the 3.1.4 shell runs a script directly by name and via ``execute``.
+
+    This shell predates the built-in ``Execute`` that AmigaOS 3.2 added, so
+    running a script relies on the internal ``Execute`` command
+    (``amitools/vamos/command/Execute.py``), which opens the script and points
+    the shell's ``cli_CurrentInput`` at it.  ``direct`` carries the ``s``
+    (script) protection bit, which is what makes the shell treat it as a script
+    when it is named directly; ``explicit`` is run through ``execute``.  Both
+    scripts run the internal ``vamos`` command, so no other fixture is needed.
+    """
+    check_shell_seg(vrun)
+    _make_script(tmp_path / "direct", "vamos version\n", script_bit=True)
+    _make_script(tmp_path / "explicit", "vamos version\n", script_bit=False)
+    retcode, stdout, stderr = _run_shell_seg(
+        vrun,
+        SHELL_SEG_46_10,
+        "work:direct\nexecute work:explicit\nendcli\n",
+        extra_args=["-Vwork:" + str(tmp_path)],
+    )
+    # each script runs without a prompt of its own; the shell prompts before
+    # the direct name and before "execute", then for its final endcli
+    assert stdout == [
+        PROMPT + get_amitools_version(),
+        PROMPT + get_amitools_version(),
+        PROMPT_ENDING,
+    ]
+    assert stderr == []
+    assert retcode == SHELL_SEG_ENDCLI_RETCODE[SHELL_SEG_46_10]
 
 
 def shell_seg_run_proc_args_test(vrun, vamos):

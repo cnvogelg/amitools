@@ -16,6 +16,7 @@ when either fixture is absent.
 
 import os
 import re
+import stat
 
 import pytest
 
@@ -119,6 +120,25 @@ def cli_shell_execute_test(vrun, tmp_path):
         vrun, tmp_path, "execute work:script.txt\nendcli\n", "Type"
     )
     # the script's output follows the first prompt, then the next prompt
+    assert stdout == [PROMPT + "hello", "world", PROMPT_ENDING]
+    assert stderr == []
+    assert retcode == ENDCLI_RETCODE
+
+
+def cli_shell_script_test(vrun, tmp_path):
+    """A script file with the ``s`` bit runs when named directly.
+
+    AmigaDOS treats a file whose ``s`` (script) protection bit is set as a
+    script; the shell runs it through ``Execute``.  The host sticky bit maps to
+    the Amiga ``s`` bit on hostfs.
+    """
+    make_work_tree(tmp_path)
+    script = tmp_path / "script"
+    script.write_text("type work:in.txt\n")
+    os.chmod(script, os.stat(script).st_mode | stat.S_ISVTX)
+    retcode, stdout, stderr = _run_shell(
+        vrun, tmp_path, "work:script\nendcli\n", "Type"
+    )
     assert stdout == [PROMPT + "hello", "world", PROMPT_ENDING]
     assert stderr == []
     assert retcode == ENDCLI_RETCODE
