@@ -11,6 +11,8 @@ except ImportError:
 import io
 import sys
 
+from .base import SCREEN_MODE_COOKED, SCREEN_MODE_MEDIUM
+
 ESC = b"\x1b"
 ESC_CODE = 0x1B
 CSI = b"\x9b"
@@ -113,6 +115,8 @@ class Terminal:
     def __init__(self, obj, out_csi_conv=True, in_esc_conv=True):
         self.fd = obj.fileno()
         self.obj = obj
+        # current console mode (see handler.base.SCREEN_MODE_*)
+        self.mode = None
 
         # have termios on this platform
         if termios:
@@ -143,14 +147,25 @@ class Terminal:
         if termios:
             termios.tcsetattr(self.fd, termios.TCSAFLUSH, self.tty_state)
 
-    def set_mode(self, cooked):
+    def set_mode(self, mode):
         # [iflag, oflag, cflag, lflag, ispeed, ospeed, cc]
         #  0      1      2      3
+        # cooked (0): line-buffered; the host tty echoes and edits the line.
+        # raw (1): no echo, no line editing and no CR->NL mapping.
+        # medium (2): a real con-handler keeps echoing/editing and additionally
+        #   sends CSI sequences on TAB/Shift-TAB/arrows so the V47 shell can do
+        #   history and tab expansion itself. vamos does not emulate that CSI
+        #   emission, so the host tty keeps the cooked behaviour (echo,
+        #   editing, CR->NL): the shell still accepts medium mode and runs its
+        #   own read loop, but its history/tab expansion is unavailable while
+        #   typing and editing keep working. This is a deliberate
+        #   approximation - raw (1) is the only mode that turns the host line
+        #   discipline off.
+        cooked = mode in (SCREEN_MODE_COOKED, SCREEN_MODE_MEDIUM)
         if termios:
             state = termios.tcgetattr(self.fd)
 
-            # input modes
-            # ICRNL: do not convert CR to NL on input for raw
+            # input modes: ICRNL maps CR to NL on input (cooked/medium only)
             flags = termios.ICRNL
             if cooked:
                 state[0] |= flags
@@ -158,15 +173,16 @@ class Terminal:
                 state[0] &= ~flags
 
             # local modes: ECHO/ICANON/IEXTEN
-            # ECHO: no local echo
-            # ICANON/IEXTEN: no line-wise editing
+            # ECHO: local echo
+            # ICANON/IEXTEN: line-wise editing
             flags = termios.ECHO | termios.ICANON | termios.IEXTEN
             if cooked:
                 state[3] |= flags
             else:
                 state[3] &= ~flags
 
-            termios.tcsetattr(self.fd, termios.TCSAFLUSH, state)
+            termios.tcsetattr(self.fd, termios.TCSANOW, state)
+            self.mode = mode
             return True
         else:
             return False

@@ -478,9 +478,9 @@ class PacketHandler(Handler):
             call.arg(1, fh.fh_arg1)
             call.send()
 
-    def set_mode(self, fh, cooked):
+    def set_mode(self, fh, mode):
         with self._call(DosAction.ACTION_SCREEN_MODE) as call:
-            call.arg(1, 0 if cooked else 1)
+            call.arg(1, mode)
             return bool(call.send())
 
     def wait_for_char(self, fh, timeout):

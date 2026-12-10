@@ -206,6 +206,8 @@ class HandlerContract:
         assert info.disk_state == HandlerInfoData.DISK_STATE_VALIDATED
         disk = h.disk_info(lock)
         assert disk.num_blocks == info.num_blocks
+        # the obsolete ACTION_UNDISK_INFO is a no-op for every handler
+        assert h.undisk_info(0) is None
 
     # ----- files -----
 
@@ -499,7 +501,7 @@ class HandlerContract:
     def set_mode_unsupported_test(self, env):
         h = env.h
         fh = h.find_output("f", MODE_NEWFILE)
-        expect_error(209, h.set_mode, fh, True)
+        expect_error(209, h.set_mode, fh, 0)
         h.end(fh)
 
     def wait_for_char_unsupported_test(self, env):

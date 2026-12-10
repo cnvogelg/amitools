@@ -15,8 +15,15 @@ from .base import (
     Handler,
     HandlerError,
     HandlerFile,
+    HandlerInfoData,
 )
 from .terminal import Latin1ToUtf8Converter, Terminal
+
+# ``id_DiskType`` the V47 shell expects from a real console handler: "CON\0".
+# SetMode(fh, 2) alone does not enable medium mode; the shell additionally
+# probes ACTION_DISK_INFO and only accepts medium mode when the disk type is
+# this value (see the Shell-Seg medium-mode check at 0x65bc).
+CONSOLE_DISK_TYPE = 0x434F4E00  # 'CON\0'
 
 
 class ConsoleStream:
@@ -90,9 +97,9 @@ class ConsoleStream:
 
     # --- console specific operations ---
 
-    def set_mode(self, cooked):
+    def set_mode(self, mode):
         if self.terminal:
-            return self.terminal.set_mode(cooked)
+            return self.terminal.set_mode(mode)
         return False
 
     def wait_for_char(self, timeout):
@@ -147,13 +154,13 @@ class ConsoleHandler(Handler):
         pass
 
     def find_input(self, ami_path):
-        return ConsoleFile(self._input_stream(), "<STDIN>")
+        return ConsoleFile(self._input_stream(), "CON")
 
     def find_output(self, ami_path, mode=MODE_NEWFILE):
-        return ConsoleFile(self._output_stream(), "<STDOUT>", auto_flush=True)
+        return ConsoleFile(self._output_stream(), "CON", auto_flush=True)
 
     def find_update(self, ami_path):
-        return ConsoleFile(self._output_stream(), "<STDOUT>", auto_flush=True)
+        return ConsoleFile(self._output_stream(), "CON", auto_flush=True)
 
     # ----- file ops (packet-backed) -----
 
@@ -172,9 +179,18 @@ class ConsoleHandler(Handler):
         # never close the shared host stream (ConsoleFile.need_close is False)
         pass
 
-    def set_mode(self, fh, cooked):
+    def set_mode(self, fh, mode):
         stream = fh.fobj if fh is not None else self._input_stream()
-        return stream.set_mode(cooked)
+        return stream.set_mode(mode)
+
+    def disk_info(self, lock):
+        # a console is a device, not a volume: report it with the "CON\0"
+        # disk type the V47 shell uses to recognise medium-mode support
+        return HandlerInfoData(disk_type=CONSOLE_DISK_TYPE)
+
+    def undisk_info(self, info):
+        # the caller owns the InfoData; nothing to release (see Handler)
+        pass
 
     def wait_for_char(self, fh, timeout):
         stream = fh.fobj if fh is not None else self._input_stream()

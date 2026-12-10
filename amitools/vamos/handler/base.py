@@ -46,6 +46,13 @@ MODE_OLDFILE = 1005
 MODE_NEWFILE = 1006
 MODE_READWRITE = 1004
 
+# --- AmigaDOS console modes (SetMode() / ACTION_SCREEN_MODE dp_Arg1) --------
+# The values are the raw ``mode`` argument of SetMode()/ACTION_SCREEN_MODE.
+
+SCREEN_MODE_COOKED = 0  # "well done": line-buffered, the console edits/echoes
+SCREEN_MODE_RAW = 1  # raw input, no echo or editing
+SCREEN_MODE_MEDIUM = 2  # cooked input, plus CSI for TAB/arrows in a real console
+
 # --- AmigaDOS record lock modes (dos/record.h) -----------------------------
 
 REC_EXCLUSIVE = 0
@@ -202,6 +209,7 @@ ACTION_METHODS = {
     "examine_next": DosAction.ACTION_EXAMINE_NEXT,
     "info": DosAction.ACTION_INFO,
     "disk_info": DosAction.ACTION_DISK_INFO,
+    "undisk_info": DosAction.ACTION_UNDISK_INFO,
     "fh_from_lock": DosAction.ACTION_FH_FROM_LOCK,
     "parent_fh": DosAction.ACTION_PARENT_FH,
     "copy_dir_fh": DosAction.ACTION_COPY_DIR_FH,
@@ -262,7 +270,6 @@ INTERNAL_ACTIONS = frozenset(
         DosAction.ACTION_TIMER,  # 30: obsolete
         DosAction.ACTION_DISK_TYPE,  # 32: answered from the disk info
         DosAction.ACTION_DISK_CHANGE,  # 33: media-change control message
-        DosAction.ACTION_UNDISK_INFO,  # 513: obsolete
         DosAction.ACTION_CHANGE_SIGNAL,  # 995: handler control message
         DosAction.ACTION_READ_RETURN,  # 1001: reply packet
         DosAction.ACTION_WRITE_RETURN,  # 1002: reply packet
@@ -333,6 +340,15 @@ class Handler:
     def disk_info(self, lock):
         self._unsupported("disk_info")
 
+    def undisk_info(self, info):
+        """release the info returned by ``disk_info`` (ACTION_UNDISK_INFO)
+
+        The obsolete counterpart of ``disk_info``. ``info`` is the value the
+        caller received from ACTION_DISK_INFO (or 0). The info is owned by the
+        caller, so releasing it is a no-op for every handler.
+        """
+        pass
+
     def fh_from_lock(self, lock, mode=MODE_OLDFILE):
         self._unsupported("fh_from_lock")
 
@@ -381,11 +397,12 @@ class Handler:
         except OSError:
             pass
 
-    def set_mode(self, fh, cooked):
+    def set_mode(self, fh, mode):
         """set the console buffer mode (ACTION_SCREEN_MODE)
 
-        ``cooked`` is True for line-buffered (cooked) input and False for raw
-        input. Only interactive handlers (consoles) implement this.
+        ``mode`` is one of ``SCREEN_MODE_COOKED``, ``SCREEN_MODE_RAW`` or
+        ``SCREEN_MODE_MEDIUM`` (the raw ``dp_Arg1`` value of the packet). Only
+        interactive handlers (consoles) implement this.
         """
         self._unsupported("set_mode")
 

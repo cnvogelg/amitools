@@ -13,7 +13,12 @@ import pytest
 
 from amitools.vamos.astructs import CSTR, LONG
 from amitools.vamos.error import UnsupportedFeatureError
-from amitools.vamos.handler import HandlerError
+from amitools.vamos.handler import (
+    SCREEN_MODE_COOKED,
+    SCREEN_MODE_MEDIUM,
+    SCREEN_MODE_RAW,
+    HandlerError,
+)
 from amitools.vamos.lib.dos.Error import (
     DOSFALSE,
     DOSTRUE,
@@ -81,8 +86,8 @@ class _Stream(io.BytesIO):
             raise OSError("seek failed")
         return super().seek(pos, whence)
 
-    def set_mode(self, cooked):
-        self.set_mode_calls.append(cooked)
+    def set_mode(self, mode):
+        self.set_mode_calls.append(mode)
         return self.set_mode_result
 
     def wait_for_char(self, timeout):
@@ -453,13 +458,20 @@ def lib_dos_fileio_set_mode_test(env):
         env.lib.SetMode(env.ctx, console.b_addr, _long(env.mem, env.cpu, REG_D2, 0))
         == DOSTRUE
     )
-    assert console.obj.set_mode_calls == [True]
+    assert console.obj.set_mode_calls == [SCREEN_MODE_COOKED]
     assert env.lib.io_err == 0
-    # medium mode is ignored
+    # medium mode is accepted and passed to the console as mode 2
     assert (
         env.lib.SetMode(env.ctx, console.b_addr, _long(env.mem, env.cpu, REG_D2, 2))
-        == DOSFALSE
+        == DOSTRUE
     )
+    assert console.obj.set_mode_calls == [SCREEN_MODE_COOKED, SCREEN_MODE_MEDIUM]
+    # raw mode is accepted too
+    assert (
+        env.lib.SetMode(env.ctx, console.b_addr, _long(env.mem, env.cpu, REG_D2, 1))
+        == DOSTRUE
+    )
+    assert console.obj.set_mode_calls[-1] == SCREEN_MODE_RAW
     # an unknown mode is an action-not-known error
     assert (
         env.lib.SetMode(env.ctx, console.b_addr, _long(env.mem, env.cpu, REG_D2, 9))

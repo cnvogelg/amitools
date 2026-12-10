@@ -425,13 +425,15 @@ def handler_packet_notify_test(rec):
 
 def handler_packet_interactive_mode_test(rec):
     fh = PacketFile(0x77, "f")
-    # SetMode: cooked -> ACTION_SCREEN_MODE dp_Arg1=0, raw -> 1
-    rec.set_mode(fh, True)
+    # SetMode: cooked -> ACTION_SCREEN_MODE dp_Arg1=0, raw -> 1, medium -> 2
+    rec.set_mode(fh, 0)
     call = rec.last()
     assert call["action"] == DosAction.ACTION_SCREEN_MODE
     assert call["arg1"] == 0
-    rec.set_mode(fh, False)
+    rec.set_mode(fh, 1)
     assert rec.last()["arg1"] == 1
+    rec.set_mode(fh, 2)
+    assert rec.last()["arg1"] == 2
     # WaitForChar: the handler API and dp_Arg1 both carry microseconds
     rec.wait_for_char(fh, 500_000)
     call = rec.last()

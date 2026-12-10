@@ -13,7 +13,7 @@ from amitools.vamos.handler import (
     NilHandler,
 )
 from amitools.vamos.handler.base import ERROR_OBJECT_NOT_FOUND
-from amitools.vamos.handler.console import ConsoleStream
+from amitools.vamos.handler.console import CONSOLE_DISK_TYPE, ConsoleStream
 from amitools.vamos.handler.terminal import Latin1ToUtf8Converter
 
 
@@ -89,20 +89,37 @@ def handler_console_test():
     assert out.fobj.direction == "out"
     assert out.need_close is False
     assert out.auto_flush is True
+    # the console file is named CON (the V47 shell expects a CON: console)
+    assert out.name == "CON"
     # input opens wrap the standard input stream
     inp = h.find_input("")
     assert inp.fobj.obj is sys.stdin.buffer
     assert inp.fobj.direction == "in"
     assert inp.need_close is False
+    assert inp.name == "CON"
     # find_update is an output open too
     upd = h.find_update("")
     assert upd.fobj.obj is sys.stdout.buffer
+    assert upd.name == "CON"
     # all opens share one stream per direction
     assert h.find_output("").fobj is out.fobj
     assert h.find_input("").fobj is inp.fobj
     # shutdown restores the tty state and drops the streams
     h.shutdown()
     assert h._in is None and h._out is None
+
+
+def handler_console_disk_info_test():
+    from amitools.vamos.handler import HandlerInfoData
+
+    h = ConsoleHandler("console")
+    # the V47 shell only accepts medium mode when ACTION_DISK_INFO reports a
+    # "CON\0" disk type (see the Shell-Seg medium-mode check)
+    info = h.disk_info(None)
+    assert isinstance(info, HandlerInfoData)
+    assert info.disk_type == CONSOLE_DISK_TYPE == 0x434F4E00
+    # the obsolete counterpart is a no-op
+    assert h.undisk_info(0) is None
 
 
 def handler_console_file_ops_test():
@@ -125,7 +142,7 @@ def handler_console_file_ops_test():
     assert out_buf.getvalue() == b"abc"
     # mode switching and waiting are delegated to the stream; on a plain
     # (non-tty) stream they report "unsupported"
-    assert h.set_mode(in_file, True) is False
+    assert h.set_mode(in_file, 0) is False
     assert h.wait_for_char(in_file, 0) is None
 
 
@@ -144,7 +161,7 @@ def handler_console_stream_test():
     assert stream.seek(0) == 0
     stream.flush()
     # tty operations are unavailable on a plain stream
-    assert stream.set_mode(True) is False
+    assert stream.set_mode(0) is False
     assert stream.wait_for_char(0) is None
     # closing never closes the shared host stream
     stream.close()

@@ -61,6 +61,8 @@ The action methods are grouped into three families:
 - ``info(lock)`` / ``disk_info(lock)`` -- return ``HandlerInfoData`` for a lock
   or, with ``lock=None``, for the whole volume (``ACTION_INFO`` /
   ``ACTION_DISK_INFO``).
+- ``undisk_info(info)`` -- release the info from ``disk_info``; the caller owns
+  it, so this is a no-op (``ACTION_UNDISK_INFO``).
 - ``fh_from_lock(lock, mode=MODE_OLDFILE)`` -- open the locked object as a file
   (``ACTION_FH_FROM_LOCK``).
 - ``parent_fh(fh)`` / ``copy_dir_fh(fh)`` -- lock the parent of, or the object
@@ -77,8 +79,14 @@ The action methods are grouped into three families:
 - ``set_file_size(fh, size, mode)`` -- ``ACTION_SET_FILE_SIZE``.
 - ``flush(fh)`` -- ``ACTION_FLUSH``.
 - ``end(fh)`` -- close a file (``ACTION_END``).
-- ``set_mode(fh, cooked)`` / ``wait_for_char(fh, timeout)`` -- console-only
-  operations (``ACTION_SCREEN_MODE`` / ``ACTION_WAIT_CHAR``).
+- ``set_mode(fh, mode)`` / ``wait_for_char(fh, timeout)`` -- console-only
+  operations (``ACTION_SCREEN_MODE`` / ``ACTION_WAIT_CHAR``). ``mode`` is
+  ``SCREEN_MODE_COOKED`` (0), ``SCREEN_MODE_RAW`` (1) or ``SCREEN_MODE_MEDIUM``
+  (2). The ``CONSOLE:`` handler accepts medium mode (2) so the V47+ shell uses
+  its own read loop, but it keeps the host tty cooked: it does not emit the CSI
+  sequences a real con-handler sends for TAB/arrows, so the shell's
+  history/tab expansion stays unavailable while typing and editing keep
+  working.
 
 **Names** (operations on a path or name that need no open file handle):
 

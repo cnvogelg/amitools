@@ -175,6 +175,9 @@ class RecordingHandler(Handler):
         self._call("disk_info", lock)
         return self.disk_data
 
+    def undisk_info(self, info):
+        self._call("undisk_info", info)
+
     def fh_from_lock(self, lock, mode=MODE_OLDFILE):
         self._call("fh_from_lock", lock)
         return self.file
@@ -222,8 +225,8 @@ class RecordingHandler(Handler):
     def end(self, fh):
         self._call("end", fh)
 
-    def set_mode(self, fh, cooked):
-        self._call("set_mode", fh, cooked)
+    def set_mode(self, fh, mode):
+        self._call("set_mode", fh, mode)
         return self.mode_result
 
     def wait_for_char(self, fh, timeout):
@@ -477,6 +480,14 @@ def handler_decode_disk_info_test(dec):
     assert InfoDataStruct(mem, _INFO_ADDR).id_NumBlocks.val == 42
 
 
+def handler_decode_undisk_info_test(dec):
+    mem, h = dec.mem, dec.h
+    # the obsolete counterpart passes dp_Arg1 through and reports success
+    pkt = _pkt(mem, DosAction.ACTION_UNDISK_INFO, arg1=0)
+    assert dec.harness.decode(pkt) == DOSTRUE
+    assert h.calls[-1] == ("undisk_info", 0)
+
+
 def handler_decode_fh_from_lock_test(dec):
     mem, h = dec.mem, dec.h
     src = dec.harness.decode(
@@ -569,12 +580,15 @@ def handler_decode_screen_mode_test(dec):
     mem, h = dec.mem, dec.h
     pkt = _pkt(mem, DosAction.ACTION_SCREEN_MODE, arg1=0)
     assert dec.harness.decode(pkt) == DOSTRUE
-    assert h.calls[-1] == ("set_mode", None, True)
+    assert h.calls[-1] == ("set_mode", None, 0)
+    # medium mode (dp_Arg1=2) is passed through as well
+    assert dec.harness.decode(_pkt(mem, DosAction.ACTION_SCREEN_MODE, arg1=2)) == DOSTRUE
+    assert h.calls[-1] == ("set_mode", None, 2)
     h.mode_result = False
     assert (
         dec.harness.decode(_pkt(mem, DosAction.ACTION_SCREEN_MODE, arg1=1)) == DOSFALSE
     )
-    assert h.calls[-1] == ("set_mode", None, False)
+    assert h.calls[-1] == ("set_mode", None, 1)
 
 
 def handler_decode_wait_char_test(dec):

@@ -9,7 +9,12 @@ stdout-only helpers (``PutStr``/``WriteChars``) live in :mod:`Stdio`.
 from amitools.vamos.astructs import CSTR, LONG
 from amitools.vamos.libstructs import DateStampStruct
 from amitools.vamos.log import log_dos
-from amitools.vamos.handler import HandlerError
+from amitools.vamos.handler import (
+    SCREEN_MODE_COOKED,
+    SCREEN_MODE_MEDIUM,
+    SCREEN_MODE_RAW,
+    HandlerError,
+)
 
 from .Error import (
     DOSFALSE,
@@ -527,13 +532,14 @@ def set_mode(dos, ctx, fh_b_addr, mode):
     log_dos.info("SetMode(fh=%s,mode=%d)", fh, mode)
     # check mode
     if mode == 0:
-        cooked = True
+        screen_mode = SCREEN_MODE_COOKED
     elif mode == 1 or mode == -1:
-        cooked = False
+        screen_mode = SCREEN_MODE_RAW
     elif mode == 2:
-        # ignore medium for now
-        log_dos.info("SetMode() ignore medium mode.")
-        return DOSFALSE
+        # medium mode: the V47 shell then runs its own read loop and (with a
+        # real con-handler) drives history/tab via CSI sequences. vamos accepts
+        # it but keeps the host tty cooked (see Terminal.set_mode).
+        screen_mode = SCREEN_MODE_MEDIUM
     else:
         log_dos.warning("SetMode() mode=%d not supported!", mode)
         dos.setioerr(ctx, ERROR_ACTION_NOT_KNOWN)
@@ -541,9 +547,9 @@ def set_mode(dos, ctx, fh_b_addr, mode):
 
     if fh.is_interactive():
         # try to use setmode in interactive
-        ok = fh.set_mode(cooked)
+        ok = fh.set_mode(screen_mode)
         if ok:
-            log_dos.info("SetMode: cooked=%s", cooked)
+            log_dos.info("SetMode: mode=%d", screen_mode)
             dos.setioerr(ctx, 0)  # no console window
             return DOSTRUE
         else:

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from amitools.vamos.handler import (
     MODE_NEWFILE,
+    SCREEN_MODE_COOKED,
     Handler,
     HandlerError,
     HandlerFile,
@@ -110,7 +111,7 @@ def dos_filehandle_handler_unsupported_test():
     assert fh.read(1) == -1
     assert fh.write(b"x") == -1
     assert fh.seek(0, 0) == -1
-    assert fh.set_mode(True) is False
+    assert fh.set_mode(SCREEN_MODE_COOKED) is False
     assert fh.wait_for_char(0) is None
     fh.flush()
     fh.close()

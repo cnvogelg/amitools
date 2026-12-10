@@ -286,6 +286,10 @@ class PacketDecoder:
             self._fill_info(InfoDataStruct(mem, a1 << 2), handler.disk_info(None))
             return DOSTRUE
 
+        if action == DosAction.ACTION_UNDISK_INFO:
+            self._handler().undisk_info(a1)
+            return DOSTRUE
+
         if action == DosAction.ACTION_FH_FROM_LOCK:
             handler, lock, ami_path = self._lock(a2)
             handler_file = handler.fh_from_lock(lock)
@@ -347,8 +351,8 @@ class PacketDecoder:
 
         if action == DosAction.ACTION_SCREEN_MODE:
             handler = self._handler()
-            cooked = a1 == 0
-            return DOSTRUE if handler.set_mode(None, cooked) else DOSFALSE
+            # dp_Arg1 is the raw SetMode() mode: 0 cooked, 1 raw, 2 medium
+            return DOSTRUE if handler.set_mode(None, a1) else DOSFALSE
 
         if action == DosAction.ACTION_WAIT_CHAR:
             handler = self._handler()

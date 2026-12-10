@@ -108,22 +108,23 @@ class FileHandle:
 
         # --- file ops ---
 
-    def set_mode(self, cooked):
+    def set_mode(self, mode):
         """ACTION_SCREEN_MODE: set the console buffer mode
 
-        Returns True on success, False if the handler/stream does not support
-        mode switching.
+        ``mode`` is one of ``SCREEN_MODE_COOKED``/``RAW``/``MEDIUM``. Returns
+        True on success, False if the handler/stream does not support mode
+        switching.
         """
         if self.handler is not None and self.handler_file is not None:
             try:
-                return self.handler.set_mode(self.handler_file, cooked)
+                return self.handler.set_mode(self.handler_file, mode)
             except HandlerError:
                 return False
                 # handler-less fallback: the stream may provide tty mode handling
         fn = getattr(self.obj, "set_mode", None)
         if fn is None:
             return False
-        return fn(cooked)
+        return fn(mode)
 
     def wait_for_char(self, timeout):
         """ACTION_WAIT_CHAR: wait for input becoming available
