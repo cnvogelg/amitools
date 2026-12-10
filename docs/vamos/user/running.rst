@@ -85,6 +85,49 @@ file then also serves as the shell's standard input:
     vamos -x --shell-from wb:s/startup-sequence --shell-exit
     vamos -x --shell-exit dir work:
 
+Interactive console
+~~~~~~~~~~~~~~~~~~~
+
+The shell reads its command line from the AmigaDOS console. The console has
+three input buffer modes, selected by the shell with ``SetMode()``:
+
+* *cooked* (``0``): the console edits and echoes the line and only delivers
+  complete lines;
+* *raw* (``1``): no editing or echo, bytes pass through unchanged;
+* *medium* (``2``): cooked editing, but a few keys (cursor up/down, ``TAB``,
+  ...) are reported immediately to the reading program as *TAB Report*
+  sequences, so the program can implement history and completion.
+
+The AmigaOS 3.2 (V47) shell switches the console to medium mode while it reads
+a line. It uses the reports to run its command history and its file-name/command
+completion, and feeds the result back into the console with an ``ACTION_FORCE``
+packet.
+
+By default vamos uses a simple cooked console: the host terminal does the line
+editing and echo, the shell's ``SetMode(2)`` is accepted but stays cooked, and
+history/completion are not available (an arrow key shows up as ``^[[A``).
+
+Pass ``--con-full`` to run the *full* medium-mode console instead. The console
+keeps the host terminal raw and runs its own line editor, emits the TAB Report
+sequences and applies the shell's ``ACTION_FORCE`` replies:
+
+.. code-block:: text
+
+    vamos -x --con-full --shell-bin wb:l/Shell-Seg
+
+This enables, with a shell that supports medium mode (the 3.2 V47 shell):
+
+* command history with the cursor up/down keys;
+* history search (``Shift``+cursor, ``Ctrl+R``, ``Ctrl+B`` to rewind);
+* file-name and command completion with ``TAB`` / ``Shift+TAB``;
+* line editing with the cursor left/right keys, ``Home``/``End``, and the
+  usual control keys (``Ctrl+A``/``E``, ``Ctrl+K``/``U``/``W``/``Y``, ...).
+
+The option is off by default, and it has no visible effect on shells that do
+not use medium mode (the 2.x–3.1.4 C shells and the 1.3 BCPL shell). It is also
+available as the ``con_full`` key in the ``dos`` config section (see
+:doc:`options`).
+
 Old AmigaDOS (BCPL) programs
 ----------------------------
 

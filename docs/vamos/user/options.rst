@@ -440,7 +440,8 @@ Libraries and devices
         vamos --con-full --shell-bin Shell-Seg myprog
 
     The option is also available as the ``con_full`` key in the ``dos`` config
-    section.
+    section. See the interactive console section in :doc:`running` for the
+    medium-mode details.
 
 Every handler is reachable through its own packet port, so every file system
 volume -- a host directory or an in-memory ``ram`` volume -- has a DOS device
