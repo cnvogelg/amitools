@@ -18,7 +18,12 @@ while IFS= read -r path; do
     if [[ -n "$(git -C "$HERE" ls-files -- "$path")" ]]; then
         echo "error: test/$path is tracked by git" >&2
         rc=1
-    elif ! git -C "$HERE" check-ignore -q -- "$path"; then
+    # Check the path both as-is and with a trailing slash.  A directory-only
+    # .gitignore pattern (e.g. "/bin/") does not match a leaf path that does
+    # not exist on disk, which is the case on CI where the fixtures are absent;
+    # the trailing slash tells git to treat the path as a directory.
+    elif ! git -C "$HERE" check-ignore -q -- "$path" \
+        && ! git -C "$HERE" check-ignore -q -- "$path/"; then
         echo "error: test/$path is not ignored by .gitignore" >&2
         rc=1
     fi
