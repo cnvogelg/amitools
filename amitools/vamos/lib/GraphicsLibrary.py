@@ -212,15 +212,17 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
     def create_window_rastport(self, ctx, window, width, height, depth=2):
         with ExitStack() as rollback:
             objects = []
-            for struct in (BitMapStruct, LayerStruct, RastPortStruct):
+            for struct_type in (BitMapStruct, LayerStruct, RastPortStruct):
                 memory = ctx.alloc.alloc_memory(
-                    struct.get_size(), label=struct.__name__, except_on_failure=False
+                    struct_type.get_size(),
+                    label=struct_type.__name__,
+                    except_on_failure=False,
                 )
                 if memory is None:
                     return 0, 0, 0
                 rollback.callback(ctx.alloc.free_memory, memory)
                 ctx.mem.clear_block(memory.addr, memory.size, 0)
-                objects.append(struct(ctx.mem, memory.addr))
+                objects.append(struct_type(ctx.mem, memory.addr))
             bm, layer, rp = objects
             if not self.init_bitmap_canonical(ctx, bm.addr, width, height, depth):
                 return 0, 0, 0
