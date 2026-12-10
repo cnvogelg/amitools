@@ -426,6 +426,22 @@ Libraries and devices
 
         vamos --no-globvec myprog
 
+``--con-full``
+    Enable the full AmigaOS 3.2 (V47) medium-mode console instead of the simple
+    cooked console. The console keeps the host tty raw and runs its own line
+    editor, so the shell's command history (cursor up/down) and file-name
+    completion (TAB) work: the console emits the *TAB Report* CSI sequences and
+    applies the shell's ``ACTION_FORCE`` replies. Off by default, because the
+    simple cooked console is enough for most programs and keeps the host tty's
+    own line editing.
+
+    .. code-block:: text
+
+        vamos --con-full --shell-bin Shell-Seg myprog
+
+    The option is also available as the ``con_full`` key in the ``dos`` config
+    section.
+
 Every handler is reachable through its own packet port, so every file system
 volume -- a host directory or an in-memory ``ram`` volume -- has a DOS device
 entry with a matching handler port. Their capacity comes from the backing file

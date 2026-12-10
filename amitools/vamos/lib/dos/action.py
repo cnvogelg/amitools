@@ -44,6 +44,12 @@ class DosAction(IntEnum):
     ACTION_END = 1007
     ACTION_SET_FILE_SIZE = 1022
     ACTION_WRITE_PROTECT = 1023
+    # console keyboard-buffer injection and line stacking (dos/dosextens.h);
+    # not exposed by dos.library, sent through the packet interface (DoPkt)
+    ACTION_FORCE = 2001
+    ACTION_STACK = 2002
+    ACTION_QUEUE = 2003
+    ACTION_DROP = 2004
     ACTION_SAME_LOCK = 40
     ACTION_CHANGE_SIGNAL = 995
     ACTION_FORMAT = 1020

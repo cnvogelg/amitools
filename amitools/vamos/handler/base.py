@@ -225,6 +225,7 @@ ACTION_METHODS = {
     "end": DosAction.ACTION_END,
     "set_mode": DosAction.ACTION_SCREEN_MODE,
     "wait_for_char": DosAction.ACTION_WAIT_CHAR,
+    "force_chars": DosAction.ACTION_FORCE,
     # names
     "delete_object": DosAction.ACTION_DELETE_OBJECT,
     "rename_object": DosAction.ACTION_RENAME_OBJECT,
@@ -273,6 +274,12 @@ INTERNAL_ACTIONS = frozenset(
         DosAction.ACTION_CHANGE_SIGNAL,  # 995: handler control message
         DosAction.ACTION_READ_RETURN,  # 1001: reply packet
         DosAction.ACTION_WRITE_RETURN,  # 1002: reply packet
+        # console keyboard-buffer variants: only ACTION_FORCE (which the V47
+        # shell uses for history/TAB) is exposed as force_chars(); stacking,
+        # queuing and dropping characters have no caller in vamos
+        DosAction.ACTION_STACK,  # 2002
+        DosAction.ACTION_QUEUE,  # 2003
+        DosAction.ACTION_DROP,  # 2004
         DosAction.ACTION_SERIALIZE_DISK,  # 4200: not exposed, no caller
         # deferred: the DOS layer implements ExAll through locks (step 12),
         # so no caller needs the batched ExAllData chain yet
@@ -415,6 +422,15 @@ class Handler:
         (consoles) implement this.
         """
         self._unsupported("wait_for_char")
+
+    def force_chars(self, data):
+        """inject characters into the console keyboard buffer (ACTION_FORCE)
+
+        ``data`` is the raw byte string the caller wants to feed into the
+        console as if the user had typed it. Returns the number of characters
+        accepted. Only interactive handlers (consoles) implement this.
+        """
+        self._unsupported("force_chars")
 
         # --- names ---
 

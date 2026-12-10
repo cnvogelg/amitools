@@ -155,7 +155,9 @@ def main(
             return error_code
 
         # build file system handlers for the configured volumes
-        handler_mgr = build_handler_manager(path_mgr)
+        handler_mgr = build_handler_manager(
+            path_mgr, con_full=mp.get_dos_dict().dos.con_full
+        )
 
         # setup scheduler
         schedule_cfg = mp.get_schedule_dict().schedule

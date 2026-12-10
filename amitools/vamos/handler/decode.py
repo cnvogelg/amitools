@@ -360,6 +360,13 @@ class PacketDecoder:
             # handler API also uses microseconds, so pass it through unchanged
             return DOSTRUE if handler.wait_for_char(None, a1) else DOSFALSE
 
+        if action == DosAction.ACTION_FORCE:
+            handler = self._handler()
+            # dp_Arg2 is a C pointer (not a BPTR) to dp_Arg3 characters that
+            # are injected into the console keyboard buffer as if typed
+            data = mem.r_block(a2, a3)
+            return handler.force_chars(data)
+
         # --- names ---
 
         if action == DosAction.ACTION_DELETE_OBJECT:

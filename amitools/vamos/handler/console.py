@@ -11,13 +11,16 @@ import sys
 from .base import (
     ERROR_OBJECT_NOT_FOUND,
     MODE_NEWFILE,
+    SCREEN_MODE_MEDIUM,
+    SCREEN_MODE_RAW,
     DeviceLock,
     Handler,
     HandlerError,
     HandlerFile,
     HandlerInfoData,
 )
-from .terminal import Latin1ToUtf8Converter, Terminal
+from .medium import MediumEditor
+from .terminal import Latin1ToUtf8Converter, Terminal, get_tty_state
 
 # ``id_DiskType`` the V47 shell expects from a real console handler: "CON\0".
 # SetMode(fh, 2) alone does not enable medium mode; the shell additionally
@@ -35,12 +38,17 @@ class ConsoleStream:
     uses UTF-8. The DOS layer wraps it as an ordinary file object.
     """
 
-    def __init__(self, obj, direction):
+    def __init__(self, obj, direction, con_full=False, tty_state=None):
         self.obj = obj
         self.direction = direction  # "in" or "out"
         self.interactive = obj.isatty()
+        # full medium console: keep the tty raw and run our own line editor
+        # instead of leaving the host tty cooked
+        self.con_full = con_full
+        self.editor = None
+        self.echo = None
         if self.interactive:
-            self.terminal = Terminal(obj)
+            self.terminal = Terminal(obj, state=tty_state)
         else:
             self.terminal = None
             # convert Latin-1 to UTF-8 for non-tty stdout if the host uses it
@@ -60,11 +68,15 @@ class ConsoleStream:
         return self.obj.fileno()
 
     def read(self, size=-1):
+        if self.editor is not None:
+            return self.editor.read(size)
         if self.terminal:
             return self.terminal.read(size)
         return self.obj.read(size)
 
     def read1(self, size=-1):
+        if self.editor is not None:
+            return self.editor.read(size if size and size > 0 else 1)
         if self.terminal:
             return self.terminal.read(size)
         read = getattr(self.obj, "read1", None)
@@ -98,11 +110,47 @@ class ConsoleStream:
     # --- console specific operations ---
 
     def set_mode(self, mode):
-        if self.terminal:
+        if self.terminal is None:
+            return False
+        # Without the full medium console the host tty owns the mode: cooked
+        # (and medium, which stays cooked) echo/edit in the kernel.
+        if not self.con_full:
+            self.editor = None
             return self.terminal.set_mode(mode)
-        return False
+        # Full medium console: once engaged, the host tty stays raw and our
+        # editor owns echo and line editing for the whole console lifetime.
+        # The shell toggles the DOS mode (2 while reading, 0 while executing),
+        # so the mode only selects whether the editor emits TAB Reports.
+        if mode == SCREEN_MODE_RAW:
+            # a real raw read: hand the tty through without editing
+            self.editor = None
+            return self.terminal.set_mode(SCREEN_MODE_RAW)
+        if not self.terminal.set_mode(SCREEN_MODE_RAW):
+            return False
+        if self.editor is None:
+            self.editor = MediumEditor(self.terminal.read, self._echo_write)
+        self.editor.medium = mode == SCREEN_MODE_MEDIUM
+        return True
+
+    def _echo_write(self, data):
+        if self.echo is not None:
+            self.echo(data)
+        else:
+            try:
+                self.obj.write(data)
+                self.obj.flush()
+            except IOError:
+                pass
+
+    def force_chars(self, data):
+        """inject characters as if typed (ACTION_FORCE)"""
+        if self.editor is None:
+            return -1
+        return self.editor.feed(data)
 
     def wait_for_char(self, timeout):
+        if self.editor is not None and self.editor.has_data():
+            return True
         if self.terminal:
             return self.terminal.wait_for_char(timeout)
         return None
@@ -123,21 +171,46 @@ class ConsoleFile(HandlerFile):
 class ConsoleHandler(Handler):
     """device handler for ``CONSOLE:`` / ``*``"""
 
-    def __init__(self, name):
+    def __init__(self, name, con_full=False):
         super().__init__(name, is_filesystem=False)
         # one stream per direction: all console opens share the tty state
         self._in = None
         self._out = None
+        # full medium mode: raw tty + line editor (opt-in via --con-full)
+        self._con_full = bool(con_full)
+        # one captured tty state shared by both directions so a restore always
+        # returns to the original (cooked) mode
+        self._tty_state = None
 
     def _input_stream(self):
         if self._in is None:
-            self._in = ConsoleStream(sys.stdin.buffer, "in")
+            self._in = ConsoleStream(
+                sys.stdin.buffer,
+                "in",
+                con_full=self._con_full,
+                tty_state=self._tty_state,
+            )
+            self._in.echo = self._echo
+            if self._tty_state is None:
+                self._tty_state = get_tty_state(sys.stdin.buffer)
         return self._in
 
     def _output_stream(self):
         if self._out is None:
-            self._out = ConsoleStream(sys.stdout.buffer, "out")
+            if self._tty_state is None:
+                self._tty_state = get_tty_state(sys.stdout.buffer)
+            self._out = ConsoleStream(
+                sys.stdout.buffer,
+                "out",
+                con_full=self._con_full,
+                tty_state=self._tty_state,
+            )
         return self._out
+
+    def _echo(self, data):
+        out = self._output_stream()
+        out.write(data)
+        out.flush()
 
     # --- device root lock ---
 
@@ -165,9 +238,15 @@ class ConsoleHandler(Handler):
     # ----- file ops (packet-backed) -----
 
     def read(self, fh, size):
-        # read1 returns whatever is available without waiting to fill the
-        # whole request, matching the console/pipe semantics
-        return fh.fobj.read1(size)
+        # A console is bidirectional: a Read on the handle opened for output
+        # reads the console input. The V47 shell relies on this: it reads the
+        # TAB-Report header from Input() but the report's <line> bytes from
+        # Output(). read1 returns whatever is available without waiting to
+        # fill the whole request.
+        stream = fh.fobj
+        if getattr(stream, "direction", None) == "out":
+            stream = self._input_stream()
+        return stream.read1(size)
 
     def write(self, fh, data):
         return fh.fobj.write(data)
@@ -180,8 +259,9 @@ class ConsoleHandler(Handler):
         pass
 
     def set_mode(self, fh, mode):
-        stream = fh.fobj if fh is not None else self._input_stream()
-        return stream.set_mode(mode)
+        # the console buffer mode configures the tty (input side); the mode is a
+        # property of the console, not of a single open handle
+        return self._input_stream().set_mode(mode)
 
     def disk_info(self, lock):
         # a console is a device, not a volume: report it with the "CON\0"
@@ -193,8 +273,16 @@ class ConsoleHandler(Handler):
         pass
 
     def wait_for_char(self, fh, timeout):
-        stream = fh.fobj if fh is not None else self._input_stream()
-        return stream.wait_for_char(timeout)
+        return self._input_stream().wait_for_char(timeout)
+
+    def force_chars(self, data):
+        """inject characters as if typed (ACTION_FORCE)
+
+        The shell uses this to feed a TAB expansion or a history entry back
+        into the console. Returns the number of characters accepted or -1 if
+        the console is not running the full medium-mode editor.
+        """
+        return self._input_stream().force_chars(data)
 
     def shutdown(self):
         for stream in (self._in, self._out):

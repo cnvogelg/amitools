@@ -510,6 +510,12 @@ class HandlerContract:
         expect_error(209, h.wait_for_char, fh, 0)
         h.end(fh)
 
+    def force_chars_unsupported_test(self, env):
+        h = env.h
+        fh = h.find_output("f", MODE_NEWFILE)
+        expect_error(209, h.force_chars, b"x")
+        h.end(fh)
+
     # ----- API surface -----
 
     def action_methods_present_test(self, env):

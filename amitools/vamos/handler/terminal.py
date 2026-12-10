@@ -20,6 +20,26 @@ BRACKET = b"\x5b"
 CSI_ESC_SEQ = b"\x1b\x5b"
 
 
+def get_tty_state(obj):
+    """capture the termios state of ``obj`` or return None if not a tty
+
+    Used to share one saved state between the input and output terminal of a
+    console so a later restore always goes back to the original (cooked) mode.
+    """
+    if termios is None:
+        return None
+    try:
+        return termios.tcgetattr(obj.fileno())
+    except (
+        AttributeError,
+        OSError,
+        ValueError,
+        io.UnsupportedOperation,
+        termios.error,
+    ):
+        return None
+
+
 class CsiEscConverter:
     def convert(self, buffer):
         return buffer.replace(CSI, CSI_ESC_SEQ)
@@ -112,7 +132,7 @@ class EscCsiConverter:
 
 
 class Terminal:
-    def __init__(self, obj, out_csi_conv=True, in_esc_conv=True):
+    def __init__(self, obj, out_csi_conv=True, in_esc_conv=True, state=None):
         self.fd = obj.fileno()
         self.obj = obj
         # current console mode (see handler.base.SCREEN_MODE_*)
@@ -120,7 +140,13 @@ class Terminal:
 
         # have termios on this platform
         if termios:
-            self.tty_state = termios.tcgetattr(self.fd)
+            # a caller may share one captured state between the input and the
+            # output terminal so restoring the tty does not depend on which
+            # stream was created (and in which mode) first
+            if state is not None:
+                self.tty_state = state
+            else:
+                self.tty_state = termios.tcgetattr(self.fd)
 
         # do CSI -> ESC '[' conversion on output
         if out_csi_conv:

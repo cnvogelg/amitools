@@ -146,6 +146,19 @@ def handler_console_file_ops_test():
     assert h.wait_for_char(in_file, 0) is None
 
 
+def handler_console_bidirectional_read_test():
+    # a Read on the console's output handle reads the console input: the V47
+    # shell reads a TAB-Report's <line> bytes from Output()
+    from amitools.vamos.handler.console import ConsoleFile
+
+    h = ConsoleHandler("console")
+    h._in = ConsoleStream(io.BytesIO(b"hello"), "in")
+    h._out = ConsoleStream(io.BytesIO(), "out")
+    out_file = ConsoleFile(h._out, "CON", auto_flush=True)
+    assert h.read(out_file, 3) == b"hel"
+    assert h.read(out_file, 10) == b"lo"
+
+
 def handler_console_stream_test():
     # non-interactive stream: plain byte pass-through
     buf = io.BytesIO(b"hello")
