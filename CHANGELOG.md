@@ -4,6 +4,7 @@
 
 ### vamos
 
+* the host file system now supports hard links (`dos.library` `MakeLink`): a hard link is created as a second host name for the target file (`os.link`), so `C:MakeLink` (whose default is a hard link) works on a host directory as well as a soft link, which is a host symlink
 * `console.device`'s `RawKeyConvert` is now a full port of `keymap.library`'s `MapRawKey` (AROS `rom/keymap`): a caller-supplied `struct KeyMap` is honored (a NULL one uses the built-in US keymap), function and cursor keys expand to their ANSI escape sequences, Alt/dead-key composition and the keypad digits work, and the `InputEvent` chain is still followed; the conversion tables and the built-in keymap are shared in `lib/console_keymap.py`
 * a command that a program running under the shell starts with `Execute()`/`SystemTagList()` now runs as its own process again instead of being forwarded to the shell's task: an ARexx client such as `Rexxc/RX` can launch `RexxMast` and find the `REXX` port, so `RX` works from the interactive shell (`-x`) instead of reporting `ARexx server not active`
 * the BCPL runtime library (`Global Vector`) now implements `readinput` (`GV[40]`), which reads up to a byte count from the current input (AROS `BCPL_readinput`: `Input()` then `Read()`); a 1.x program such as the 1.3 `C:Type` that calls it no longer faults

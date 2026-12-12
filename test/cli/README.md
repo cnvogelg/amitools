@@ -180,8 +180,8 @@ in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).
 | `Protect` (no flags) | works (clears the owner bits; `Protect` has no display mode) |
 | `Search` | works (matches case-insensitively) |
 | `LoadResource` | works (a missing name prints `ERROR_OBJECT_NOT_FOUND` and returns `20`) |
+| `MakeLink` | works (hard and soft; a soft link is a host symlink, a hard link a second host name) |
 | `Filenote` | **xfail** — the note is not readable back on hostfs |
-| `MakeLink` | **xfail** — cannot create a link |
 | `Group`, `Owner` | **xfail** — hostfs returns `ERROR_NOT_IMPLEMENTED` |
 | `Mount` | **xfail** — needs `DEVS:MountList` |
 

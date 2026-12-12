@@ -117,9 +117,9 @@ The action methods are grouped into three families:
 - ``read_link(lock, path, size)`` -- ``ACTION_READ_LINK``.
 
 The ADFS handler supports both kinds of link; the host file system supports
-soft links only (a hard link raises ``ERROR_NOT_IMPLEMENTED``). A hard link
-whose target lock belongs to a different handler is
-``ERROR_RENAME_ACROSS_DEVICES`` (``HandlerManager`` checks this).
+both, too (a soft link becomes a host symlink, a hard link a second host name
+for the same file). A hard link whose target lock belongs to a different
+handler is ``ERROR_RENAME_ACROSS_DEVICES`` (``HandlerManager`` checks this).
 
 ``ACTION_METHODS`` is the 1:1 map from method name to ``DosAction``. The
 invariant is that *every* public action method models exactly one AmigaDOS

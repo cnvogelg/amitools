@@ -1,43 +1,41 @@
 """Run the original AmigaOS 3.2.3 ``MakeLink`` command (see test/cli/README.md).
 
-``MakeLink <from> <to>`` creates a hard link and ``MakeLink <from> <to> SOFT``
-a soft link.  Neither works under vamos (``ERROR_OBJECT_NOT_FOUND`` for the
-hard link, ``ERROR_OBJECT_EXISTS`` for the soft one); both tests assert the
-intended behaviour and are ``xfail``.
+The AmigaOS 3.2.3 template is ``FROM/A,TO/A,SOFT/S,FORCE/S``: ``FROM`` is the
+link to create and ``TO`` its target, and without ``SOFT`` the link is hard.
+Both forms work on hostfs: a soft link is a host symlink, a hard link a second
+host name for the same file.
 """
 
 import os
-
-import pytest
 
 from cli_util import make_work_tree, run_cli_rc, skip_if_cmd_missing, work_vargs
 
 MAKELINK_SHA1 = "f1d8d6e57c3942cc61a6603038084abc1d3652e1"
 
 
-@pytest.mark.xfail(reason="MakeLink cannot create a hard link", strict=True)
 def cli_makelink_hard_test(vrun, tmp_path):
-    """``MakeLink <from> <to>`` creates a hard link to the source."""
+    """``MakeLink <from> <to>`` creates a hard link named ``from``."""
     skip_if_cmd_missing(vrun, "MakeLink", MAKELINK_SHA1)
     make_work_tree(tmp_path)
     stdout, stderr = run_cli_rc(
-        vrun, "MakeLink", "work:in.txt", "work:link", vargs=work_vargs(tmp_path)
+        vrun, "MakeLink", "work:link", "work:in.txt", vargs=work_vargs(tmp_path)
     )
     assert stdout == []
     assert stderr == []
+    # both names hold the same data
     assert (tmp_path / "link").read_text() == "hello\nworld\n"
+    assert (tmp_path / "in.txt").read_text() == "hello\nworld\n"
 
 
-@pytest.mark.xfail(reason="MakeLink cannot create a soft link", strict=True)
 def cli_makelink_soft_test(vrun, tmp_path):
-    """``MakeLink <from> <to> SOFT`` creates a soft link to the source."""
+    """``MakeLink <from> <to> SOFT`` creates a soft link named ``from``."""
     skip_if_cmd_missing(vrun, "MakeLink", MAKELINK_SHA1)
     make_work_tree(tmp_path)
     stdout, stderr = run_cli_rc(
         vrun,
         "MakeLink",
-        "work:in.txt",
         "work:soft",
+        "work:in.txt",
         "SOFT",
         vargs=work_vargs(tmp_path),
     )

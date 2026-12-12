@@ -96,8 +96,12 @@ def handler_filesys_soft_link_test(tmp_path):
     assert h.read_link(lock, "link", 32) == "target"
     # the link resolves to the target file
     assert read_all(h, "link") == b"data"
-    # a hard link is not supported
-    expect_error(236, h.make_link, lock, "hard", lock, False)
+    # a hard link is a second host name for the same file
+    h.make_link(lock, "hard", h.locate_object("target"), False)
+    assert read_all(h, "hard") == b"data"
+    assert os.stat(root / "hard").st_ino == os.stat(root / "target").st_ino
+    # a directory cannot be hard-linked
+    expect_error(212, h.make_link, lock, "dirlink", lock, False)
     # read_link on a plain file fails
     expect_error(212, h.read_link, lock, "target", 32)
     # make_link onto an existing object fails

@@ -121,6 +121,9 @@ class HostFileSystem(object):
     def symlink(self, target, link_path):
         os.symlink(target, link_path)
 
+    def link(self, target, link_path):
+        os.link(target, link_path)
+
     def readlink(self, sys_path):
         return os.readlink(sys_path)
 

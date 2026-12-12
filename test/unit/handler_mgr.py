@@ -519,14 +519,15 @@ def handler_mgr_make_link_test(tmp_path):
     # a soft link stores the target path string
     mgr.make_link("work:link", "work:target", soft=True)
     assert (work / "link").is_symlink()
-    # a hard link needs a target lock on the same handler; hostfs cannot
-    # express one
+    # a hard link is a second host name for the target file; its target is a
+    # lock on the file
     _, dest_lock = mgr.locate_object("work:target")
-    expect_error(236, mgr.make_link, "work:hard", dest_lock, False)
+    mgr.make_link("work:hard", dest_lock, False)
+    assert (work / "hard").read_bytes() == b"x"
     # a lock from another handler is a cross-device rename
     (root / "r").write_bytes(b"x")
     _, other_lock = mgr.locate_object("root:r")
-    expect_error(215, mgr.make_link, "work:hard", other_lock, False)
+    expect_error(215, mgr.make_link, "work:other", other_lock, False)
     pm.shutdown()
 
 

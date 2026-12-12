@@ -17,8 +17,8 @@ from amitools.vamos.path.amipath import collapse_parent_steps
 from .base import (
     ERROR_BAD_NUMBER,
     ERROR_DIRECTORY_NOT_EMPTY,
+    ERROR_INVALID_LOCK,
     ERROR_NO_MORE_ENTRIES,
-    ERROR_NOT_IMPLEMENTED,
     ERROR_OBJECT_EXISTS,
     ERROR_OBJECT_IN_USE,
     ERROR_OBJECT_NOT_FOUND,
@@ -417,17 +417,31 @@ class HostFileSysHandler(FileSystemHandler):
 
     def make_link(self, lock, name, dest, soft):
         self._check_writable()
-        if not soft:
-            # a host file system cannot express a hard link as a distinct
-            # AmigaDOS link object
-            raise HandlerError(ERROR_NOT_IMPLEMENTED, "hard links are not supported")
         rel = str(name)
         dirs = collapse_parent_steps(rel.split("/"))
         if dirs is None:
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
         link_path = follow_path_no_case(self.fs, lock.sys_path, dirs)
+        if soft:
+            # a soft link stores its target as a path string
+            try:
+                self.fs.symlink(str(dest), link_path)
+            except FileExistsError:
+                raise HandlerError(ERROR_OBJECT_EXISTS)
+            except FileNotFoundError:
+                raise HandlerError(ERROR_OBJECT_NOT_FOUND)
+            except OSError:
+                raise HandlerError(ERROR_OBJECT_IN_USE)
+            return
+        # a hard link is a second host name for the same file; dest is a
+        # handler lock on the target
+        target_path = getattr(dest, "sys_path", None)
+        if target_path is None:
+            raise HandlerError(ERROR_INVALID_LOCK)
+        if self.fs.is_dir(target_path):
+            raise HandlerError(ERROR_OBJECT_WRONG_TYPE)
         try:
-            self.fs.symlink(str(dest), link_path)
+            self.fs.link(target_path, link_path)
         except FileExistsError:
             raise HandlerError(ERROR_OBJECT_EXISTS)
         except FileNotFoundError:

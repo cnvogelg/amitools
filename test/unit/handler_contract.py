@@ -439,8 +439,15 @@ class HandlerContract:
             h.delete_object("hard")
             assert read_all(h, "target") == b"data"
         else:
-            # the host file system cannot express a hard link
-            expect_error(236, h.make_link, lock, "hard", lock, False)
+            # the host file system expresses a hard link as a second host name
+            # for the same file; its target is a lock on the file
+            target_lock = h.locate_object("target")
+            h.make_link(lock, "hard", target_lock, False)
+            assert read_all(h, "hard") == b"data"
+            # a hard link is not a soft link: ReadLink refuses it
+            expect_error(212, h.read_link, lock, "hard", 32)
+            # a directory cannot be hard-linked
+            expect_error(212, h.make_link, lock, "dirlink", lock, False)
         # a plain file is not a link
         make_file(h, "plain", b"x")
         expect_error(212, h.read_link, lock, "plain", 32)
