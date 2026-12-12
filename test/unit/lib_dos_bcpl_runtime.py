@@ -37,6 +37,7 @@ from amitools.vamos.lib.dos.bcpl_runtime import (
     GV_OPEN,
     GV_RDITEM,
     GV_READ,
+    GV_READINPUT,
     GV_REMPROCESS,
     GV_RENAME_,
     GV_SEEK,
@@ -111,6 +112,19 @@ class _InFH:
             self.ch = -1
         self.unch.insert(0, val)
         return val
+
+    def read(self, size):
+        # mirror FileHandle.read: return raw bytes (empty at EOF)
+        out = bytearray()
+        while len(out) < size:
+            if self.unch:
+                out.append(self.unch.pop(0))
+            elif self.pos < len(self.data):
+                out.append(self.data[self.pos])
+                self.pos += 1
+            else:
+                break
+        return bytes(out)
 
     def is_interactive(self):
         return False
@@ -325,6 +339,8 @@ def bcpl_runtime_setup_binds_handlers_test():
         h.rt.setup()
         for index in (GV_WRITEF, GV_TOUPPER, GV_TOBSTR, GV_CLIINIT, GV_RDITEM):
             assert h.gv.get_slot(index) != 0
+        # the readinput slot (which the 1.3 Type calls) is bound too
+        assert h.gv.get_slot(GV_READINPUT) != 0
         # a runtime slot with no handler stays unbound
         assert h.gv.get_slot(GV_MULTIPLY) == 0
         # the DOSBase value slot is untouched by setup()
@@ -633,6 +649,51 @@ def bcpl_runtime_readn_no_number_test():
         # the non-digit char is pushed back for the next read
         h.rt._rdch()
         assert h.ret() == ord("a")
+    finally:
+        h.close()
+
+
+def bcpl_runtime_readinput_test():
+    h = _Harness(stdin=b"hello world\n")
+    try:
+        buf = h.alloc.alloc_memory(64, label="readinput")
+
+        # readinput(&buf, bytelength) reads up to bytelength bytes and
+        # returns the count
+        h.frame(buf.addr, 5)
+        h.rt._readinput()
+        assert h.ret() == 5
+        assert bytes(h.mem.r_block(buf.addr, 5)) == b"hello"
+
+        # a second call continues where the first stopped
+        h.frame(buf.addr, 64)
+        h.rt._readinput()
+        assert h.ret() == 7
+        assert bytes(h.mem.r_block(buf.addr, 7)) == b" world\n"
+
+        # at end of file Read() returns 0
+        h.frame(buf.addr, 64)
+        h.rt._readinput()
+        assert h.ret() == 0
+    finally:
+        h.close()
+
+
+def bcpl_runtime_readinput_select_input_test():
+    """``readinput`` reads the *current* input, not the original one."""
+    h = _Harness(stdin=b"one")
+    try:
+        h.inn2.data = bytearray(b"two")
+        buf = h.alloc.alloc_memory(64, label="readinput")
+        # SelectInput(inn2): the BCPL slot follows pr_CIS
+        h.frame(_IN2_B)
+        h.rt._selectinput()
+        assert h.ret() == _IN_B
+
+        h.frame(buf.addr, 8)
+        h.rt._readinput()
+        assert h.ret() == 3
+        assert bytes(h.mem.r_block(buf.addr, 3)) == b"two"
     finally:
         h.close()
 

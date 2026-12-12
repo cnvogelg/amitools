@@ -181,8 +181,10 @@ A BCPL process ends through the BCPL ``Exit``/``remProcess`` slot, so its exit
 code is the value it passes there (or whatever its ``START`` routine left in
 ``D1``). The 1.3 shell has no built-in ``EndCLI``: it runs the BCPL ``C:EndCLI``
 command, which ends the shell by setting ``cli_Background`` through the Global
-Vector, exactly as on AmigaOS. A few other BCPL runtime slots are not
-implemented yet, notably ``readinput``.
+Vector, exactly as on AmigaOS. ``readinput`` (the line reader that reads the
+current input) is implemented as well; a few rarer slots -- the coroutine
+helpers and the timer and system-request stubs -- remain unimplemented and
+would fault if called.
 
 Usage examples
 --------------

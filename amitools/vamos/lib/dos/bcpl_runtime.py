@@ -322,6 +322,7 @@ class BcplRuntime(object):
             GV_RDCH: self._rdch,
             GV_UNRDCH: self._unrdch,
             GV_WRCH: self._wrch_slot,
+            GV_READINPUT: self._readinput,
             GV_FINDINPUT: self._findinput,
             GV_FINDOUTPUT: self._findoutput,
             GV_SELECTINPUT: self._selectinput,
@@ -739,6 +740,20 @@ class BcplRuntime(object):
         ungetc(self.dos, self.ctx, fh, 0xFFFFFFFF)
         self.dos.SetIoErr(self.ctx, 0 if got else -1)
         self._ret(_s32(-val if neg else val))
+
+    def _readinput(self):
+        # readinput(&buf, bytelength): read up to bytelength bytes from the
+        # current input into the byte buffer and return the count (AROS
+        # BCPL_readinput: DOS/Input() then DOS/Read()).  The caller passes a
+        # byte address, not a BSTR (AROS ``&buf``), so it goes through
+        # unchanged.  A 1.x program (e.g. the 1.3 ``Type``) uses this to read
+        # a line from the console.
+        buf = self._arg(0)
+        length = self._sarg(1)
+        fh = dos_input(self.dos, self.ctx)
+        n = read_file(self.dos, self.ctx, fh, buf, length)
+        log_bcpl.info("readinput: buf=%06x len=%d -> %d", buf, length, n)
+        self._ret(n)
 
     def _newline(self):
         self._wrch(0x0A)

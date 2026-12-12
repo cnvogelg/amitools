@@ -4,6 +4,7 @@
 
 ### vamos
 
+* the BCPL runtime library (`Global Vector`) now implements `readinput` (`GV[40]`), which reads up to a byte count from the current input (AROS `BCPL_readinput`: `Input()` then `Read()`); a 1.x program such as the 1.3 `C:Type` that calls it no longer faults
 * `dos.library` now keeps a CLI process table: every loaded process registers under its own CLI number in `pr_TaskNum` (RKRM AmigaDOS "Processes"), so `FindCliProc()`/`MaxCli()` work and `Status` lists the running CLI instead of reporting it missing; `Break` can reach the current process and the shell prompt shows its CLI number (`1.SYS:>`)
 * `SystemTagList()` now opens a new shell for a `SYS_UserShell` request, so `C:NewCLI`/`NewShell` (and the Workbench `System/CLI`) start a fresh shell process: it reads the `SYS_CmdStream` command file first (the `FROM` file, else `S:Shell-Startup`), opens the `SYS_InName` console when it is one vamos supports, and with `SYS_Asynch` returns at once and runs the shell in the background; added the missing `SYS_CmdStream`/`SYS_InName` tags
 * `pr_CLI->cli_Module` now names the running program's seglist (`BinProcess`'s loaded seglist, and `RunCommand()` fills it with the command's seglist for the duration), so a command that re-runs its own module through `CreateNewProc(NP_SegList=cli_Module)`, such as `C:LoadResource`, spawns its resident helper instead of a process with `NP_SegList=0`; `UnLoadSeg()` of a seglist vamos did not book (a middle segment of the caller's own module) is reported and ignored instead of aborting

@@ -126,5 +126,6 @@ that footprint).
 
 The BCPL `Exit` (`GV[2]`) and `remProcess` (`GV[34]`, AROS maps it to `Exit`)
 slots are implemented, so a BCPL process ends through the machine exit trap
-with its `D1` code; `readinput` (`GV[40]`) is still missing.
+with its `D1` code. `readinput` (`GV[40]`), which reads up to a byte count from
+the current input (`c/Type` carries a call to it), is implemented too.
 
