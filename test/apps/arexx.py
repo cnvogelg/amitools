@@ -36,6 +36,19 @@ BANNER = [
     "All Rights Reserved",
 ]
 
+# The interactive shell (``-x``) that runs a command under test. The shell seg
+# is a copyrighted AmigaOS file (see ``test/shell-seg/README.md``); the test
+# skips when it was not extracted locally.
+SHELL_SEG_DIR = "shell-seg"
+SHELL_SEG_NAME = "Shell-Seg-47.48"
+SHELL_SEG_SHA1 = "2be0093a67cacf6efec1258d5bd91db4ee7f1f6f"
+SHELL_SEG_VOL = "seg"
+SHELL_SEG_VOL_ARG = "-V{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_DIR)
+SHELL_SEG_BIN = "{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_NAME)
+# the stock shell's own endcli return code
+SHELL_SEG_RETCODE = 132
+PROMPT = "\x0f1.SYS:> "
+
 
 def _check_arexx(vrun):
     # add_volume_or_skip appends to the shared vamos args; keep it idempotent
@@ -48,6 +61,31 @@ def _check_arexx(vrun):
         os.path.join(AREX_DIR, "System", "RexxMast"), REXXMAST_SHA1
     )
     vrun.skip_if_prog_not_available(os.path.join(AREX_DIR, "Rexxc", "RX"), RX_SHA1)
+
+
+def _check_shell(vrun):
+    """make the stock shell available for ``-x``; skip when it is missing"""
+    if SHELL_SEG_VOL_ARG not in vrun.vamos_args:
+        vrun.add_volume_or_skip(SHELL_SEG_VOL, SHELL_SEG_DIR)
+    vrun.skip_if_prog_not_available(
+        os.path.join(SHELL_SEG_DIR, SHELL_SEG_NAME), SHELL_SEG_SHA1
+    )
+
+
+def _make_rexxc_executable():
+    """set the execute bit on the Rexxc commands for a hostfs shell run.
+
+    AmigaDOS only runs a hostfs file whose host mode has the execute bit set
+    (the shell checks ``fib_Protection`` before ``LoadSeg``), so a shell
+    ``RunCommand`` would refuse ``RX`` without it. The extractor does not set
+    the bit, so enforce it here.
+    """
+    rexxc = os.path.join(AREX_DIR, "Rexxc")
+    for name in os.listdir(rexxc):
+        path = os.path.join(rexxc, name)
+        mode = os.stat(path).st_mode
+        if not mode & 0o111:
+            os.chmod(path, mode | 0o111)
 
 
 def arexx_rx_script_test(vrun):
@@ -76,3 +114,29 @@ def arexx_rx_missing_script_test(vrun):
     assert stdout[: len(BANNER)] == BANNER
     assert "Command returned 5/1: Program not found" in stdout
     assert retcode == 5
+
+
+def arexx_rx_script_from_shell_test(vrun):
+    """RX also runs from the interactive shell (``-x``).
+
+    A command the shell starts with ``RunCommand()`` runs in the shell's own
+    task, so when RX calls ``Execute()`` to launch RexxMast the launcher must
+    not run in that same task: the RexxMast process has to be scheduled while
+    RX waits, or the ``REXX`` port is not up yet and RX reports "ARexx server
+    not active".
+    """
+    _check_arexx(vrun)
+    _check_shell(vrun)
+    _make_rexxc_executable()
+    retcode, stdout, stderr = vrun.run_prog(
+        vargs=list(AREX_ARGS) + ["-x", "--shell-bin", SHELL_SEG_BIN],
+        stdin="RX SCRIPT=hello.rexx\nendcli\n",
+    )
+    assert stdout == (
+        [PROMPT + BANNER[0]]
+        + BANNER[1:]
+        + ["Hello from ARexx", "1+2= 3", PROMPT + "PROCESS 1 ENDING"]
+    )
+    assert not any("ARexx server not active" in line for line in stdout)
+    assert stderr == []
+    assert retcode == SHELL_SEG_RETCODE

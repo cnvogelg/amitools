@@ -1625,9 +1625,14 @@ def system_tag_list(dos, ctx, cmd, tag_list):
     if _user_shell_requested(tag_list) and _new_shell_launch(ctx, tag_list):
         return _run_user_shell(dos, ctx, cmd, tag_list)
     # cmd is at this point a full string of commands to execute.
-    # If we're running from the Amiga shell, forward this to the shell
-    # anyhow.
-    if ctx.process.is_native_shell():
+    # The shell's own Run/Execute built-ins (SYS_UserShell) run through the
+    # current shell.  Any other request that merely happens to come from the
+    # shell -- a command the shell started with RunCommand() calling
+    # Execute()/SystemTagList() -- is an ordinary command and must run as its
+    # own process (the branch below), not overload the shell's task.  An ARexx
+    # client (RX) that starts RexxMast through Execute() needs the new process
+    # scheduled while it waits, or the REXX port is not up when it looks for it.
+    if ctx.process.is_native_shell() and _user_shell_requested(tag_list):
         cli_addr = ctx.process.get_cli_struct()
         cli = CLIStruct(ctx.mem, cli_addr)
         # a caller supplied SYS_Input handle receives the command line, else

@@ -196,14 +196,12 @@ code:
 The other ``Rexxc`` commands (``HI``, ``RXC``, ``RXLIB``, ``RXSET``,
 ``WaitForPort``) talk to an already-running ARexx server and report
 ``ARexx server not active`` when none is up. ``RX`` is the command that starts
-the server, so use it first.
+the server, so use it first. ``RX`` also starts the server when it is run from
+the interactive shell (``vamos -x``), not only as a direct command.
 
 Limitations
 -----------
 
-* Running the ARexx host commands from the interactive ``vamos`` shell
-  (``-x``) does not work yet -- ``RX`` reports ``ARexx server not active``.
-  Invoke ``RX`` directly as shown above.
 * ARexx's master task may leave a few libraries open when ``vamos`` shuts
   down. The warnings this produces are harmless; ``quiet=True`` in the
   configuration file (or ``-q`` on the command line) hides them.

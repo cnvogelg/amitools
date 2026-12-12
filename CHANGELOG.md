@@ -4,6 +4,7 @@
 
 ### vamos
 
+* a command that a program running under the shell starts with `Execute()`/`SystemTagList()` now runs as its own process again instead of being forwarded to the shell's task: an ARexx client such as `Rexxc/RX` can launch `RexxMast` and find the `REXX` port, so `RX` works from the interactive shell (`-x`) instead of reporting `ARexx server not active`
 * the BCPL runtime library (`Global Vector`) now implements `readinput` (`GV[40]`), which reads up to a byte count from the current input (AROS `BCPL_readinput`: `Input()` then `Read()`); a 1.x program such as the 1.3 `C:Type` that calls it no longer faults
 * `dos.library` now keeps a CLI process table: every loaded process registers under its own CLI number in `pr_TaskNum` (RKRM AmigaDOS "Processes"), so `FindCliProc()`/`MaxCli()` work and `Status` lists the running CLI instead of reporting it missing; `Break` can reach the current process and the shell prompt shows its CLI number (`1.SYS:>`)
 * `SystemTagList()` now opens a new shell for a `SYS_UserShell` request, so `C:NewCLI`/`NewShell` (and the Workbench `System/CLI`) start a fresh shell process: it reads the `SYS_CmdStream` command file first (the `FROM` file, else `S:Shell-Startup`), opens the `SYS_InName` console when it is one vamos supports, and with `SYS_Asynch` returns at once and runs the shell in the background; added the missing `SYS_CmdStream`/`SYS_InName` tags
