@@ -84,6 +84,13 @@ class HostFileSysHandler(FileSystemHandler):
         # protection mask, owner/group) in a ``<name>.uaem`` sidecar instead of
         # rejecting what the host file system cannot hold
         self.uaem = bool(uaem)
+        if self.uaem:
+            # a volume label persisted by an earlier ``Relabel`` wins over the
+            # name the volume was mounted under (the root's sidecar is the
+            # sibling ``<root>.uaem``, FS-UAE's uniform rule)
+            label = self._stored_volume_label()
+            if label:
+                self.name = label
 
     # ----- helpers -----
 
@@ -134,6 +141,13 @@ class HostFileSysHandler(FileSystemHandler):
         except OSError:
             return None
 
+    def _stored_volume_label(self):
+        """the volume label kept in the root's sidecar, or ``None``"""
+        info = self._load_uaem(self.root_path)
+        if info is not None and info.label:
+            return info.label
+        return None
+
     def _write_uaem(self, sys_path, info):
         """write an object's sidecar (its date follows the host mtime)"""
         date = self.fs.stat(sys_path).st_mtime
@@ -158,7 +172,13 @@ class HostFileSysHandler(FileSystemHandler):
         """
         st = self.fs.stat(sys_path)
         host_mask = DosProtection.from_host_mode(st.st_mode).mask
-        if info.comment or info.uid or info.gid or info.protect != host_mask:
+        if (
+            info.comment
+            or info.uid
+            or info.gid
+            or info.label
+            or info.protect != host_mask
+        ):
             data = format_uaem(info, st.st_mtime).encode("utf-8")
             self.fs.write_bytes_atomic(self._uaem_path(sys_path), data)
         else:
@@ -262,9 +282,9 @@ class HostFileSysHandler(FileSystemHandler):
         return a.handler is b.handler and a.key == b.key
 
     def examine_object(self, lock):
-        name = os.path.basename(lock.sys_path)
-        if not name:
-            name = self.name
+        # the volume root is reported under the volume's name (as in ADFS and
+        # AmigaDOS), not under the host directory's name
+        name = self.name if not lock.rel_path else os.path.basename(lock.sys_path)
         return self._file_info(lock.sys_path, name, 0)
 
     def examine_next(self, lock, key):
@@ -532,8 +552,15 @@ class HostFileSysHandler(FileSystemHandler):
 
     def rename_disk(self, new_name):
         self._check_writable()
-        # a host directory has no stored volume name: only the handler's
-        # volume name changes
+        # a plain host directory has no place for a volume name: only the
+        # handler's name changes. With ``?uaem`` the name is kept in the root's
+        # sidecar (the sibling ``<root>.uaem``) and restored on the next mount.
+        if self.uaem:
+            info = self._load_uaem(self.root_path)
+            if info is None:
+                info = self._current_uaem_info(self.root_path)
+            info.label = new_name
+            self._save_uaem(self.root_path, info)
         log_handler.info("rename_disk: '%s' -> '%s'", self.name, new_name)
         self.name = new_name
 

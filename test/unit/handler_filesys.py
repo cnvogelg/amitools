@@ -229,6 +229,55 @@ def handler_filesys_uaem_lifecycle_test(tmp_path):
     assert h.examine_object(h.locate_object("d")).comment == "dir note"
 
 
+def handler_filesys_uaem_volume_label_test(tmp_path):
+    h, root = make_handler(tmp_path, uaem=True)
+    (root / "f").write_bytes(b"x")
+    # a fresh volume has no label sidecar
+    assert not (tmp_path / "root.uaem").exists()
+    # Relabel stores the volume name in the root's sidecar, the sibling
+    # ``<root>.uaem`` (FS-UAE's uniform rule) (RKRM Relabel)
+    h.rename_disk("newvol")
+    assert h.name == "newvol"
+    assert (tmp_path / "root.uaem").exists()
+    # a fresh mount under the configured name picks the stored label up again;
+    # the root is examined under the volume name, not the host dir name
+    h2 = HostFileSysHandler("work", str(root), uaem=True)
+    assert h2.name == "newvol"
+    assert h2.examine_object(h2.locate_object("")).name == "newvol"
+    # the root's other metadata shares the same sidecar
+    h.set_comment("", "root note")
+    h2 = HostFileSysHandler("work", str(root), uaem=True)
+    assert h2.name == "newvol"
+    assert h2.examine_object(h2.locate_object("")).comment == "root note"
+    # the sidecar is the root's sibling, never listed inside the volume
+    lock = h2.locate_object("")
+    assert [e.name for e in _entries(h2, lock)] == ["f"]
+
+
+def handler_filesys_uaem_volume_label_plain_test(tmp_path):
+    # without ``?uaem`` a host directory keeps no volume name at all
+    h, root = make_handler(tmp_path)
+    h.rename_disk("newvol")
+    assert h.name == "newvol"
+    assert not (tmp_path / "root.uaem").exists()
+    # a fresh mount keeps the configured name
+    assert HostFileSysHandler("work", str(root)).name == "work"
+
+
+def _entries(h, lock):
+    res = []
+    key = 0
+    while True:
+        try:
+            entry = h.examine_next(lock, key)
+        except HandlerError as e:
+            assert e.code == 232
+            break
+        res.append(entry)
+        key = entry.key
+    return res
+
+
 def handler_filesys_uaem_corrupt_test(tmp_path):
     h, root = make_handler(tmp_path, uaem=True)
     (root / "f").write_bytes(b"x")

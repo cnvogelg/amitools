@@ -125,7 +125,9 @@ def work_vargs(work_dir, uaem=False):
 def uaem_owner(path):
     """the ``(uid, gid)`` of a ``?uaem`` sidecar's ``#vamos`` extension line"""
     for line in path.read_text().splitlines():
-        if line.startswith("#vamos"):
+        # a space must follow so a ``#vamos-label`` line is not mistaken for
+        # the extension line
+        if line.startswith("#vamos "):
             parts = line.split()
             return int(parts[2]), int(parts[3])
     raise AssertionError("no #vamos line in %s" % path)

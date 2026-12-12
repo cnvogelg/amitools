@@ -58,6 +58,23 @@ Lifecycle
 * A malformed sidecar is ignored: the object falls back to its host mode and
   name.
 
+The volume root and the volume label
+------------------------------------
+
+The volume root has no host object of its own, so its sidecar is the *sibling*
+``<root>.uaem`` next to the mounted directory — FS-UAE's uniform ``<name>.uaem``
+rule applied to the root. This is also where ``C:Relabel`` keeps the volume
+name: the root sidecar gets an extra line
+
+.. code-block:: text
+
+    #vamos-label <name>
+
+and a later mount of the same directory under ``?uaem`` comes up with that
+name, overriding the name from the volume specifier. A plain (no ``?uaem``)
+host volume has nowhere to keep a name, so there a ``Relabel`` only lasts for
+the run.
+
 Examples
 --------
 

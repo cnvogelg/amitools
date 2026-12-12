@@ -299,7 +299,11 @@ Built-in handlers
     go away on delete, and never show up as files of the volume. A malformed
     sidecar is ignored. The group/other/SUID bits and the owner ids, which the
     FS-UAE record cannot carry, are kept in a ``#vamos`` second line that the
-    upstream readers ignore (they stop the comment at the first newline).
+    upstream readers ignore (they stop the comment at the first newline). The
+    volume root's sidecar is the sibling ``<root>.uaem`` (FS-UAE's uniform rule
+    applied to the root); ``rename_disk`` stores the new volume name there in a
+    ``#vamos-label`` line, and a later ``?uaem`` mount of the same directory
+    restores it as the handler's volume name.
 
 ``adfs`` -- ``AdfsHandler``
     An AmigaDOS file system (OFS/FFS or PFS3) inside an image file, through

@@ -94,7 +94,9 @@ path. Options that accept lists can be repeated or take comma-separated values.
     ``ERROR_NOT_IMPLEMENTED`` and ``Protect`` rejects the flags the host mode
     cannot represent (the archive and set-user-id bits). Sidecars are hidden
     from directory listings and are created only when there is metadata to
-    store. See :doc:`hostfs_metadata` for the details.
+    store. ``Relabel`` also keeps the volume name in the volume root's sidecar,
+    so it comes back on the next ``?uaem`` mount. See :doc:`hostfs_metadata` for
+    the details.
 
     .. code-block:: text
 

@@ -14,6 +14,13 @@ the upstream readers ignore (they stop the comment at the first newline):
 
     #vamos <prot-mask-hex> <uid> <gid>
 
+The volume root has no host object of its own, so its sidecar is the sibling
+``<root_dir>.uaem`` (FS-UAE's uniform ``<name>.uaem`` rule applied to the root).
+That same file also carries the volume label set by ``Relabel`` in a further
+optional line:
+
+    #vamos-label <name>
+
 See "Slice 8" in ``vibe/SHELL_TODO.md`` for the background.
 """
 
@@ -26,6 +33,9 @@ UAEM_SUFFIX = ".uaem"
 
 #: marker of the vamos extension line
 VAMOS_LINE = "#vamos"
+
+#: marker of the volume label line (only in a volume root's sidecar)
+VAMOS_LABEL_LINE = "#vamos-label"
 
 #: the eight owner protection bits, most significant first (FS-UAE spelling)
 UAEM_FLAGS = "hsparwed"
@@ -62,14 +72,18 @@ class UaemInfo:
     ``protect`` is the full AmigaDOS protection mask. ``has_extra_line`` says
     whether that mask is authoritative (the extension line was present) or only
     the owner byte is stored, so the group/other bits come from the host mode.
+    ``label`` is only used for a volume root's sidecar (the ``Relabel`` name).
     """
 
-    def __init__(self, comment="", protect=0, uid=0, gid=0, has_extra_line=False):
+    def __init__(
+        self, comment="", protect=0, uid=0, gid=0, has_extra_line=False, label=""
+    ):
         self.comment = comment
         self.protect = protect
         self.uid = uid
         self.gid = gid
         self.has_extra_line = has_extra_line
+        self.label = label
 
 
 def format_owner_flags(protect):
@@ -104,6 +118,8 @@ def format_uaem(info, date):
     ]
     if info.has_extra_line or (info.protect & UAEM_EXTRA_BITS) or info.uid or info.gid:
         lines.append("%s 0x%08x %d %d" % (VAMOS_LINE, info.protect, info.uid, info.gid))
+    if info.label:
+        lines.append("%s %s" % (VAMOS_LABEL_LINE, _single_line(info.label)))
     return "\n".join(lines) + "\n"
 
 
@@ -141,7 +157,11 @@ def parse_uaem(data):
         comment = comment[1:]
     info = UaemInfo(comment=comment, protect=protect)
     for line in lines[1:]:
-        if line.startswith(VAMOS_LINE):
+        # the label line must be tested first: ``#vamos-label`` also starts
+        # with ``#vamos``, but not with ``#vamos `` (a space follows)
+        if line.startswith(VAMOS_LABEL_LINE + " "):
+            info.label = line[len(VAMOS_LABEL_LINE) + 1 :]
+        elif line.startswith(VAMOS_LINE + " "):
             parts = line.split()
             if len(parts) == 4:
                 try:
@@ -151,5 +171,4 @@ def parse_uaem(data):
                     info.has_extra_line = True
                 except ValueError:
                     pass
-            break
     return info

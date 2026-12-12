@@ -172,7 +172,7 @@ in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).
 | `CopyTooltypes`, `Install` | works (error path only; there is no icon or installable disk) |
 | `Ed`, `WBLoad` | works (argument check only; the real commands need a window) |
 | `WBInfo` | works (the Workbench info window is stubbed; `FILE=`/`DRAWER=` complete) |
-| `Relabel` | works (rc `0`); a hostfs volume's name is not persisted |
+| `Relabel` | works (rc `0`); a plain hostfs volume's name lasts only for the run, with `?uaem` it is kept in the volume root's sidecar and restored on the next mount |
 | `Break` | works (reaches the current CLI, number `1`); a missing number is the error path |
 | `Status` | works (lists the running CLI process) |
 | `NewCLI` | works (opens a second shell; `SYS_UserShell`/`SYS_Asynch`/`SYS_CmdStream`) |

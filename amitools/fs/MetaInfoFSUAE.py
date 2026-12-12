@@ -62,7 +62,9 @@ class MetaInfoFSUAE:
         owner_uid = None
         owner_gid = None
         for line in lines[1:]:
-            if line.startswith("#vamos"):
+            # a space must follow so a ``#vamos-label`` line is not mistaken
+            # for the extension line
+            if line.startswith("#vamos "):
                 parts = line.split()
                 if len(parts) == 4:
                     try:
