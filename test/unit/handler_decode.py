@@ -582,7 +582,9 @@ def handler_decode_screen_mode_test(dec):
     assert dec.harness.decode(pkt) == DOSTRUE
     assert h.calls[-1] == ("set_mode", None, 0)
     # medium mode (dp_Arg1=2) is passed through as well
-    assert dec.harness.decode(_pkt(mem, DosAction.ACTION_SCREEN_MODE, arg1=2)) == DOSTRUE
+    assert (
+        dec.harness.decode(_pkt(mem, DosAction.ACTION_SCREEN_MODE, arg1=2)) == DOSTRUE
+    )
     assert h.calls[-1] == ("set_mode", None, 2)
     h.mode_result = False
     assert (
