@@ -570,7 +570,7 @@ class HandlerManager:
                     return
 
 
-def build_handler_manager(path_mgr, file_system=None, registry=None, con_full=False):
+def build_handler_manager(path_mgr, file_system=None, registry=None):
     """create a HandlerManager and bind every volume of the path manager
 
     This is the top-level entry point that turns the configured volumes into
@@ -579,8 +579,7 @@ def build_handler_manager(path_mgr, file_system=None, registry=None, con_full=Fa
 
     The ``NIL:`` and ``CONSOLE:`` devices always exist in AmigaDOS, so they
     are registered as built-in device handlers unless a volume already
-    provides a handler under that name. ``con_full`` selects the full
-    medium-mode console for the built-in ``CONSOLE:`` device.
+    provides a handler under that name.
     """
     vol_mgr = path_mgr.get_vol_mgr()
     if file_system is None:
@@ -593,10 +592,7 @@ def build_handler_manager(path_mgr, file_system=None, registry=None, con_full=Fa
     # built-in AmigaDOS devices
     for dev_name in ("nil", "console"):
         if mgr.get_handler(dev_name) is None:
-            dev_cfg = {"con_full": con_full} if dev_name == "console" else {}
-            handler = mgr.registry.create(
-                dev_name, dev_name, None, dev_cfg, file_system
-            )
+            handler = mgr.registry.create(dev_name, dev_name, None, {}, file_system)
             if handler is not None:
                 mgr.register(dev_name, handler)
     # let the path layer reach the handlers for path-less volumes

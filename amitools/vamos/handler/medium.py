@@ -14,8 +14,17 @@ ever sees completed lines and TAB Reports, exactly like a real console in medium
 mode.
 """
 
+import os
+import signal
+
 # the CSI control sequence introducer (console.device uses 0x9b, not ESC '[')
 CSI = 0x9B
+
+
+def _raise_sigint():
+    """signal the process like the host tty does when Ctrl+C is pressed"""
+    os.kill(os.getpid(), signal.SIGINT)
+
 
 # <m> keystroke ids of the TAB Report sequences (RKRM table "mediumcsi")
 REPORT_UP = 2  # Cursor up: move upwards in the history
@@ -59,11 +68,16 @@ class MediumEditor:
     themselves, otherwise the shell's own replies would loop.
     """
 
-    def __init__(self, read, write):
+    def __init__(self, read, write, interrupt=None):
         # ``read(size)`` reads raw tty bytes (already ESC->CSI converted),
         # ``write(data)`` echoes to the tty
         self._read = read
         self._write = write
+        # called when Ctrl+C is pressed on the tty. A raw tty does not raise
+        # SIGINT by itself, so we signal the reading process. Forced input
+        # (ACTION_FORCE) never triggers it (the shell's own replies may use
+        # the same control bytes).
+        self._interrupt = interrupt if interrupt is not None else _raise_sigint
         self._pending = bytearray()
         self._queue = bytearray()
         self._eof = False
@@ -120,7 +134,7 @@ class MediumEditor:
             key = self._take_key(read_more=False)
             if key is None:
                 break
-            self._process(key, medium=False)
+            self._process(key, medium=False, forced=True)
         return len(raw)
 
     # ----- key extraction -----
@@ -160,13 +174,13 @@ class MediumEditor:
 
     # ----- dispatch -----
 
-    def _process(self, key, medium):
+    def _process(self, key, medium, forced=False):
         if len(key) == 1:
-            self._process_byte(key[0], medium)
+            self._process_byte(key[0], medium, forced)
         else:
             self._process_csi(key, medium)
 
-    def _process_byte(self, b, medium):
+    def _process_byte(self, b, medium, forced):
         if b == RETURN:
             self._complete_line()
         elif b == LF:  # Ctrl+J: insert a line feed
@@ -185,8 +199,15 @@ class MediumEditor:
                 self._report(REPORT_CTRL_B)
             else:
                 self._erase_line()
-        elif b in (CTRL_C, CTRL_E, CTRL_F):
-            # Ctrl+C..F signal the reading process; not emulated here
+        elif b == CTRL_C:
+            # a real console raises a break for the reading process; a raw tty
+            # does not deliver SIGINT on its own, so signal it here. Forced
+            # input must not interrupt (the shell's replies reuse these bytes).
+            if not forced:
+                self._erase_line()
+                self._interrupt()
+        elif b in (CTRL_E, CTRL_F):
+            # Ctrl+E/F signal the reading process; not emulated here
             pass
         elif b == CTRL_K:
             self._kill_to_end()

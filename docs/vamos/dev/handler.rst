@@ -82,11 +82,11 @@ The action methods are grouped into three families:
 - ``set_mode(fh, mode)`` / ``wait_for_char(fh, timeout)`` -- console-only
   operations (``ACTION_SCREEN_MODE`` / ``ACTION_WAIT_CHAR``). ``mode`` is
   ``SCREEN_MODE_COOKED`` (0), ``SCREEN_MODE_RAW`` (1) or ``SCREEN_MODE_MEDIUM``
-  (2). The ``CONSOLE:`` handler accepts medium mode (2) so the V47+ shell uses
-  its own read loop, but it keeps the host tty cooked: it does not emit the CSI
-  sequences a real con-handler sends for TAB/arrows, so the shell's
-  history/tab expansion stays unavailable while typing and editing keep
-  working.
+  (2). The first ``SCREEN_MODE_MEDIUM`` request engages the full medium-mode
+  console (see :doc:`../user/running`): the ``CONSOLE:`` handler keeps the host
+  tty raw, runs its own line editor and emits the CSI *TAB Reports* the V47+
+  shell turns into history and tab expansion. Until then (and for programs that
+  never use medium mode) the host tty stays cooked.
 
 **Names** (operations on a path or name that need no open file handle):
 

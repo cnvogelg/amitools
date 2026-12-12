@@ -63,12 +63,10 @@ def nil_factory(name, path, cfg, file_system):
 def console_factory(name, path, cfg, file_system):
     """factory for the ``CONSOLE:`` device
 
-    ``?con_full`` (or the ``--con-full`` option, passed in via the device
-    config) enables the full medium-mode console with a raw tty and a line
-    editor.
+    The full medium-mode console (raw tty + line editor) is engaged on demand,
+    the first time the reading shell asks for medium mode (``SetMode(2)``).
     """
-    con_full = bool(cfg.get("con_full", False)) if cfg else False
-    return ConsoleHandler(name, con_full=con_full)
+    return ConsoleHandler(name)
 
 
 def ram_factory(name, path, cfg, file_system):

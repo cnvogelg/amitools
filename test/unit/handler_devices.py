@@ -7,6 +7,9 @@ from amitools.vamos.handler import (
     MODE_NEWFILE,
     MODE_OLDFILE,
     MODE_READWRITE,
+    SCREEN_MODE_COOKED,
+    SCREEN_MODE_MEDIUM,
+    SCREEN_MODE_RAW,
     ConsoleHandler,
     DeviceLock,
     HandlerError,
@@ -189,3 +192,44 @@ def handler_console_latin1_test():
     stream.latin1_conv = Latin1ToUtf8Converter()
     assert stream.write("ä".encode("latin-1")) == 1
     assert buf.getvalue() == b"\xc3\xa4"
+
+
+def handler_console_medium_autoengage_test():
+    # the full medium console is engaged on demand: not until the reader asks
+    # for medium mode; before that the host tty owns the buffer mode
+    class _FakeTerminal:
+        def __init__(self):
+            self.modes = []
+            self.ok = True
+
+        def set_mode(self, mode):
+            self.modes.append(mode)
+            return self.ok
+
+        def read(self, size):
+            return b""
+
+    stream = ConsoleStream(io.BytesIO(), "in")
+    term = _FakeTerminal()
+    stream.terminal = term
+    # forced input needs the editor, which is not engaged yet
+    assert stream.force_chars(b"x") == -1
+    # cooked before any medium request: host tty keeps the mode, no editor
+    assert stream.set_mode(SCREEN_MODE_COOKED) is True
+    assert stream.full is False
+    assert stream.editor is None
+    assert term.modes == [SCREEN_MODE_COOKED]
+    # the first medium request engages the full console: raw tty + editor
+    assert stream.set_mode(SCREEN_MODE_MEDIUM) is True
+    assert stream.full is True
+    assert stream.editor is not None
+    assert stream.editor.medium is True
+    assert term.modes == [SCREEN_MODE_COOKED, SCREEN_MODE_RAW]
+    # once engaged the tty stays raw; cooked only turns off TAB Reports
+    assert stream.set_mode(SCREEN_MODE_COOKED) is True
+    assert stream.editor.medium is False
+    assert term.modes[-1] == SCREEN_MODE_RAW
+    # a raw read hands the tty through without the editor
+    assert stream.set_mode(SCREEN_MODE_RAW) is True
+    assert stream.editor is None
+    assert term.modes[-1] == SCREEN_MODE_RAW

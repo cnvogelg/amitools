@@ -174,3 +174,23 @@ def medium_partial_force_does_not_block_test():
     # the incomplete CSI stays pending and is completed by the next feed
     assert editor.feed(b"1;2A") == 4
     assert _drain(editor) == b""
+
+
+def medium_ctrl_c_interrupts_test():
+    # a raw tty does not raise SIGINT itself: Ctrl+C must signal the reader
+    calls = []
+    tty = _FakeTty(b"ab\x03")
+    editor = MediumEditor(tty.read, tty.write, interrupt=lambda: calls.append(True))
+    assert _drain(editor) == b""
+    assert calls == [True]
+    # the pending line is cancelled
+    assert bytes(editor.line) == b""
+
+
+def medium_force_ctrl_c_does_not_interrupt_test():
+    # forced input (the shell's own replies) must never signal the process
+    calls = []
+    tty = _FakeTty(b"")
+    editor = MediumEditor(tty.read, tty.write, interrupt=lambda: calls.append(True))
+    assert editor.feed(b"\x03") == 1
+    assert calls == []

@@ -38,13 +38,15 @@ class ConsoleStream:
     uses UTF-8. The DOS layer wraps it as an ordinary file object.
     """
 
-    def __init__(self, obj, direction, con_full=False, tty_state=None):
+    def __init__(self, obj, direction, tty_state=None):
         self.obj = obj
         self.direction = direction  # "in" or "out"
         self.interactive = obj.isatty()
-        # full medium console: keep the tty raw and run our own line editor
-        # instead of leaving the host tty cooked
-        self.con_full = con_full
+        # the full medium console is engaged on demand: the first time the
+        # reader asks for medium mode the tty is taken over (kept raw and run
+        # through our own line editor). Until then the host tty owns echo and
+        # line editing.
+        self.full = False
         self.editor = None
         self.echo = None
         if self.interactive:
@@ -112,9 +114,15 @@ class ConsoleStream:
     def set_mode(self, mode):
         if self.terminal is None:
             return False
-        # Without the full medium console the host tty owns the mode: cooked
-        # (and medium, which stays cooked) echo/edit in the kernel.
-        if not self.con_full:
+        # The full medium console is engaged the first time the reader asks for
+        # medium mode (SetMode(2)). From then on the host tty stays raw and our
+        # editor owns echo and line editing for the rest of the console
+        # lifetime; the DOS mode only selects whether the editor emits TAB
+        # Reports (medium) or plain cooked editing (cooked). A program that
+        # never uses medium mode keeps the host tty's own cooked line editing.
+        if mode == SCREEN_MODE_MEDIUM:
+            self.full = True
+        if not self.full:
             self.editor = None
             return self.terminal.set_mode(mode)
         # Full medium console: once engaged, the host tty stays raw and our
@@ -171,13 +179,11 @@ class ConsoleFile(HandlerFile):
 class ConsoleHandler(Handler):
     """device handler for ``CONSOLE:`` / ``*``"""
 
-    def __init__(self, name, con_full=False):
+    def __init__(self, name):
         super().__init__(name, is_filesystem=False)
         # one stream per direction: all console opens share the tty state
         self._in = None
         self._out = None
-        # full medium mode: raw tty + line editor (opt-in via --con-full)
-        self._con_full = bool(con_full)
         # one captured tty state shared by both directions so a restore always
         # returns to the original (cooked) mode
         self._tty_state = None
@@ -187,7 +193,6 @@ class ConsoleHandler(Handler):
             self._in = ConsoleStream(
                 sys.stdin.buffer,
                 "in",
-                con_full=self._con_full,
                 tty_state=self._tty_state,
             )
             self._in.echo = self._echo
@@ -202,7 +207,6 @@ class ConsoleHandler(Handler):
             self._out = ConsoleStream(
                 sys.stdout.buffer,
                 "out",
-                con_full=self._con_full,
                 tty_state=self._tty_state,
             )
         return self._out
@@ -280,7 +284,8 @@ class ConsoleHandler(Handler):
 
         The shell uses this to feed a TAB expansion or a history entry back
         into the console. Returns the number of characters accepted or -1 if
-        the console is not running the full medium-mode editor.
+        the full medium-mode editor is not engaged (the reader has not asked
+        for medium mode, so the host tty is still in charge).
         """
         return self._input_stream().force_chars(data)
 
