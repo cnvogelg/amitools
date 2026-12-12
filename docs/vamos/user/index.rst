@@ -12,6 +12,7 @@ profile a run.
     config
     options
     running
+    hostfs_metadata
     commands
     usecases
     graphics
