@@ -233,3 +233,32 @@ def handler_console_medium_autoengage_test():
     assert stream.set_mode(SCREEN_MODE_RAW) is True
     assert stream.editor is None
     assert term.modes[-1] == SCREEN_MODE_RAW
+
+
+def handler_console_medium_disabled_test():
+    # with medium mode disabled (--no-medium-mode) SetMode(2) is reported
+    # unsupported, so the shell stays cooked; no editor is ever engaged
+    class _FakeTerminal:
+        def __init__(self):
+            self.modes = []
+
+        def set_mode(self, mode):
+            self.modes.append(mode)
+            return True
+
+        def read(self, size):
+            return b""
+
+    stream = ConsoleStream(io.BytesIO(), "in", medium_mode=False)
+    term = _FakeTerminal()
+    stream.terminal = term
+    assert stream.set_mode(SCREEN_MODE_MEDIUM) is False
+    assert stream.full is False
+    assert stream.editor is None
+    assert term.modes == []
+    # cooked still goes through the host tty
+    assert stream.set_mode(SCREEN_MODE_COOKED) is True
+    assert stream.editor is None
+    assert term.modes == [SCREEN_MODE_COOKED]
+    # the handler forwards the flag to its streams
+    assert ConsoleHandler("console", medium_mode=False)._medium_mode is False

@@ -426,6 +426,21 @@ Libraries and devices
 
         vamos --no-globvec myprog
 
+``--no-medium-mode``
+    Disable the medium-mode console. The ``CONSOLE:`` handler then reports
+    ``SetMode(2)`` as unsupported, so a shell that would otherwise use medium
+    mode (the 3.2 V47 shell) stays in the plain cooked console: the host
+    terminal does the line editing and echo, and the shell's history and
+    file-name completion are unavailable. Medium mode is enabled by default
+    (see the interactive console section in :doc:`running`).
+
+    .. code-block:: text
+
+        vamos --no-medium-mode --shell-bin Shell-Seg myprog
+
+    The option is also available as the ``medium_mode`` key in the ``dos``
+    config section.
+
 Every handler is reachable through its own packet port, so every file system
 volume -- a host directory or an in-memory ``ram`` volume -- has a DOS device
 entry with a matching handler port. Their capacity comes from the backing file

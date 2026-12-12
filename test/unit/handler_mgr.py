@@ -263,6 +263,14 @@ def handler_build_manager_devices_test(tmp_path):
     built.shutdown()
 
 
+def handler_build_manager_medium_mode_test(tmp_path):
+    # the medium_mode flag reaches the built-in console handler
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    built = build_handler_manager(pm, medium_mode=False)
+    assert built.get_handler("console")._medium_mode is False
+    built.shutdown()
+
+
 def handler_mgr_device_open_test(tmp_path):
     pm, mgr, root, work = setup_mgr(tmp_path)
     built = build_handler_manager(pm)

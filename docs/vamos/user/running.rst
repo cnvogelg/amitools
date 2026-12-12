@@ -122,6 +122,10 @@ With a shell that supports medium mode (the 3.2 V47 shell) this enables:
 
     vamos -x --shell-bin wb:l/Shell-Seg
 
+Pass ``--no-medium-mode`` (or set ``medium_mode=false`` in the ``dos`` config
+section) to turn medium mode off: the console then answers ``SetMode(2)`` as
+unsupported and the shell stays in the cooked console (see :doc:`options`).
+
 Old AmigaDOS (BCPL) programs
 ----------------------------
 

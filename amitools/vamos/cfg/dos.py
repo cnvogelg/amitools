@@ -6,6 +6,7 @@ class DosParser(Parser):
         def_cfg = {
             "dos": {
                 "globvec": True,
+                "medium_mode": True,
             }
         }
         arg_cfg = {
@@ -15,11 +16,18 @@ class DosParser(Parser):
                     action="store_false",
                     help="do not build the BCPL Global Vector in dos.library",
                 ),
+                "medium_mode": Argument(
+                    "--no-medium-mode",
+                    action="store_false",
+                    help="disable the medium-mode console: SetMode(2) is "
+                    "reported as unsupported so the shell stays cooked",
+                ),
             }
         }
         ini_trafo = {
             "dos": {
                 "globvec": "globvec",
+                "medium_mode": "medium_mode",
             }
         }
         Parser.__init__(

@@ -86,7 +86,9 @@ The action methods are grouped into three families:
   console (see :doc:`../user/running`): the ``CONSOLE:`` handler keeps the host
   tty raw, runs its own line editor and emits the CSI *TAB Reports* the V47+
   shell turns into history and tab expansion. Until then (and for programs that
-  never use medium mode) the host tty stays cooked.
+  never use medium mode) the host tty stays cooked. ``--no-medium-mode`` makes
+  the handler reject ``SCREEN_MODE_MEDIUM`` (returns false), so the shell falls
+  back to cooked.
 
 **Names** (operations on a path or name that need no open file handle):
 

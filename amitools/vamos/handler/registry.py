@@ -65,8 +65,12 @@ def console_factory(name, path, cfg, file_system):
 
     The full medium-mode console (raw tty + line editor) is engaged on demand,
     the first time the reading shell asks for medium mode (``SetMode(2)``).
+    ``?medium_mode=0`` (or the ``--no-medium-mode`` option, passed in via the
+    device config) disables it: ``SetMode(2)`` then reports unsupported and the
+    shell stays in cooked mode.
     """
-    return ConsoleHandler(name)
+    medium_mode = bool(cfg.get("medium_mode", True)) if cfg else True
+    return ConsoleHandler(name, medium_mode=medium_mode)
 
 
 def ram_factory(name, path, cfg, file_system):
