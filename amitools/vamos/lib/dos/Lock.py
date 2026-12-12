@@ -183,6 +183,14 @@ class Lock:
         self.struct.free()
         self.mem = None
         self.struct = None
+        # A released lock must be inert: the guest may unlock the process's
+        # current-directory lock itself (the Amiga ``chdir`` idiom does
+        # ``UnLock(CurrentDir(new))``), and the process teardown releases the
+        # same cached lock again.  Clearing the b_addr makes ``release_lock``
+        # skip it instead of deleting another lock's entry under the reused
+        # slot/key (issue #299).
+        self.b_addr = 0
+        self.key = 0
 
         # --- lock ops ---
 

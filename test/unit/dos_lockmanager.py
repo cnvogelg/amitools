@@ -116,6 +116,35 @@ def dos_lockmanager_distinct_objects_get_distinct_keys_test(mem_alloc):
     assert alloc.is_all_free()
 
 
+def dos_lockmanager_release_released_lock_is_noop_test(mem_alloc):
+    # issue #299: the guest may unlock the process's current-directory lock
+    # itself -- the Amiga ``chdir`` idiom does
+    # ``UnLock(CurrentDir(new_lock))`` -- and the process teardown then
+    # releases the same cached lock again.  Releasing a lock twice must be a
+    # no-op: it must neither raise nor delete another lock that reused the
+    # freed slot/key.
+    mgr, mem, alloc = _make_mgr(mem_alloc)
+    handler = _Handler()
+
+    cwd = mgr._register_lock(_make_lock(handler, "dir", ami_path="SYS:dir"))
+    # the guest unlocks its current-directory lock ...
+    mgr.release_lock(cwd)
+    assert cwd.b_addr == 0
+
+    # ... and a later lock reuses the freed slot/key
+    reused = mgr._register_lock(_make_lock(handler, "other", ami_path="SYS:other"))
+
+    # teardown releases the already released cwd lock again
+    mgr.release_lock(cwd)
+
+    # the reused lock is untouched
+    assert mgr.get_by_b_addr(reused.b_addr) is reused
+
+    mgr.release_lock(reused)
+    assert not mgr.lock_key_map
+    assert alloc.is_all_free()
+
+
 def dos_lockmanager_without_handler_uses_ami_path_test(mem_alloc):
     mgr, mem, alloc = _make_mgr(mem_alloc)
 
