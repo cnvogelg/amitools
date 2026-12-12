@@ -116,6 +116,43 @@ def dos_list_host_device_volume_pairs_test(mem_alloc):
     assert alloc.is_all_free()
 
 
+def dos_list_free_guest_startup_test(mem_alloc):
+    """a device mounted with MakeDosEntry()/AddDosEntry() reclaims its
+    FileSysStartupMsg chain when the DOS list frees the entry."""
+    from amitools.vamos.libstructs import (
+        DosEnvecStruct,
+        DosListDeviceStruct,
+        FileSysStartupMsgStruct,
+    )
+
+    mem, alloc = mem_alloc
+    dos_list = DosList(None, None, mem, alloc)
+
+    # a program (C:Mount) allocates the entry, its name and the startup chain
+    device = alloc.alloc_astruct(DosListDeviceStruct, label="MakeDosEntry")
+    name = alloc.alloc_bstr("FOO", label="DosListName")
+    env = alloc.alloc_astruct(DosEnvecStruct, label="DosEnvec")
+    dev_name = alloc.alloc_bstr("mfm.device", label="DeviceName")
+    fssm = alloc.alloc_astruct(FileSysStartupMsgStruct, label="FileSysStartupMsg")
+    fssm.fssm_Unit.val = 0
+    fssm.fssm_Device.aptr = dev_name.addr
+    fssm.fssm_Environ.aptr = env.addr
+    device.dol_Startup.val = fssm.addr >> 2
+
+    entry = dos_list.add_existing_entry("FOO", device, name)
+    # a DLT_DEVICE adopted this way owns the startup chain ...
+    assert entry.owns_startup is True
+    # ... a host device (add_device) does not
+    host = dos_list.add_device("host", startup_bptr=0)
+    assert host.owns_startup is False
+
+    dos_list.remove_entry(host)
+    dos_list.free_entry(host)
+    dos_list.remove_entry(entry)
+    dos_list.free_entry(entry)
+    assert alloc.is_all_free()
+
+
 def dos_list_device_handler_test(mem_alloc):
     from types import SimpleNamespace
     from amitools.vamos.libstructs import DosListVolumeStruct

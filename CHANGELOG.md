@@ -4,6 +4,7 @@
 
 ### vamos
 
+* a device a program mounts with `dos.library` `MakeDosEntry`/`AddDosEntry` (for example `C:Mount` from a `DEVS:MountList` entry) now has its `FileSysStartupMsg` chain (the startup message, its device-name BSTR and the `DosEnvec`) reclaimed when the DOS list is torn down, so the mount no longer leaks those blocks
 * the host file system now supports hard links (`dos.library` `MakeLink`): a hard link is created as a second host name for the target file (`os.link`), so `C:MakeLink` (whose default is a hard link) works on a host directory as well as a soft link, which is a host symlink
 * `console.device`'s `RawKeyConvert` is now a full port of `keymap.library`'s `MapRawKey` (AROS `rom/keymap`): a caller-supplied `struct KeyMap` is honored (a NULL one uses the built-in US keymap), function and cursor keys expand to their ANSI escape sequences, Alt/dead-key composition and the keypad digits work, and the `InputEvent` chain is still followed; the conversion tables and the built-in keymap are shared in `lib/console_keymap.py`
 * a command that a program running under the shell starts with `Execute()`/`SystemTagList()` now runs as its own process again instead of being forwarded to the shell's task: an ARexx client such as `Rexxc/RX` can launch `RexxMast` and find the `REXX` port, so `RX` works from the interactive shell (`-x`) instead of reporting `ARexx server not active`

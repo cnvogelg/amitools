@@ -11,6 +11,7 @@ from amitools.vamos.libstructs import (
     DosPacketStruct,
     CLIStruct,
     RDArgsStruct,
+    FileSysStartupMsgStruct,
 )
 
 from .Error import (
@@ -68,6 +69,9 @@ class DosListEntry:
         self.exclusive = False
         self.inhibited = False
         self.unit = None
+        # a DLT_DEVICE adopted through MakeDosEntry()/AddDosEntry() owns the
+        # FileSysStartupMsg chain the mounting program put in dol_Startup
+        self.owns_startup = False
 
     def __str__(self):
         return "[%s@%06x=b@%06x]" % (self.name, self.mem.addr, self.baddr)
@@ -179,8 +183,38 @@ class DosList:
                 lock_mgr.release_lock(lock)
         for alist in entry.alist:
             alist.free()
+        if entry.owns_startup:
+            self._free_startup(entry)
         self.alloc.free_bstr(entry.name_addr)
         entry.mem.free()
+
+    def _free_startup(self, entry):
+        """Reclaim the FileSysStartupMsg chain of a mounted device entry.
+
+        A program that mounts a device (``C:Mount``) allocates the
+        ``FileSysStartupMsg``, its device-name BSTR and the ``DosEnvec`` itself
+        and stores them in ``dol_Startup`` (RKRM: ``MakeDosEntry``/``AddDosEntry``
+        with a ``DLT_DEVICE``). AmigaDOS hands that memory to the handler started
+        from the node; vamos starts no handler for a node a program mounted, so
+        the DOS list reclaims the chain when it frees the entry. A block that was
+        already freed (for example by ``Mount SHUTDOWN``) is skipped.
+        """
+        if entry.struct_def is not DosListDeviceStruct:
+            return
+        startup_bptr = entry.struct.dol_Startup.val
+        if not startup_bptr:
+            return
+        startup_addr = startup_bptr << 2
+        startup_mem = self.alloc.get_memory(startup_addr)
+        if startup_mem is None:
+            return
+        startup = FileSysStartupMsgStruct(self.mem, startup_addr)
+        env_addr = startup.fssm_Environ.aptr
+        dev_addr = startup.fssm_Device.aptr
+        for addr in (env_addr, dev_addr, startup_addr):
+            mem = self.alloc.get_memory(addr) if addr else None
+            if mem is not None:
+                self.alloc.free_memory(mem)
 
     def _link_tail(self, entry):
         _struct_write(entry.struct, "dol_Next", 0)
@@ -235,6 +269,9 @@ class DosList:
         entry.mem = entry.struct = struct
         entry.baddr = struct.addr >> 2
         entry.name_addr = name_addr
+        # a DLT_DEVICE mounted this way carries a program-allocated
+        # dol_Startup chain the DOS list must reclaim at teardown
+        entry.owns_startup = type(struct) is DosListDeviceStruct
         self._register_entry(entry)
         self._link_tail(entry)
         return entry

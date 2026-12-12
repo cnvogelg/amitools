@@ -183,7 +183,7 @@ in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).
 | `MakeLink` | works (hard and soft; a soft link is a host symlink, a hard link a second host name) |
 | `Filenote` | **xfail** — the note is not readable back on hostfs |
 | `Group`, `Owner` | **xfail** — hostfs returns `ERROR_NOT_IMPLEMENTED` |
-| `Mount` | **xfail** — needs `DEVS:MountList` |
+| `Mount` | works (mounts a device from a `DEVS:MountList` entry; the DOS list reclaims the startup chain) |
 
 ## Not covered
 
