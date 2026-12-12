@@ -85,6 +85,13 @@ file then also serves as the shell's standard input:
     vamos -x --shell-from wb:s/startup-sequence --shell-exit
     vamos -x --shell-exit dir work:
 
+A program running under the shell can open a *new* shell with
+``SystemTagList(NULL, SYS_UserShell, ...)`` -- this is what ``C:NewCLI`` and
+``NewShell`` do. vamos starts a fresh shell process that reads the command file
+passed as ``SYS_CmdStream`` (``C:NewCLI`` uses ``S:Shell-Startup``) before it
+goes interactive, and with ``SYS_Asynch`` returns at once, so the caller keeps
+running while the new shell is in the background.
+
 Interactive console
 ~~~~~~~~~~~~~~~~~~~
 

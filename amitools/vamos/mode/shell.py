@@ -1,9 +1,10 @@
 from .proc import ProcessModeBase
-from amitools.vamos.lib.dos.Process import SHELL_FROM_DEFAULT, ShellProcess
+from amitools.vamos.lib.dos.Process import (
+    SHELL_FROM_DEFAULT,
+    SHELL_SEG_DEFAULT,
+    ShellProcess,
+)
 from amitools.vamos.log import log_proc
-
-
-SHELL_SEG_DEFAULT = "L:shell-seg"
 
 
 class ShellMode(ProcessModeBase):
@@ -47,6 +48,10 @@ class ShellMode(ProcessModeBase):
         return binary, self.cmd_line
 
     def make_process(self, dos_ctx, binary, arg_str, stack_size, cwd):
+        # publish the shell config so a command run from this shell can open a
+        # new shell (C:NewCLI/C:NewShell) with the same seglist and startup
+        # file (see lib/dos/Cli.py:run_user_shell)
+        dos_ctx.set_shell_config(binary, self.shell_from, self.shell_exit)
         return ShellProcess(
             dos_ctx,
             binary,

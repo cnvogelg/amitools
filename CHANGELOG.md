@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+### vamos
+
+* `SystemTagList()` now opens a new shell for a `SYS_UserShell` request, so `C:NewCLI`/`NewShell` (and the Workbench `System/CLI`) start a fresh shell process: it reads the `SYS_CmdStream` command file first (the `FROM` file, else `S:Shell-Startup`), opens the `SYS_InName` console when it is one vamos supports, and with `SYS_Asynch` returns at once and runs the shell in the background; added the missing `SYS_CmdStream`/`SYS_InName` tags
+
 ## [0.10.1][12] (2026-12-02)
 
 ### global

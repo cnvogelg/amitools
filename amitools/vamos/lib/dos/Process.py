@@ -25,6 +25,10 @@ from .ucli import MicroCLI
 
 NT_PROCESS = 13
 
+# default shell seglist run in shell mode and when a program opens a new shell
+# via SystemTagList(SYS_UserShell) (e.g. C:NewCLI/C:NewShell)
+SHELL_SEG_DEFAULT = "L:shell-seg"
+
 # default startup file a shell reads its commands from before going interactive
 SHELL_FROM_DEFAULT = "S:Vamos-Startup"
 
@@ -483,11 +487,16 @@ class ShellProcess(ProcessBase):
         cwd_lock=None,
         shell_from=SHELL_FROM_DEFAULT,
         shell_exit=False,
+        cmd_stream_fh=None,
     ):
         # set before super().__init__(): it builds the CLI and calls
         # _setup_cli_input, which reads these
         self.shell_from = shell_from
         self.shell_exit = shell_exit
+        # SYS_CmdStream (C:NewCLI FROM=): an already-open command file the
+        # shell reads from before it goes interactive. It takes precedence over
+        # the configured startup file.
+        self.cmd_stream_fh = cmd_stream_fh
         # a shell ignores its argument string; reuse it to carry the command
         # line that is fed to the shell as its first input
         self.cmd_line = arg_str or ""
@@ -519,7 +528,27 @@ class ShellProcess(ProcessBase):
         self.init_shell_packet()
 
     def free_environment(self):
+        self._free_cmd_stream()
         self.free_shell_packet()
+
+    def _free_cmd_stream(self):
+        """release the SYS_CmdStream command file the shell read from
+
+        C:NewCLI only closes its FROM handle when SystemTagList() failed, so a
+        successful new shell owns the command stream and closes it on exit.
+        Only a handle still tracked by DOS is closed (the guest may have closed
+        it already).
+        """
+        fh = self.cmd_stream_fh
+        if fh is None:
+            return
+        self.cmd_stream_fh = None
+        file_mgr = self.ctx.dos_lib.file_mgr
+        try:
+            if file_mgr.get_by_b_addr(fh.b_addr) is fh:
+                file_mgr.close(fh)
+        except (ValueError, KeyError):
+            pass
 
     def _get_start_regs(self, stack_size):
         regs = super()._get_start_regs(stack_size)
@@ -548,11 +577,15 @@ class ShellProcess(ProcessBase):
     def _setup_cli_input(self, cli):
         # A shell reads its startup commands from shell_from and then the
         # command line before it goes interactive.  A None/empty path means
-        # "no startup file" (e.g. a host path that could not be mapped).
+        # "no startup file" (e.g. a host path that could not be mapped).  A
+        # SYS_CmdStream handle (C:NewCLI FROM=) is an already-open command
+        # file and takes precedence over the configured startup file.
         file_mgr = self.ctx.dos_lib.file_mgr
-        startup_fh = None
+        startup_fh = self.cmd_stream_fh
+        if startup_fh is not None:
+            log_proc.info("using SYS_CmdStream command file")
         startup_file = self.shell_from
-        if startup_file:
+        if startup_fh is None and startup_file:
             startup_fh = file_mgr.open(self.cwd_lock, startup_file, "rb+")
             if startup_fh is not None:
                 log_proc.info("using startup file: %s", startup_file)

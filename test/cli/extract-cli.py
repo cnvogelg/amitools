@@ -30,7 +30,8 @@ import extract_util  # noqa: E402  (needs the path set up above)
 
 # ---------------------------------------------------------------------------
 # the known CLI commands: name, version ($VER: string), SHA-1 and where the
-# file lives in AmigaOS 3.2.3
+# file lives in AmigaOS 3.2.3.  A fifth, optional element names the media file
+# when it differs from the command name (NewCLI ships as ``System/CLI``).
 #
 # The final 3.2.3 state is the base Workbench 3.2 release overlaid by the
 # 3.2.3 update.  The update replaces AssignWedge, ConClip, DefIcons and IPrefs
@@ -256,6 +257,13 @@ CLI_FILES = [
         "Workbench 3.2, C/",
     ),
     (
+        "NewCLI",
+        "cli 47.2 (28.12.2019)",
+        "4b60a89223dd1b23669b80c303c35325e32e3cc0",
+        "Workbench 3.2, System/",
+        "CLI",  # the NewCLI command is shipped as System/CLI
+    ),
+    (
         "Owner",
         "owner 47.2 (10.12.2022)",
         "54bafce8ee40e8bafa6dd3f11215cd1063745ecf",
@@ -428,8 +436,14 @@ def main():
     cmd_dir = os.path.join(out_dir, "C")
     os.makedirs(cmd_dir, exist_ok=True)
 
-    names = {name.lower() for name, _, _, _ in CLI_FILES}
-    want = {sha: (name, ver, where) for name, ver, sha, where in CLI_FILES}
+    # a command's media file may have a different base name (its optional 5th
+    # field); both names are wanted so the scanner matches the source file
+    names = set()
+    for entry in CLI_FILES:
+        names.add(entry[0].lower())
+        if len(entry) > 4:
+            names.add(entry[4].lower())
+    want = {entry[2]: (entry[0], entry[1], entry[3]) for entry in CLI_FILES}
 
     found, unknown = extract_util.scan_sources(args.sources, names, want, args.verbose)
 
@@ -437,7 +451,8 @@ def main():
     print("-" * 78)
     missing = []
     ok = 0
-    for name, ver, sha, where in CLI_FILES:
+    for entry in CLI_FILES:
+        name, ver, sha, where = entry[:4]
         out_path = os.path.join(cmd_dir, name)
         if os.path.isfile(out_path) and extract_util.file_sha1(out_path) == sha:
             mark_executable(out_path)

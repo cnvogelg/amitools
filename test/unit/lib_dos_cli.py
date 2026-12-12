@@ -14,6 +14,7 @@ from amitools.vamos.lib.dos.Error import (
     ERROR_OBJECT_WRONG_TYPE,
 )
 from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos import Cli
 from amitools.vamos.lib.dos.Cli import (
     _new_proc_tags,
     _resolve_child_dir,
@@ -463,7 +464,9 @@ def lib_dos_cli_init_test():
     dp.res1.val = 0
     dp.res2.val = 0
 
-    # both legacy init styles are stubbed out and report failure
+    # CliInit (boot CLI, AROS private) and CliInitNewcli are no-ops: vamos
+    # builds the CLI in ShellProcess before the shell runs and presents a
+    # Run-style packet, so the supported shells reach CliInitRun instead
     assert lib.CliInit(ctx, dp) == 0
     assert lib.CliInitNewcli(ctx, dp) == 0
     # the packet is left untouched
@@ -1321,4 +1324,251 @@ def lib_dos_cli_system_tag_list_redir_test(monkeypatch):
     assert captured["input_fh"] is None
     assert captured["output_fh"] == "OUT"
     assert fm.closed == []
+    tag_list.free()
+
+
+# ----- SystemTagList SYS_UserShell (NewCLI/NewShell) -----
+
+
+class _AsyncScheduler:
+    """a scheduler stub that records the tasks added to it"""
+
+    def __init__(self):
+        self.added = []
+
+    def add_task(self, task):
+        self.added.append(task)
+
+
+def _user_shell_ctx():
+    return SimpleNamespace(
+        scheduler=_AsyncScheduler(),
+        runner="RUNNER",
+        shell_bin="wb:l/Shell-Seg",
+        shell_from="work:startup",
+        shell_exit=False,
+        process=SimpleNamespace(
+            is_native_shell=lambda: False,
+            cwd="root:",
+            cwd_lock="LOCK",
+        ),
+    )
+
+
+class _FakeShellProcess:
+    """capture how run_user_shell builds the shell process"""
+
+    captured = {}
+
+    def __init__(
+        self,
+        ctx,
+        binary,
+        arg_str,
+        input_fh=None,
+        output_fh=None,
+        cwd=None,
+        cwd_lock=None,
+        shell_from=None,
+        shell_exit=False,
+        cmd_stream_fh=None,
+    ):
+        self.ok = True
+        _FakeShellProcess.captured = dict(
+            ctx=ctx,
+            binary=binary,
+            arg_str=arg_str,
+            input_fh=input_fh,
+            output_fh=output_fh,
+            cwd=cwd,
+            cwd_lock=cwd_lock,
+            shell_from=shell_from,
+            shell_exit=shell_exit,
+            cmd_stream_fh=cmd_stream_fh,
+        )
+
+    def get_sched_task(self):
+        return "SHELL_TASK"
+
+    def free(self):
+        pass
+
+
+def lib_dos_cli_user_shell_sync_test(monkeypatch):
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr())
+    calls = []
+
+    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(
+        Cli, "run_sub_process", lambda sched, runner, proc: calls.append(proc) or 7
+    )
+
+    # a command string runs through the shell, which then exits
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
+    assert Cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 7
+    cap = _FakeShellProcess.captured
+    assert cap["binary"] == "wb:l/Shell-Seg"
+    assert cap["arg_str"] == "dir work:"
+    assert cap["cwd"] == "root:"
+    # running a command through the shell does not read the startup file
+    assert cap["shell_from"] is None
+    assert cap["shell_exit"] is True
+    assert len(calls) == 1
+    tag_list.free()
+
+    # a NULL command opens an interactive shell using the configured startup
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
+    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 7
+    cap = _FakeShellProcess.captured
+    assert cap["arg_str"] == ""
+    assert cap["shell_from"] == "work:startup"
+    assert cap["shell_exit"] is False
+    tag_list.free()
+
+
+def lib_dos_cli_user_shell_cmd_stream_test(monkeypatch):
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    ctx.mem = mem
+    fm = _RedirFileMgr()
+    fm.by_b[0x44] = "CMDSTREAM"
+    fm.by_b[0x55] = "OUT"
+    dos = SimpleNamespace(file_mgr=fm)
+
+    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(Cli, "run_sub_process", lambda sched, runner, proc: 0)
+
+    name = alloc.alloc_cstr("CONSOLE:")
+    tag_list = TagList.alloc(
+        alloc,
+        (DosTag.SYS_UserShell, 1),
+        (DosTag.SYS_CmdStream, 0x44),
+        (DosTag.SYS_Output, 0x55),
+        (DosTag.SYS_InName, name.addr),
+    )
+    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 0
+    cap = _FakeShellProcess.captured
+    # SYS_CmdStream becomes the shell's command file, SYS_Output its output
+    assert cap["cmd_stream_fh"] == "CMDSTREAM"
+    assert cap["output_fh"] == "OUT"
+    # an openable SYS_InName (CONSOLE:) becomes the shell's input
+    assert cap["input_fh"] is not None
+    tag_list.free()
+    alloc.free_cstr(name)
+
+    # a window-spec SYS_InName (CON:0/...) cannot be opened: inherit the input
+    fm.fail = {"CON:0/50//130/Shell/CLOSE"}
+    name = alloc.alloc_cstr("CON:0/50//130/Shell/CLOSE")
+    tag_list = TagList.alloc(
+        alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_InName, name.addr)
+    )
+    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 0
+    assert _FakeShellProcess.captured["input_fh"] is None
+    tag_list.free()
+    alloc.free_cstr(name)
+
+
+def lib_dos_cli_user_shell_flag_zero_test(monkeypatch):
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr())
+    built = {"shell": False, "bin": False}
+
+    class _FakeShellProcess:
+        def __init__(self, *a, **k):
+            built["shell"] = True
+
+    class _FakeBinProcess:
+        def __init__(self, *a, **k):
+            built["bin"] = True
+            self.ok = True
+
+    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(Cli, "BinProcess", _FakeBinProcess)
+    monkeypatch.setattr(Cli, "run_sub_process", lambda sched, runner, proc: 0)
+
+    # SYS_UserShell=0 is not a user shell request: the normal binary path runs
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 0))
+    assert Cli.system_tag_list(dos, ctx, "dir", tag_list) == 0
+    assert built == {"shell": False, "bin": True}
+    tag_list.free()
+
+
+def lib_dos_cli_user_shell_native_run_test(monkeypatch):
+    # the shell's Run/Execute built-ins call SystemTagList with SYS_UserShell
+    # and a hand-crafted SYS_Input handle (no NewCLI tags). Those must run
+    # through the *current* shell, not open a new shell process: the new-shell
+    # predicate must be False even though SYS_UserShell is set.
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Input, 0x99))
+    # a plain (non-shell) caller always gets a new shell
+    assert Cli._user_shell_requested(tag_list) is True
+    assert Cli._new_shell_launch(ctx, tag_list) is True
+    # a native shell caller with only a SYS_Input handle runs through the
+    # current shell instead
+    ctx.process = SimpleNamespace(is_native_shell=lambda: True)
+    assert Cli._new_shell_launch(ctx, tag_list) is False
+    tag_list.free()
+
+    # any NewCLI/NewShell tag makes a native shell open a new shell process
+    for tag in (DosTag.SYS_Asynch, DosTag.SYS_CmdStream, DosTag.SYS_InName):
+        tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (tag, 1))
+        assert Cli._new_shell_launch(ctx, tag_list) is True
+        tag_list.free()
+    # no tag list is never a user-shell request
+    assert Cli._new_shell_launch(ctx, None) is False
+
+
+def lib_dos_cli_user_shell_native_newcli_test(monkeypatch):
+    # the same caller *with* a NewCLI tag (SYS_Asynch) opens a new shell
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    ctx.process = SimpleNamespace(is_native_shell=lambda: True, cwd="root:")
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr(), child_procs={})
+
+    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Asynch, 1))
+    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 0
+    assert _FakeShellProcess.captured["binary"] == "wb:l/Shell-Seg"
+    assert ctx.scheduler.added == ["SHELL_TASK"]
+    tag_list.free()
+
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr(), child_procs={})
+
+    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Asynch, 1))
+    # SYS_Asynch returns immediately (0 = success) without blocking
+    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 0
+    # the shell process is registered for child_proc_event and scheduled
+    assert isinstance(dos.child_procs["SHELL_TASK"], _FakeShellProcess)
+    assert ctx.scheduler.added == ["SHELL_TASK"]
+    tag_list.free()
+
+
+def lib_dos_cli_user_shell_no_scheduler_test(monkeypatch):
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    ctx.scheduler = None
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr(), child_procs={})
+
+    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Asynch, 1))
+    # without a scheduler the async request cannot be honored
+    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 10
+    assert dos.child_procs == {}
     tag_list.free()

@@ -170,6 +170,16 @@ def mode_shell_process_args_unmappable_shell_from_test():
 # ----- process construction -----
 
 
+class _FakeDosCtx:
+    """records the shell config ShellMode publishes for new-CLI support"""
+
+    def __init__(self):
+        self.shell_config = None
+
+    def set_shell_config(self, shell_bin=None, shell_from=None, shell_exit=False):
+        self.shell_config = (shell_bin, shell_from, shell_exit)
+
+
 def mode_shell_make_process_test(monkeypatch):
     built = []
 
@@ -192,10 +202,12 @@ def mode_shell_make_process_test(monkeypatch):
     mode = ShellMode()
     mode.shell_from = "wb:startup"
     mode.shell_exit = True
-    dos_ctx = SimpleNamespace()
+    dos_ctx = _FakeDosCtx()
     proc = mode.make_process(dos_ctx, "wb:l/Shell-Seg", "", 8192, "root:")
     assert isinstance(proc, _FakeShellProcess)
     assert built == [(dos_ctx, "wb:l/Shell-Seg", "", 8192, "root:", "wb:startup", True)]
+    # the shell config is published so a command can open a new shell
+    assert dos_ctx.shell_config == ("wb:l/Shell-Seg", "wb:startup", True)
 
 
 def mode_shell_make_process_default_shell_from_test(monkeypatch):
@@ -207,5 +219,5 @@ def mode_shell_make_process_default_shell_from_test(monkeypatch):
 
     monkeypatch.setattr("amitools.vamos.mode.shell.ShellProcess", _FakeShellProcess)
     mode = ShellMode()
-    mode.make_process(SimpleNamespace(), "wb:l/Shell-Seg", "", 8192, "root:")
+    mode.make_process(_FakeDosCtx(), "wb:l/Shell-Seg", "", 8192, "root:")
     assert built == [(SHELL_FROM_DEFAULT, False)]

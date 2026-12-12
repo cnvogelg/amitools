@@ -102,6 +102,7 @@ release. There is no separate `C/` drawer on the Extras disks.
 | `MakeLink` | makelink 47.1 (28.11.2019) | Workbench 3.2, C/ | `f1d8d6e57c3942cc61a6603038084abc1d3652e1` |
 | `MD5Sum` | MD5Sum 47.21 (16.3.2024) | 3.2.3 update, C/MD5Sum.Z | `7a34420776012dbbc7bd655cd032def6bdab9b82` |
 | `Mount` | mount 47.2 (24.5.2020) | Workbench 3.2, C/ | `2d0a52eea75b0014ec88303947ebebf658e50a2d` |
+| `NewCLI` | cli 47.2 (28.12.2019) | Workbench 3.2, System/CLI | `4b60a89223dd1b23669b80c303c35325e32e3cc0` |
 | `Owner` | owner 47.2 (10.12.2022) | 3.2.3 update, C/Owner.Z | `54bafce8ee40e8bafa6dd3f11215cd1063745ecf` |
 | `Protect` | protect 47.5 (11.4.2020) | Workbench 3.2, C/ | `9b26a63513e5b8c9ec1c2408e8d079c9b7b1040f` |
 | `Relabel` | relabel 47.2 (7.1.2020) | Workbench 3.2, C/ | `b1ddad5f18df7c6abb81e77d17ee6159cccf4bf6` |
@@ -125,7 +126,10 @@ release. There is no separate `C/` drawer on the Extras disks.
 | `WBLoad` | wbload 47.1 (28.11.2019) | Workbench 3.2, C/ | `12aceb32c2125442f6a5f6322c17fdbf6c8798fb` |
 | `Which` | which 45.2 (30.12.2019) | Workbench 3.2, C/ | `408453c504fdcad87cf9b827ab672effe50d21b6` |
 
-Total: **58** commands.
+Total: **59** commands.
+
+`NewCLI` is the NewCLI command; AmigaOS ships it as `System/CLI` (the
+Workbench tool), so `extract-cli.py` stores it as `C/NewCLI`.
 
 ## Tests
 
@@ -147,6 +151,11 @@ it a script on stdin, so several commands run inside one session (command
 search path, `RunCommand`, the prompt and the shell's error handling). It
 skips when either the shell seg or the commands are missing.
 
+`cli_newcli.py` also runs the real shell and has it invoke `NewCLI`, which
+opens a *second* shell through `SystemTagList(..., SYS_UserShell, SYS_Asynch,
+SYS_CmdStream=...)`; the new shell reads `S:Shell-Startup` (or `NIL:` when it
+is absent) and runs it.
+
 ## Status under vamos
 
 The table below is kept in sync with `cli_*.py`. "works" means the
@@ -165,6 +174,7 @@ in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).
 | `WBInfo` | works (the Workbench info window is stubbed; `FILE=`/`DRAWER=` complete) |
 | `Relabel` | works (rc `0`); a hostfs volume's name is not persisted |
 | `Break` | works (error path); breaking a real task needs a shell session |
+| `NewCLI` | works (opens a second shell; `SYS_UserShell`/`SYS_Asynch`/`SYS_CmdStream`) |
 | `Protect` (set) | works |
 | `Protect` (no flags) | works (clears the owner bits; `Protect` has no display mode) |
 | `Search` | works (matches case-insensitively) |

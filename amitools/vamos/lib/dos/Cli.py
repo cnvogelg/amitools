@@ -49,7 +49,12 @@ from .Error import (
     ERROR_NOT_IMPLEMENTED,
     ERROR_OBJECT_WRONG_TYPE,
 )
-from .Process import BinProcess
+from .Process import (
+    SHELL_FROM_DEFAULT,
+    SHELL_SEG_DEFAULT,
+    BinProcess,
+    ShellProcess,
+)
 from .Var import copy_local_vars, free_local_vars
 from .ucli import CLI_EXTENDED_VERSION
 
@@ -1291,6 +1296,25 @@ def _read_handle_command(mem, b_addr):
     return bytes(data).decode("latin-1")
 
 
+def _open_in_name(dos, ctx, name_ptr):
+    """open the console named by ``SYS_InName`` for a new shell (or ``None``)
+
+    The AmigaDOS console is a device, so only an openable name (``CONSOLE:``,
+    ``*``) yields a handle.  ``C:NewCLI`` passes a full window specification
+    (``CON:0/50/...``) that vamos cannot map to a window yet (Slice 6); the new
+    shell then falls back to the caller's console.
+    """
+    if not name_ptr:
+        return None
+    name = ctx.mem.r_cstr(name_ptr)
+    if not name:
+        return None
+    fh = dos.file_mgr.open(None, name, "r")
+    if fh is None:
+        log_dos.info("SystemTagList: SYS_InName '%s' not openable, using console", name)
+    return fh
+
+
 # ----- run code/processes in the caller's task -----
 
 
@@ -1457,8 +1481,142 @@ def run_sub_command(
         new_stack.free()
 
 
+# ----- user shell (NewCLI/NewShell) -----
+
+
+def _user_shell_requested(tag_list):
+    """TRUE when the caller asked to run the command through a shell.
+
+    ``SystemTagList(cmd, SYS_UserShell=TRUE)`` runs ``cmd`` through the user's
+    shell (RKRM DOS "Processes"); ``C:NewCLI``/``C:NewShell`` pass a NULL
+    command plus ``SYS_CmdStream`` instead.
+    """
+    if tag_list is None:
+        return False
+    tag = tag_list.find_tag(DosTag.SYS_UserShell)
+    return tag is not None and tag.get_data() != 0
+
+
+# the NewCLI/NewShell-only tags: their presence means the caller wants a *new*
+# shell process, not a command run through the current shell
+_NEW_SHELL_TAGS = (DosTag.SYS_Asynch, DosTag.SYS_CmdStream, DosTag.SYS_InName)
+
+
+def _new_shell_launch(ctx, tag_list):
+    """TRUE when a ``SYS_UserShell`` request must open a *new* shell process.
+
+    A plain program has no shell to hand the command to, so it always gets a
+    new shell. A native shell only opens a new shell when the caller asks for
+    one explicitly: ``C:NewCLI``/``C:NewShell`` pass ``SYS_Asynch`` and/or
+    ``SYS_CmdStream``/``SYS_InName``. Its ``Run``/``Execute`` built-ins pass a
+    hand-crafted ``SYS_Input`` handle instead and are run through the current
+    shell (the native-shell branch of ``system_tag_list``).
+    """
+    if not ctx.process.is_native_shell():
+        return True
+    if tag_list is None:
+        return False
+    return any(tag_list.find_tag(tag) is not None for tag in _NEW_SHELL_TAGS)
+
+
+def _async_requested(tag_list):
+    """TRUE when the caller asked for a fire-and-forget process (SYS_Asynch)"""
+    if tag_list is None:
+        return False
+    tag = tag_list.find_tag(DosTag.SYS_Asynch)
+    return tag is not None and tag.get_data() != 0
+
+
+def _start_async_process(dos, ctx, proc):
+    """schedule a freshly created process and return at once (SYS_Asynch)
+
+    The process is freed by ``child_proc_event`` once its task has ended, the
+    same bookkeeping ``CreateNewProc`` uses for its children.
+    """
+    scheduler = getattr(ctx, "scheduler", None)
+    if scheduler is None:
+        log_dos.warning("SystemTagList: SYS_Asynch without a scheduler")
+        return 10  # RETURN_ERROR
+    task = proc.get_sched_task()
+    dos.child_procs[task] = proc
+    scheduler.add_task(task)
+    log_dos.info("SystemTagList: async process %s scheduled", proc)
+    return 0
+
+
+def _run_user_shell(dos, ctx, cmd, tag_list):
+    """start the shell seglist as a new process (``SYS_UserShell``)
+
+    The shell runs as its own AmigaDOS process, so with ``SYS_Asynch`` it can
+    outlive the caller -- that is how ``C:NewCLI`` opens a shell in the
+    background. Without ``SYS_Asynch`` the caller blocks until the shell has
+    exited, mirroring ``SystemTagList`` (RKRM DOS "Processes").
+    """
+    shell_bin = getattr(ctx, "shell_bin", None) or SHELL_SEG_DEFAULT
+    shell_from = getattr(ctx, "shell_from", SHELL_FROM_DEFAULT)
+    shell_exit = bool(getattr(ctx, "shell_exit", False))
+
+    # a command string is run through the shell and the shell then exits; a
+    # NULL command opens an interactive shell that reads the startup file
+    if cmd:
+        arg_str = cmd
+        shell_from = None
+        shell_exit = True
+    else:
+        arg_str = ""
+
+    input_fh = output_fh = cmd_stream_fh = None
+    if tag_list is not None:
+        intag = tag_list.find_tag(DosTag.SYS_Input)
+        if intag is not None:
+            input_fh = _lookup_fh(dos, intag.get_data())
+        outtag = tag_list.find_tag(DosTag.SYS_Output)
+        if outtag is not None:
+            output_fh = _lookup_fh(dos, outtag.get_data())
+        # SYS_CmdStream is the command file the new shell reads from
+        # (C:NewCLI FROM=); it becomes the shell's current input
+        cstag = tag_list.find_tag(DosTag.SYS_CmdStream)
+        if cstag is not None:
+            cmd_stream_fh = _lookup_fh(dos, cstag.get_data())
+        # SYS_InName names the console to open for the shell; vamos' console is
+        # the host tty, so only an openable name (e.g. "CONSOLE:"/"*") is used
+        # and an unsupported window spec falls back to the caller's input
+        if input_fh is None:
+            inname = tag_list.find_tag(DosTag.SYS_InName)
+            if inname is not None:
+                input_fh = _open_in_name(dos, ctx, inname.get_data())
+
+    proc = ShellProcess(
+        ctx,
+        shell_bin,
+        arg_str,
+        input_fh=input_fh,
+        output_fh=output_fh,
+        # the new shell gets its own lock on the caller's current dir (the mode
+        # creates it from the path, like CreateNewProc's absent NP_CurrentDir)
+        cwd=getattr(ctx.process, "cwd", None),
+        shell_from=shell_from,
+        shell_exit=shell_exit,
+        cmd_stream_fh=cmd_stream_fh,
+    )
+    if not proc.ok:
+        log_dos.warning("SystemTagList: can't open user shell '%s'", shell_bin)
+        return 10  # RETURN_ERROR
+
+    if _async_requested(tag_list):
+        return _start_async_process(dos, ctx, proc)
+    return run_sub_process(ctx.scheduler, ctx.runner, proc)
+
+
 def system_tag_list(dos, ctx, cmd, tag_list):
     log_dos.info("SystemTagList: cmd=%s tags=%s ctx=%s", cmd, tag_list, ctx)
+    # SYS_UserShell: run the command (or open a new CLI) through the shell
+    # seglist as its own process, even when the caller is a plain program.
+    # The shell's own Run/Execute built-ins also pass SYS_UserShell, but with
+    # a fake SYS_Input handle and no NewCLI tags: those run through the current
+    # shell via the native-shell branch below.
+    if _user_shell_requested(tag_list) and _new_shell_launch(ctx, tag_list):
+        return _run_user_shell(dos, ctx, cmd, tag_list)
     # cmd is at this point a full string of commands to execute.
     # If we're running from the Amiga shell, forward this to the shell
     # anyhow.
@@ -1806,14 +1964,28 @@ def do_shell_method_tag_list(dos, ctx, method, tags):
 
 
 def cli_init(dos, ctx, dp):
-    # Init style shells are not needed anymore
-    log_dos.error("CliInit: not supported/needed!")
+    """``CliInit()``: initialize the *boot* CLI (AROS private).
+
+    AmigaOS calls this with a NULL packet once, to start the initial boot
+    shell.  vamos builds its initial shell in shell mode instead, so this
+    entry point is never used; it stays a no-op for API completeness.
+    """
+    log_dos.info("CliInit: no boot CLI in vamos, ignored")
     return 0
 
 
 def cli_init_newcli(dos, ctx, dp):
-    # NewCLI style shells are not supported
-    log_dos.error("CliInitNewcli: not supported/needed!")
+    """``CliInitNewcli()``: initialize a shell process's CLI (dos.library V47).
+
+    A user shell calls this with its startup packet to fill in the CLI stream
+    fields (AROS ``internal_CliInitAny``).  vamos has already done that in
+    ``ShellProcess._setup_cli_input`` before the shell runs, and it presents a
+    Run-style packet (``dp_Res1 == 0``), so the supported shells call
+    ``CliInitRun`` instead; the BCPL shell reaches the same code through the
+    GV ``CliInit`` slot (``bcpl_runtime._cliinit``).  Kept as a no-op so a
+    shell that still calls it keeps the CLI vamos built.
+    """
+    log_dos.info("CliInitNewcli: CLI already built by ShellProcess, ignored")
     return 0
 
 

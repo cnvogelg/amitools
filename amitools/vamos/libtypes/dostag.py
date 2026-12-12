@@ -15,6 +15,11 @@ class DosTag(IntEnum):
     SYS_UserShell = SYS_Dummy + 4
     SYS_CustomShell = SYS_Dummy + 5
     SYS_Error = SYS_Dummy + 6
+    # +7 is reserved; SYS_CmdStream/SYS_InName are the NewCLI/NewShell tags
+    # (dos/dostags.h): SYS_CmdStream is the BPTR of the command file the new
+    # shell reads from, SYS_InName the console name to open for it.
+    SYS_CmdStream = SYS_Dummy + 8
+    SYS_InName = SYS_Dummy + 9
     SYS_ScriptInput = SYS_Dummy + 11
     SYS_Background = SYS_Dummy + 12
     SYS_CliNumPtr = SYS_Dummy + 13

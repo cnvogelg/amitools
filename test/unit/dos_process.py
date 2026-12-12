@@ -295,6 +295,12 @@ class _FakeFileMgr:
         self.nil_fh = _FakeFH(0x50)
         self.dup_fh = _FakeFH(0x60)
         self.opened = []
+        self.handles = {}
+        self.closed = []
+
+    def register(self, fh):
+        self.handles[fh.b_addr] = fh
+        return fh
 
     def open(self, lock, name, mode):
         self.opened.append((name, mode))
@@ -304,6 +310,13 @@ class _FakeFileMgr:
 
     def dup_input_handle(self, fh):
         return self.dup_fh
+
+    def get_by_b_addr(self, b_addr):
+        return self.handles.get(b_addr)
+
+    def close(self, fh):
+        self.closed.append(fh)
+        self.handles.pop(fh.b_addr, None)
 
 
 class _ShellCtx(_BinCtx):
@@ -428,6 +441,58 @@ def dos_shell_process_no_startup_configured_test():
         assert cli.cli_CurrentInput.aptr == 0x10 << 2
     finally:
         proc.free()
+        ctx.cleanup()
+
+
+def dos_shell_process_cmd_stream_test():
+    # SYS_CmdStream (C:NewCLI FROM=) is an already-open command file the shell
+    # reads instead of the configured startup file; the shell owns it and closes
+    # it on exit
+    cmd_fh = _FakeFH(0x30)
+    ctx = _ShellCtx(startup_fh=None)
+    ctx.file_mgr.register(cmd_fh)
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        shell_from="work:startup",
+        cmd_stream_fh=cmd_fh,
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        # the cmd stream wins: no startup file is opened
+        assert ctx.file_mgr.opened == []
+        assert cli.cli_CurrentInput.aptr == cmd_fh.mem.addr
+        # the shell packet mirrors the current input (dp_Arg4)
+        assert proc.shell_packet.dp_Arg4.val == cmd_fh.b_addr
+    finally:
+        proc.free()
+        # the shell closed the command stream it owned
+        assert ctx.file_mgr.closed == [cmd_fh]
+        assert proc.cmd_stream_fh is None
+        ctx.cleanup()
+
+
+def dos_shell_process_cmd_stream_not_tracked_test():
+    # a cmd stream the guest already closed is not closed a second time
+    cmd_fh = _FakeFH(0x30)
+    ctx = _ShellCtx(startup_fh=None)
+    # not registered with the file manager: it was closed by the caller
+    proc = ShellProcess(
+        ctx,
+        "root:shell-seg",
+        input_fh=ctx.input_fh,
+        output_fh=ctx.output_fh,
+        cmd_stream_fh=cmd_fh,
+    )
+    try:
+        cli = CLIStruct(ctx.mem, proc.get_cli_struct())
+        assert cli.cli_CurrentInput.aptr == cmd_fh.mem.addr
+    finally:
+        proc.free()
+        assert ctx.file_mgr.closed == []
+        assert proc.cmd_stream_fh is None
         ctx.cleanup()
 
 
