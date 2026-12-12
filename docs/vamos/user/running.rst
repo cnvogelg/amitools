@@ -284,13 +284,19 @@ Console key conversion
 ----------------------
 
 ``console.device`` supports opening unit -1 for ``RawKeyConvert`` without
-creating a console window. Its built-in US subset converts letters, digits,
-common punctuation, whitespace, Backspace, Return, Escape and Delete, with
-Shift, Caps Lock and Control qualifiers. It follows InputEvent chains, skips
-key releases and non-key events, and returns -1 on insufficient buffer space
-without writing beyond the supplied buffer. Output is not NUL-terminated.
+creating a console window. ``RawKeyConvert`` is a port of ``keymap.library``'s
+``MapRawKey`` (AROS ``rom/keymap``): it uses the built-in US keymap when the
+caller passes a NULL ``struct KeyMap`` and the caller's own keymap otherwise.
+It handles the plain, Shift, Alt and Control layers, Caps Lock, the
+``KCF_STRING`` function and cursor keys (which expand to their ANSI escape
+sequences, e.g. F1 is ``ESC 0 ~``), Alt/dead-key composition (through
+``ie_Prev1DownCode``/``ie_Prev2DownCode``, e.g. Alt+F then ``a`` gives
+``á``) and the keypad digits. It follows the ``InputEvent`` chain (which AROS
+``MapRawKey`` does not), skips key releases and non-key events, and returns -1
+on insufficient buffer space without writing beyond the supplied buffer.
+Output is not NUL-terminated.
 
-Window console units, console I/O, explicit KeyMap structures, Alt/dead-key
-composition, keypad digits and function/cursor escape sequences are not
-implemented. Unsupported maps and keys produce no converted bytes. This
+Window console units, console I/O beyond the ``CON:`` stream and the other
+``keymap.library`` vectors (``MapRawKey``/``MapANSI`` themselves) are not
+implemented; only the console.device ``RawKeyConvert`` entry point is. This
 service is independent of SDL, graphics and Intuition.

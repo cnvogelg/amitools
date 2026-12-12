@@ -134,7 +134,10 @@ Input and patterned fills
 ``ReportMouse`` and ``WFLG_REPORTMOUSE`` control application mouse-motion
 messages; menus continue to track the pointer independently. Raw-key messages
 carry an owned, zero-initialized previous-key buffer through ``IAddress`` until
-``ReplyMsg``. Dead-key composition and key history are not yet implemented.
+``ReplyMsg``. The buffer is not filled with the previous-key history, so
+dead-key composition through ``ie_Prev1DownCode``/``ie_Prev2DownCode`` is not
+available on Intuition messages (``console.device`` ``RawKeyConvert`` does
+compose dead keys).
 
 Monochrome ``RastPort.AreaPtrn`` fills honor JAM1, JAM2, complement, inverse
 video, plane masks and clipping. Patterns are anchored at the raster origin

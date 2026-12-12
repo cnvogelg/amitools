@@ -18,6 +18,7 @@ from amitools.vamos.machine.mock import MockMemory
         (0x20, 4, b"A"),
         (0x20, 5, b"A"),
         (0x20, 8, b"\x01"),
+        (0x20, 0x10, b"\xe6"),  # Alt+a: the diaeresis dead-key output
         (0x01, 1, b"!"),
         (0x01, 4, b"1"),
         (0x40, 0, b" "),
@@ -26,9 +27,12 @@ from amitools.vamos.machine.mock import MockMemory
         (0x44, 0, b"\r"),
         (0x45, 0, b"\x1b"),
         (0x46, 0, b"\x7f"),
-        (0xA0, 0, b""),
-        (0x20, 0x10, b""),
-        (0x50, 0, b""),
+        (0x50, 0, b"\x9b0~"),  # F1 is a KCF_STRING, not a single char
+        (0x0F, 0, b"0"),  # keypad digits
+        (0x1D, 0, b"1"),
+        (0x3F, 0, b"9"),
+        (0xA0, 0, b""),  # key release (0x80 prefix)
+        (0x78, 0, b""),  # code past the last key
     ],
 )
 def console_convert_key_test(code, qualifier, expected):
@@ -36,9 +40,11 @@ def console_convert_key_test(code, qualifier, expected):
     ctx.mem.w8(0x104, 1)
     ctx.mem.w16(0x106, code)
     ctx.mem.w16(0x108, qualifier)
-    ctx.mem.w_block(0x200, b"???")
-    assert ConsoleDevice().RawKeyConvert(ctx, 0x100, 0x201, 1, 0) == len(expected)
-    assert bytes(ctx.mem.r_block(0x200, 3)) == b"?" + (expected or b"?") + b"?"
+    sentinel = b"?" * 8
+    ctx.mem.w_block(0x200, sentinel)
+    length = max(len(expected), 1)
+    assert ConsoleDevice().RawKeyConvert(ctx, 0x100, 0x200, length, 0) == len(expected)
+    assert bytes(ctx.mem.r_block(0x200, 8)) == expected + sentinel[len(expected) :]
 
 
 @pytest.mark.parametrize("length", [0, 1, 2, 0xFFFFFFFF])
@@ -54,16 +60,54 @@ def console_chain_and_buffer_bounds_test(length):
     assert bytes(ctx.mem.r_block(0x200, 4)) == (b"?ab?" if length == 2 else b"????")
 
 
+def console_explicit_keymap_test():
+    # a caller-supplied struct KeyMap is used instead of the built-in one
+    ctx = SimpleNamespace(mem=MockMemory())
+    # lo key map types (0x20 = 'a' key -> KC_NOQUAL) and mapping ('Z' at the
+    # index keymaptype_table picks for no qualifier)
+    ctx.mem.w8(0x400 + 0x20, 0)
+    ctx.mem.w32(0x500 + 0x20 * 4, ord("Z"))
+    pointers = (0x400, 0x500, 0x600, 0x610, 0x620, 0x700, 0x7E0, 0x7E8)
+    for index, ptr in enumerate(pointers):
+        ctx.mem.w32(0x800 + index * 4, ptr)
+    ctx.mem.w8(0x104, 1)
+    ctx.mem.w16(0x106, 0x20)
+    ctx.mem.w_block(0x200, b"??")
+    assert ConsoleDevice().RawKeyConvert(ctx, 0x100, 0x200, 2, 0x800) == 1
+    assert bytes(ctx.mem.r_block(0x200, 2)) == b"Z?"
+
+
+def console_dead_key_composition_test():
+    # Alt+F selects the grave dead key; the following 'a' composes to a-acute
+    ctx = SimpleNamespace(mem=MockMemory())
+    ctx.mem.w8(0x104, 1)
+    ctx.mem.w16(0x106, 0x23)  # f
+    ctx.mem.w16(0x108, 0x10)  # LALT
+    ctx.mem.w8(0x124, 1)
+    ctx.mem.w16(0x126, 0x20)  # a
+    ctx.mem.w16(0x128, 0)
+    ctx.mem.w8(0x12A, 0x23)  # ie_Prev1DownCode = f
+    ctx.mem.w8(0x12B, 0x10)  # ie_Prev1DownQual = LALT
+    ctx.mem.w32(0x100, 0x120)
+    ctx.mem.w_block(0x200, b"??")
+    assert ConsoleDevice().RawKeyConvert(ctx, 0x100, 0x200, 2, 0) == 1
+    assert bytes(ctx.mem.r_block(0x200, 2)) == b"\xe1?"
+
+
 def console_unsupported_and_cyclic_events_test():
     ctx = SimpleNamespace(mem=MockMemory())
     lib = ConsoleDevice()
     assert lib.RawKeyConvert(ctx, 0, 0, 0, 0) == 0
+    # a non-RAWKEY event is skipped
     ctx.mem.w8(0x104, 2)
     assert lib.RawKeyConvert(ctx, 0x100, 0, 0, 0) == 0
+    # a zeroed explicit keymap maps nothing
     ctx.mem.w8(0x104, 1)
     ctx.mem.w16(0x106, 0x20)
     assert lib.RawKeyConvert(ctx, 0x100, 0, 1, 0x800) == 0
+    # output with a NULL buffer overflows
     assert lib.RawKeyConvert(ctx, 0x100, 0, 1, 0) == -1
+    # a cyclic event chain is refused
     ctx.mem.w32(0x100, 0x100)
     assert lib.RawKeyConvert(ctx, 0x100, 0x200, 10, 0) == -1
 
