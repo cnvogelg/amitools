@@ -173,7 +173,8 @@ in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).
 | `Ed`, `WBLoad` | works (argument check only; the real commands need a window) |
 | `WBInfo` | works (the Workbench info window is stubbed; `FILE=`/`DRAWER=` complete) |
 | `Relabel` | works (rc `0`); a hostfs volume's name is not persisted |
-| `Break` | works (error path); breaking a real task needs a shell session |
+| `Break` | works (reaches the current CLI, number `1`); a missing number is the error path |
+| `Status` | works (lists the running CLI process) |
 | `NewCLI` | works (opens a second shell; `SYS_UserShell`/`SYS_Asynch`/`SYS_CmdStream`) |
 | `Protect` (set) | works |
 | `Protect` (no flags) | works (clears the owner bits; `Protect` has no display mode) |
@@ -181,7 +182,6 @@ in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).
 | `LoadResource` | works (a missing name prints `ERROR_OBJECT_NOT_FOUND` and returns `20`) |
 | `Filenote` | **xfail** — the note is not readable back on hostfs |
 | `MakeLink` | **xfail** — cannot create a link |
-| `Status` | **xfail** — no CLI process table to list |
 | `Group`, `Owner` | **xfail** — hostfs returns `ERROR_NOT_IMPLEMENTED` |
 | `Mount` | **xfail** — needs `DEVS:MountList` |
 

@@ -79,7 +79,7 @@ helper modules. Inside the shell:
 
 .. code-block:: text
 
-    0.SYS:> hello world
+    1.SYS:> hello world
     Hello from hello!
     args: world
 
@@ -110,7 +110,7 @@ a small guaranteed set of helpers even without ``--resident-dir``. The first is
 
 .. code-block:: text
 
-    0.SYS:> vamos version
+    1.SYS:> vamos version
     0.9.2
 
 The second is ``Execute``: it runs a shell script (a file with the ``s``

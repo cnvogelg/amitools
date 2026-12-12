@@ -32,14 +32,14 @@ SHELL_SEG_46_10 = "Shell-Seg-46.10"
 SHELL_SEG_46_10_SHA1 = "8609de3b11da6b5d40d375a8d383fa2513316b28"
 SHELL_SEG_46_10_BIN = "{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_46_10)
 
-PROMPT = "\x0f0.SYS:> "
-PROMPT_ENDING = PROMPT + "PROCESS 0 ENDING"
+PROMPT = "\x0f1.SYS:> "
+PROMPT_ENDING = PROMPT + "PROCESS 1 ENDING"
 
 # the 1.3 shell is a BCPL program and has no built-in EndCLI: it runs the BCPL
 # C:EndCLI command, which ends it by setting cli_Background.  The shell then
 # leaves its prompt loop and prints its own BCPL wording for an interactive
 # CLI (the trailing NUL is part of the BCPL prompt output).
-SHELL_SEG_1_3_ENDING = "\x0f0.SYS:> \x00CLI process 0 ending"
+SHELL_SEG_1_3_ENDING = "\x0f1.SYS:> \x00CLI process 1 ending"
 
 # the return code the shell reports for its own "endcli" handling, per seg.
 SHELL_SEG_ENDCLI_RETCODE = {
@@ -80,7 +80,7 @@ def shell_seg_endcli_test(vrun):
     retcode, stdout, stderr = vrun.run_prog(
         vargs=["-x", "--shell-bin", SHELL_SEG_46_10_BIN], stdin=stdin
     )
-    assert stdout == ["\x0f0.SYS:> PROCESS 0 ENDING"]
+    assert stdout == ["\x0f1.SYS:> PROCESS 1 ENDING"]
     assert stderr == []
     assert retcode == 212
 
@@ -98,9 +98,9 @@ def shell_seg_proc_args_test(vrun, vamos):
     # suite/proc_args.py).
     arg_str = "" if vamos.flavor == "vc" else "\\n"
     assert stdout == [
-        '\x0f0.SYS:> a0:"' + arg_str + '"',
+        '\x0f1.SYS:> a0:"' + arg_str + '"',
         'in:"\\n"',
-        "\x0f0.SYS:> PROCESS 0 ENDING",
+        "\x0f1.SYS:> PROCESS 1 ENDING",
     ]
     assert stderr == []
     assert retcode == 212
@@ -179,9 +179,9 @@ def shell_seg_run_proc_args_test(vrun, vamos):
     # shell prints its final prompt afterwards.
     arg_str = "" if vamos.flavor == "vc" else "\\n"
     assert stdout == [
-        '\x0f0.SYS:> a0:"' + arg_str + '"',
+        '\x0f1.SYS:> a0:"' + arg_str + '"',
         'in:"endcli\\n"',
-        "\x0f0.SYS:> PROCESS 0 ENDING",
+        "\x0f1.SYS:> PROCESS 1 ENDING",
     ]
     assert stderr == []
     assert retcode == 212
@@ -268,7 +268,7 @@ def shell_seg_1_3_bcpl_command_test(vrun, tmp_path):
         timeout=5,
         extra_args=["-Vc:" + str(c_dir)],
     )
-    assert "\x0f0.SYS:> " in stdout
+    assert "\x0f1.SYS:> " in stdout
     assert "hello\n" in stdout
     assert stderr == ""
 

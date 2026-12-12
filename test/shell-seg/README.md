@@ -93,7 +93,7 @@ The 1.3 shell is a genuine BCPL program: its first long-word is a BCPL Global
 Vector init offset, so it needs the `dos.library` BCPL Global Vector, the
 BCPL call/return trampolines (`dl_A2`/`dl_A5`/`dl_A6`) and the BCPL runtime
 library in the GV. `vamos` now builds all of that: the shell runs through the
-BCPL call-in, prints its interactive prompt (`\x0f0.SYS:> `) and loads and
+BCPL call-in, prints its interactive prompt (`\x0f1.SYS:> `) and loads and
 runs BCPL `C:` commands through `RunCommand` (`GV[121]`), which binds the
 command's segments and enters its `START` through the BCPL call-in
 (`test/extra/shell_seg.py::shell_seg_1_3_bcpl_command_test`). The shell has no

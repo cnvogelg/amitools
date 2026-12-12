@@ -59,6 +59,9 @@ class ProcessBase(DosProcess):
         self.ctx = ctx
         self.bin_file = bin_file
         self.arg_str = arg_str
+        # CLI process table slot (FindCliProc/MaxCli), set once the process is
+        # fully built; None while it is still being set up or if it failed
+        self.cli_num = None
 
         if input_fh is None:
             input_fh = self.ctx.dos_lib.file_mgr.get_input()
@@ -99,8 +102,16 @@ class ProcessBase(DosProcess):
         self.init_cli_struct(input_fh, output_fh, self.bin_basename)
         self.init_task_struct(input_fh, output_fh)
         self.set_cwd()
+        # a loaded process is a CLI: it joins the CLI process table under its
+        # own number, which pr_TaskNum and FindCliProc() expose (RKRM AmigaDOS
+        # "Processes"; dos/dosextens.h: "CLI task number or zero if not a CLI")
+        self.cli_num = self.ctx.register_cli_proc(self)
+        self.proc.pr_TaskNum.val = self.cli_num
 
     def free(self):
+        if self.cli_num is not None:
+            self.ctx.unregister_cli_proc(self.cli_num)
+            self.cli_num = None
         self.free_environment()
         self.free_task_struct()
         self.free_cli_struct()

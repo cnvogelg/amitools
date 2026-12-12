@@ -41,9 +41,9 @@ SHELL_SEG = "{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_NAME)
 ENDCLI_RETCODE = 132
 
 # the shell prints the process number and current directory before each prompt
-PROMPT = "\x0f0.SYS:> "
-WORK_PROMPT = "\x0f0.work:> "
-PROMPT_ENDING = PROMPT + "PROCESS 0 ENDING"
+PROMPT = "\x0f1.SYS:> "
+WORK_PROMPT = "\x0f1.work:> "
+PROMPT_ENDING = PROMPT + "PROCESS 1 ENDING"
 
 _LIST_HEADER = re.compile(
     re.escape(PROMPT) + r'Directory "work:" on \w+ \d{2}-\w{3}-\d{2}'
@@ -332,7 +332,7 @@ def cli_shell_cd_test(vrun, tmp_path):
     assert stdout == [
         PROMPT + WORK_PROMPT + "hello",
         "world",
-        WORK_PROMPT + "PROCESS 0 ENDING",
+        WORK_PROMPT + "PROCESS 1 ENDING",
     ]
     assert stderr == []
     assert retcode == ENDCLI_RETCODE

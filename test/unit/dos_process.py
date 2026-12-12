@@ -205,6 +205,18 @@ class _BinCtx:
         )
         self.input_fh = _FakeFH(0x10)
         self.output_fh = _FakeFH(0x20)
+        # minimal CLI process table (the real one lives in DosLibCtx)
+        self.cli_procs = {}
+
+    def register_cli_proc(self, proc):
+        num = 1
+        while num in self.cli_procs:
+            num += 1
+        self.cli_procs[num] = proc
+        return num
+
+    def unregister_cli_proc(self, num):
+        self.cli_procs.pop(num, None)
 
     def cleanup(self):
         assert self.alloc.is_all_free()

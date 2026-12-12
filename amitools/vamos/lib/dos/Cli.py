@@ -1183,10 +1183,17 @@ def set_file_sys_task(dos, ctx, port):
 
 
 def find_cli_proc(ctx, num):
-    # Vamos has no process table with task numbers; report "not found"
-    # without touching IoErr (as the AmigaDOS call does)
-    log_dos.warning("FindCliProc(%d): no process table in vamos", num)
-    return 0
+    # FindCliProc() (RKRM autodoc "FindCliProc"): the Process of the CLI with
+    # this number, or NULL. The CLI process table is the DOS lib registry,
+    # keyed by the number the process carries in pr_TaskNum. Like the AmigaDOS
+    # call it leaves IoErr untouched.
+    if ctx is None:
+        return 0
+    proc = ctx.find_cli_proc(num)
+    if proc is None:
+        log_dos.info("FindCliProc(%d): no CLI with this number", num)
+        return 0
+    return proc.proc.addr
 
 
 def max_cli(ctx):

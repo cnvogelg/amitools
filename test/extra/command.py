@@ -185,7 +185,7 @@ def command_ram_gate_test(vrun):
 SHELL_SEG_DIR = "shell-seg"
 SHELL_SEG_NAME = "Shell-Seg-47.48"
 SHELL_SEG_RETCODE = 132
-PROMPT = "\x0f0.SYS:> "
+PROMPT = "\x0f1.SYS:> "
 
 
 def _check_shell_seg(vrun):
@@ -208,7 +208,7 @@ def _run_shell(vrun, stdin, resident_dir=None):
 def command_samples_hello_shell_test(vrun):
     """the hello sample runs as a resident command in the stock shell"""
     retcode, stdout, stderr = _run_shell(vrun, "hello\nendcli\n", COMMAND_DIR)
-    assert stdout == [PROMPT + "hello from hello", PROMPT + "PROCESS 0 ENDING"]
+    assert stdout == [PROMPT + "hello from hello", PROMPT + "PROCESS 1 ENDING"]
     assert stderr == []
     assert retcode == SHELL_SEG_RETCODE
 
@@ -219,7 +219,7 @@ def command_samples_args_shell_test(vrun):
     assert stdout == [
         PROMPT + "prog=args",
         "args=one two",
-        PROMPT + "PROCESS 0 ENDING",
+        PROMPT + "PROCESS 1 ENDING",
     ]
     assert stderr == []
     assert retcode == SHELL_SEG_RETCODE
@@ -228,12 +228,12 @@ def command_samples_args_shell_test(vrun):
 def command_samples_proxy_shell_test(vrun):
     """the proxy samples reach dos and exec from the shell"""
     retcode, stdout, stderr = _run_shell(vrun, "dosproxy\nendcli\n", COMMAND_DIR)
-    assert stdout == [PROMPT + "ioerr=123", "output=ok", PROMPT + "PROCESS 0 ENDING"]
+    assert stdout == [PROMPT + "ioerr=123", "output=ok", PROMPT + "PROCESS 1 ENDING"]
     assert stderr == []
     assert retcode == SHELL_SEG_RETCODE
 
     retcode, stdout, stderr = _run_shell(vrun, "execproxy\nendcli\n", COMMAND_DIR)
-    assert stdout == [PROMPT + "alloc=ok", PROMPT + "PROCESS 0 ENDING"]
+    assert stdout == [PROMPT + "alloc=ok", PROMPT + "PROCESS 1 ENDING"]
     assert stderr == []
     assert retcode == SHELL_SEG_RETCODE
 
@@ -241,7 +241,7 @@ def command_samples_proxy_shell_test(vrun):
 def command_samples_exit7_shell_test(vrun):
     """a command's non-zero exit code does not disturb the shell"""
     retcode, stdout, stderr = _run_shell(vrun, "exit7\nendcli\n", COMMAND_DIR)
-    assert stdout[-1].endswith("PROCESS 0 ENDING")
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
     assert retcode == SHELL_SEG_RETCODE
 
 
@@ -252,7 +252,7 @@ def command_resident_shell_error_test(vrun, tmp_path):
     )
     retcode, stdout, stderr = _run_shell(vrun, "boom\nendcli\n", str(tmp_path))
     # the shell survives the failing command and reaches its own endcli
-    assert stdout[-1].endswith("PROCESS 0 ENDING")
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
     assert retcode == SHELL_SEG_RETCODE
 
 
@@ -262,7 +262,7 @@ def command_resident_shell_error_test(vrun, tmp_path):
 def command_internal_vamos_version_test(vrun):
     """the built-in vamos command is available without any --resident-dir"""
     retcode, stdout, stderr = _run_shell(vrun, "vamos version\nendcli\n")
-    assert stdout == [PROMPT + get_amitools_version(), PROMPT + "PROCESS 0 ENDING"]
+    assert stdout == [PROMPT + get_amitools_version(), PROMPT + "PROCESS 1 ENDING"]
     assert stderr == []
     assert retcode == SHELL_SEG_RETCODE
 
@@ -271,7 +271,7 @@ def command_internal_vamos_unknown_test(vrun):
     """an unknown subcommand prints usage and does not end the shell"""
     retcode, stdout, stderr = _run_shell(vrun, "vamos bogus\nendcli\n")
     assert any("unknown subcommand 'bogus'" in line for line in stdout)
-    assert stdout[-1].endswith("PROCESS 0 ENDING")
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
     assert retcode == SHELL_SEG_RETCODE
 
 
@@ -284,7 +284,7 @@ def command_internal_disabled_test(vrun):
         stdin="vamos version\nendcli\n",
     )
     assert any("Unknown command" in line for line in stdout)
-    assert stdout[-1].endswith("PROCESS 0 ENDING")
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
     assert retcode == SHELL_SEG_RETCODE
 
 
@@ -296,6 +296,6 @@ def command_internal_collision_test(vrun, tmp_path):
         "    return 0\n"
     )
     retcode, stdout, stderr = _run_shell(vrun, "vamos version\nendcli\n", str(tmp_path))
-    assert stdout == [PROMPT + "user vamos", PROMPT + "PROCESS 0 ENDING"]
+    assert stdout == [PROMPT + "user vamos", PROMPT + "PROCESS 1 ENDING"]
     assert stderr == []
     assert retcode == SHELL_SEG_RETCODE

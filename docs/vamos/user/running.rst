@@ -50,7 +50,7 @@ Run vamos with the ``-x`` switch (a shortcut for ``-M shell``) to start a shell:
 .. code-block:: text
 
     vamos -x
-    0.SYS:>
+    1.SYS:>
 
 The shell seg is loaded from ``L:shell-seg`` by default; use ``--shell-bin`` to
 name it explicitly:

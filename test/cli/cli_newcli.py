@@ -44,8 +44,8 @@ SHELL_SEG = "{}:{}".format(SHELL_SEG_VOL, SHELL_SEG_NAME)
 # (see shell_seg.py / cli_shell.py)
 ENDCLI_RETCODE = 132
 
-PROMPT = "\x0f0.SYS:> "
-PROMPT_ENDING = PROMPT + "PROCESS 0 ENDING"
+PROMPT = "\x0f1.SYS:> "
+PROMPT_ENDING = PROMPT + "PROCESS 1 ENDING"
 
 
 def _add_shell_seg_volume(vrun):
@@ -90,7 +90,9 @@ def cli_newcli_startup_test(vrun, tmp_path):
     )
     # the new shell ran the startup file: the version appears on the console
     assert get_amitools_version() in stdout
-    assert PROMPT_ENDING in stdout
+    # the outer shell (CLI 1) and the new shell (CLI 2) both end
+    assert any(line.endswith(PROMPT_ENDING) for line in stdout)
+    assert any(line.endswith("\x0f2.SYS:> PROCESS 2 ENDING") for line in stdout)
     assert stderr == []
     assert retcode == ENDCLI_RETCODE
 
@@ -104,6 +106,8 @@ def cli_newcli_nil_test(vrun):
     """
     retcode, stdout, stderr = _run_newcli(vrun, "cli:C/NewCLI\nendcli\n")
     assert get_amitools_version() not in stdout
-    assert PROMPT_ENDING in stdout
+    # the outer shell (CLI 1) and the new shell (CLI 2) both end
+    assert any(line.endswith(PROMPT_ENDING) for line in stdout)
+    assert any(line.endswith("\x0f2.SYS:> PROCESS 2 ENDING") for line in stdout)
     assert stderr == []
     assert retcode == ENDCLI_RETCODE

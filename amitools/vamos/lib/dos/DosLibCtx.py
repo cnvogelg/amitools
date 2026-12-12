@@ -32,6 +32,11 @@ class DosLibCtx(LibCtx):
         self.shell_bin = SHELL_SEG_DEFAULT
         self.shell_from = SHELL_FROM_DEFAULT
         self.shell_exit = False
+        # the AmigaDOS CLI process table behind FindCliProc()/MaxCli(): the
+        # CLI processes (the main process and every shell opened with
+        # NewCLI/NewShell) keyed by their CLI number. RKRM AmigaDOS
+        # "Processes": each CLI process carries its number in pr_TaskNum.
+        self.cli_procs = {}
         # compat for process
         self.process = None
         self.exec_lib = None
@@ -62,3 +67,26 @@ class DosLibCtx(LibCtx):
         if process:
             assert isinstance(process, DosProcess)
         self.process = process
+
+    # ----- CLI process table (FindCliProc / MaxCli) -----
+
+    def alloc_cli_num(self):
+        """return the lowest free CLI number (1-based)"""
+        num = 1
+        while num in self.cli_procs:
+            num += 1
+        return num
+
+    def register_cli_proc(self, proc):
+        """add a CLI process to the table and return its CLI number"""
+        num = self.alloc_cli_num()
+        self.cli_procs[num] = proc
+        return num
+
+    def unregister_cli_proc(self, num):
+        """remove a CLI process from the table (on process exit)"""
+        self.cli_procs.pop(num, None)
+
+    def find_cli_proc(self, num):
+        """the CLI process with the given number, or None"""
+        return self.cli_procs.get(num)

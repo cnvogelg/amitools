@@ -160,10 +160,51 @@ def lib_dos_cli_find_and_max_test():
     lib = DosLibrary()
     lib.io_err = 17
 
+    # a NULL context has no CLI process table
     assert lib.FindCliProc(None, _long(MockMemory(), MockCPU(), REG_D1, 3)) == 0
     # FindCliProc does not touch IoErr
     assert lib.io_err == 17
     assert lib.MaxCli(None) == 256
+
+    # with a context the DOS lib registry is walked: FindCliProc returns the
+    # Process pointer of the CLI with this number, or NULL
+    proc = SimpleNamespace(proc=SimpleNamespace(addr=0x5000))
+    ctx = SimpleNamespace(find_cli_proc=lambda num: proc if num == 1 else None)
+    assert lib.FindCliProc(ctx, _long(MockMemory(), MockCPU(), REG_D1, 1)) == 0x5000
+    assert lib.FindCliProc(ctx, _long(MockMemory(), MockCPU(), REG_D1, 2)) == 0
+    assert lib.io_err == 17
+
+
+def lib_dos_cli_process_table_test():
+    from amitools.vamos.lib.dos.DosLibCtx import DosLibCtx
+
+    machine = Machine(use_labels=False)
+    try:
+        ctx = DosLibCtx(
+            machine, MemoryAlloc.for_machine(machine), None, None, None, None
+        )
+        assert ctx.cli_procs == {}
+        assert ctx.find_cli_proc(1) is None
+        assert ctx.alloc_cli_num() == 1
+
+        p1 = SimpleNamespace()
+        p2 = SimpleNamespace()
+        assert ctx.register_cli_proc(p1) == 1
+        assert ctx.register_cli_proc(p2) == 2
+        assert ctx.find_cli_proc(1) is p1
+        assert ctx.find_cli_proc(2) is p2
+        assert ctx.find_cli_proc(3) is None
+        # numbers are allocated lowest-first
+        assert ctx.alloc_cli_num() == 3
+
+        # a freed slot is reused
+        ctx.unregister_cli_proc(1)
+        assert ctx.find_cli_proc(1) is None
+        assert ctx.alloc_cli_num() == 1
+        # unregistering an unused number is a no-op
+        ctx.unregister_cli_proc(9)
+    finally:
+        machine.cleanup()
 
 
 def lib_dos_cli_execute_test():
