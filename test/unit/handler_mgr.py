@@ -155,7 +155,9 @@ def handler_mgr_protect_date_test(tmp_path):
     assert os.access(work / "f", os.R_OK)
     mgr.set_date("work:f", 1000000)
     assert os.path.getmtime(work / "f") == 1000000
-    mgr.set_comment("work:f", "ignored")
+    mgr.set_comment("work:f", "a note")
+    handler, lock = mgr.locate_object("work:f")
+    assert handler.examine_object(lock).comment == "a note"
 
 
 def handler_mgr_registry_test(tmp_path):

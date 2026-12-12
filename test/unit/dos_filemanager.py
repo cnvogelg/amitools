@@ -129,15 +129,22 @@ def dos_filemanager_create_protect_test():
     def set_protect(path, mask, cwd=None):
         calls.append(("prot", path, mask, cwd))
 
-    handler_mgr = SimpleNamespace(create_dir=create_dir, set_protect=set_protect)
+    def set_comment(path, comment, cwd=None):
+        calls.append(("comment", path, comment, cwd))
+
+    handler_mgr = SimpleNamespace(
+        create_dir=create_dir, set_protect=set_protect, set_comment=set_comment
+    )
     file_mgr = _make_file_mgr(handler_mgr)
     lock = SimpleNamespace(ami_path="work:")
 
     assert file_mgr.create_dir(lock, "work:d") == 0
     assert file_mgr.set_protection(lock, "work:f", 0) == 0
+    assert file_mgr.set_comment(lock, "work:f", "hi") == 0
     assert calls == [
         ("dir", "work:d", "work:"),
         ("prot", "work:f", 0, "work:"),
+        ("comment", "work:f", "hi", "work:"),
     ]
 
     def create_dir_error(path, cwd=None):

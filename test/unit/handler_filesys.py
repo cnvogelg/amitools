@@ -15,9 +15,11 @@ from amitools.vamos.handler import (
     MODE_NEWFILE,
     MODE_OLDFILE,
     MODE_READWRITE,
+    HandlerError,
     HandlerInfoData,
     HostFileSysHandler,
 )
+from amitools.vamos.path.syspath import HostFileSystem
 
 
 def make_handler(tmp_path, name="work", read_only=False):
@@ -57,15 +59,47 @@ def handler_filesys_protect_date_test(tmp_path):
     expect_error(205, h.set_date, "gone", 0)
 
 
-def handler_filesys_comment_ignored_test(tmp_path):
+def handler_filesys_comment_test(tmp_path):
     h, root = make_handler(tmp_path)
     (root / "f").write_bytes(b"x")
-    # a host file system cannot store Amiga comments: the call is accepted but
-    # nothing is kept
+    os.mkdir(root / "d")
+    (root / "d" / "g").write_bytes(b"y")
+    # a host file system has no comment field: the handler keeps the volume's
+    # comments in a sidecar store next to the volume root and reads them back
     h.set_comment("f", "hello")
+    h.set_comment("d/g", "world")
+    assert h.examine_object(h.locate_object("f")).comment == "hello"
+    assert h.examine_object(h.locate_object("d/g")).comment == "world"
+    # an empty comment clears the entry
+    h.set_comment("f", "")
     assert h.examine_object(h.locate_object("f")).comment == ""
-    # a missing object is silently ignored on the host
-    h.set_comment("gone", "hello")
+    # the sidecar store never shows up as a file of the volume
+    lock = h.locate_object("")
+    names = []
+    key = 0
+    while True:
+        try:
+            entry = h.examine_next(lock, key)
+        except HandlerError as e:
+            assert e.code == 232
+            break
+        names.append(entry.name)
+        key = entry.key
+    assert set(names) == {"f", "d"}
+    # a missing object is an error (RKRM SetComment)
+    expect_error(205, h.set_comment, "gone", "hello")
+
+
+def handler_filesys_comment_store_corrupt_test(tmp_path):
+    h, root = make_handler(tmp_path)
+    (root / "f").write_bytes(b"x")
+    store = root / HostFileSystem.COMMENT_STORE_NAME
+    # a corrupt or non-dict store is ignored: comments simply read as empty
+    store.write_text("{ not json")
+    assert h.examine_object(h.locate_object("f")).comment == ""
+    store.write_text("[1, 2]")
+    h2 = HostFileSysHandler("work", str(root))
+    assert h2.examine_object(h2.locate_object("f")).comment == ""
 
 
 def handler_filesys_rename_overwrite_test(tmp_path):

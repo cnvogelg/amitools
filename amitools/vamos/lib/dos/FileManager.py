@@ -275,6 +275,15 @@ class FileManager:
             log_file.info("can't set protection '%s': %s", ami_path, e)
             return e.code
 
+    def set_comment(self, lock, ami_path, comment):
+        cwd = lock.ami_path if lock is not None else None
+        try:
+            self.handler_mgr.set_comment(ami_path, comment, cwd=cwd)
+            return NO_ERROR
+        except HandlerError as e:
+            log_file.info("can't set comment '%s': %s", ami_path, e)
+            return e.code
+
     def create_dir(self, lock, ami_path):
         cwd = lock.ami_path if lock is not None else None
         try:

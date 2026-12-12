@@ -601,9 +601,13 @@ def set_protection(dos, ctx, name, mask):
 
 
 def set_comment(dos, ctx, name, comment):
-    # the typical unixoid file system does not implement this
-    log_dos.warning("SetComment: not implemented")
-    return DOSTRUE
+    lock = dos.get_current_dir(ctx)
+    dos.setioerr(ctx, dos.file_mgr.set_comment(lock, name, comment))
+    log_dos.info("SetComment: '%s' comment='%s': err=%s", name, comment, dos.io_err)
+    if dos.io_err == NO_ERROR:
+        return DOSTRUE
+    else:
+        return DOSFALSE
 
 
 def create_dir(dos, ctx, name):

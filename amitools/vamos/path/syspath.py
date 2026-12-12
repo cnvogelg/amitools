@@ -10,6 +10,7 @@ Naming: a "sys path" is a path in the host file system (e.g. ``/tmp/foo``)
 while an "ami path" is an AmigaDOS path (e.g. ``work:foo``).
 """
 
+import json
 import os
 import os.path
 import shutil
@@ -51,6 +52,12 @@ class HostFileSystem(object):
     explicit and allows substituting it later.
     """
 
+    # A host file system has no place for an AmigaDOS file comment, so the
+    # handler keeps the comments of a volume in a sidecar file next to the
+    # volume root. The name is hidden from directory listings so the store
+    # never shows up as a file of the volume.
+    COMMENT_STORE_NAME = ".vamos-comments.json"
+
     # ----- queries -----
 
     def is_file(self, sys_path):
@@ -63,7 +70,42 @@ class HostFileSystem(object):
         return os.path.exists(sys_path)
 
     def list_dir(self, sys_path):
-        return os.listdir(sys_path)
+        store = self.COMMENT_STORE_NAME
+        hidden = (store, store + ".tmp")
+        return [name for name in os.listdir(sys_path) if name not in hidden]
+
+    # ----- AmigaDOS file comments -----
+
+    def load_comments(self, store_path):
+        """read a volume's comment map (volume-relative path -> comment).
+
+        A missing, unreadable or corrupt store yields an empty map.
+        """
+        try:
+            with open(store_path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return data
+
+    def save_comments(self, store_path, comments):
+        """write a volume's comment map, dropping the store when it is empty.
+
+        The write goes through a temporary file and ``os.replace`` so a
+        concurrent reader never sees a half-written store.
+        """
+        if not comments:
+            try:
+                os.remove(store_path)
+            except OSError:
+                pass
+            return
+        tmp_path = store_path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(comments, fh, ensure_ascii=False)
+        os.replace(tmp_path, store_path)
 
     # ----- path handling -----
 

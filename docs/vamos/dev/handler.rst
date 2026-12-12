@@ -281,6 +281,11 @@ Built-in handlers
     case-insensitively. ``?ro`` mounts the volume read-only: reads work as
     usual, but every mutating action is refused with
     ``ERROR_WRITE_PROTECTED`` and the disk reports itself as write protected.
+    A host directory has no place for an AmigaDOS file comment, so the handler
+    keeps a volume's comments in a sidecar file (``.vamos-comments.json``) next
+    to the volume root; ``set_comment`` writes it (an empty comment clears the
+    entry) and ``examine``/``info`` read it back. The store is hidden from
+    directory listings, so it never shows up as a file of the volume.
 
 ``adfs`` -- ``AdfsHandler``
     An AmigaDOS file system (OFS/FFS or PFS3) inside an image file, through

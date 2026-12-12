@@ -120,6 +120,9 @@ class _HandlerMgr:
     def set_protect(self, path, mask, cwd=None):
         self._record("set_protect", path, mask, cwd)
 
+    def set_comment(self, path, comment, cwd=None):
+        self._record("set_comment", path, comment, cwd)
+
     def set_date(self, path, date, cwd=None):
         self._record("set_date", path, date, cwd)
 
@@ -592,6 +595,16 @@ def lib_dos_fileio_set_comment_test(env):
     name = _cstr(env.mem, env.cpu, REG_D1, BUF_ADDR, "work:f")
     comment = _cstr(env.mem, env.cpu, REG_D2, 0x480, "a comment")
     assert env.lib.SetComment(env.ctx, name, comment) == DOSTRUE
+    assert env.lib.io_err == 0
+    assert env.handler_mgr.calls == [("set_comment", "work:f", "a comment", None)]
+
+
+def lib_dos_fileio_set_comment_error_test(env):
+    env.handler_mgr.error = ERROR_OBJECT_NOT_FOUND
+    name = _cstr(env.mem, env.cpu, REG_D1, BUF_ADDR, "work:missing")
+    comment = _cstr(env.mem, env.cpu, REG_D2, 0x480, "a comment")
+    assert env.lib.SetComment(env.ctx, name, comment) == DOSFALSE
+    assert env.lib.io_err == ERROR_OBJECT_NOT_FOUND
 
 
 def lib_dos_fileio_set_protection_test(env):

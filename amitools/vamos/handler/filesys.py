@@ -78,6 +78,8 @@ class HostFileSysHandler(FileSystemHandler):
         # ``?ro`` marks the volume read-only: every mutating action is
         # refused with ``ERROR_WRITE_PROTECTED`` (see ``_check_writable``)
         self.read_only = bool(read_only)
+        # lazily loaded AmigaDOS comment map (volume-relative path -> comment)
+        self._comment_map = None
 
     # ----- helpers -----
 
@@ -112,6 +114,20 @@ class HostFileSysHandler(FileSystemHandler):
         fh.handler = self
         return fh
 
+    def _comment_store_path(self):
+        """host path of the sidecar file that keeps this volume's comments"""
+        return self.fs.join_path(self.root_path, HostFileSystem.COMMENT_STORE_NAME)
+
+    def _comments(self):
+        """the volume's comment map, loaded from the host once"""
+        if self._comment_map is None:
+            self._comment_map = self.fs.load_comments(self._comment_store_path())
+        return self._comment_map
+
+    def _get_comment(self, sys_path):
+        rel = self._rel_path(sys_path).lower()
+        return self._comments().get(rel, "")
+
     def _file_info(self, sys_path, name, key):
         try:
             st = self.fs.stat(sys_path)
@@ -137,6 +153,7 @@ class HostFileSysHandler(FileSystemHandler):
             blocks=blocks,
             date=st.st_mtime,
             key=key,
+            comment=self._get_comment(sys_path),
         )
 
     def _info_data(self, sys_path):
@@ -373,8 +390,22 @@ class HostFileSysHandler(FileSystemHandler):
 
     def set_comment(self, ami_path, comment):
         self._check_writable()
-        # the typical host file system does not store Amiga comments
-        log_handler.info("set_comment: '%s' ignored", ami_path)
+        sys_path = self._sys_path(ami_path)
+        if not self.fs.exists(sys_path):
+            raise HandlerError(ERROR_OBJECT_NOT_FOUND)
+        # the host has no comment field, so the handler keeps the volume's
+        # comments in a sidecar store next to the volume root (RKRM SetComment)
+        rel = self._rel_path(sys_path).lower()
+        comments = self._comments()
+        if comment:
+            comments[rel] = comment
+        else:
+            comments.pop(rel, None)
+        try:
+            self.fs.save_comments(self._comment_store_path(), comments)
+        except OSError:
+            raise HandlerError(ERROR_WRITE_PROTECTED)
+        log_handler.info("set_comment: '%s' -> '%s'", ami_path, comment)
 
     def set_date(self, ami_path, date):
         self._check_writable()
