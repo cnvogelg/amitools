@@ -281,11 +281,25 @@ Built-in handlers
     case-insensitively. ``?ro`` mounts the volume read-only: reads work as
     usual, but every mutating action is refused with
     ``ERROR_WRITE_PROTECTED`` and the disk reports itself as write protected.
-    A host directory has no place for an AmigaDOS file comment, so the handler
-    keeps a volume's comments in a sidecar file (``.vamos-comments.json``) next
-    to the volume root; ``set_comment`` writes it (an empty comment clears the
-    entry) and ``examine``/``info`` read it back. The store is hidden from
-    directory listings, so it never shows up as a file of the volume.
+
+    A host directory has no place for an AmigaDOS comment, a full protection
+    mask or an owner/group. Without ``?uaem`` the handler rejects what the host
+    cannot hold: ``set_comment`` and ``set_owner`` raise
+    ``ERROR_NOT_IMPLEMENTED``, ``set_protect`` accepts a mask only when the host
+    mode can represent it (the archive bit, the set-user-id bit and any special
+    bit the platform lacks are refused), and ``set_date`` sets the host mtime.
+
+    With ``?uaem`` the handler stores that metadata in a per-object
+    ``<name>.uaem`` sidecar next to the host object, using the FS-UAE format so
+    FS-UAE/WinUAE/Amiberry read the same files. The sidecar is authoritative
+    for the full protection mask and the owner/group, and ``set_date`` keeps
+    its timestamp in sync with the host mtime. Sidecars are created on demand
+    (only when there is metadata the host mode cannot hold) and are removed
+    again when the metadata is cleared; they move with their object on rename,
+    go away on delete, and never show up as files of the volume. A malformed
+    sidecar is ignored. The group/other/SUID bits and the owner ids, which the
+    FS-UAE record cannot carry, are kept in a ``#vamos`` second line that the
+    upstream readers ignore (they stop the comment at the first newline).
 
 ``adfs`` -- ``AdfsHandler``
     An AmigaDOS file system (OFS/FFS or PFS3) inside an image file, through

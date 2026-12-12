@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 from handler_contract import (
-    HandlerContract,
+    HostFileContract,
     expect_error,
 )
 from handler_decode import DecoderHarness
@@ -86,7 +86,7 @@ def env(tmp_path):
     return SimpleNamespace(kind="dospkt", h=make("work"), new_handler=make)
 
 
-class TestDosPktContract(HandlerContract):
+class TestDosPktContract(HostFileContract):
     pass
 
 

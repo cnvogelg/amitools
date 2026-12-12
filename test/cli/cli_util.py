@@ -110,9 +110,25 @@ def make_work_tree(work_dir):
     return work_dir
 
 
-def work_vargs(work_dir):
-    """vamos options exposing ``work_dir`` as the ``work:`` volume."""
-    return ["-Vwork:" + str(work_dir)]
+def work_vargs(work_dir, uaem=False):
+    """vamos options exposing ``work_dir`` as the ``work:`` volume.
+
+    ``uaem`` adds the ``?uaem`` option, so the volume keeps AmigaDOS comments,
+    protection masks and owner/group in ``<name>.uaem`` sidecars.
+    """
+    spec = "work:" + str(work_dir)
+    if uaem:
+        spec += "?uaem"
+    return ["-V" + spec]
+
+
+def uaem_owner(path):
+    """the ``(uid, gid)`` of a ``?uaem`` sidecar's ``#vamos`` extension line"""
+    for line in path.read_text().splitlines():
+        if line.startswith("#vamos"):
+            parts = line.split()
+            return int(parts[2]), int(parts[3])
+    raise AssertionError("no #vamos line in %s" % path)
 
 
 def assert_lines(stdout, patterns):

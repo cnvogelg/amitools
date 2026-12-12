@@ -155,9 +155,8 @@ def handler_mgr_protect_date_test(tmp_path):
     assert os.access(work / "f", os.R_OK)
     mgr.set_date("work:f", 1000000)
     assert os.path.getmtime(work / "f") == 1000000
-    mgr.set_comment("work:f", "a note")
-    handler, lock = mgr.locate_object("work:f")
-    assert handler.examine_object(lock).comment == "a note"
+    # a plain hostfs has no comment field (RKRM SetComment)
+    expect_error(236, mgr.set_comment, "work:f", "a note")
 
 
 def handler_mgr_registry_test(tmp_path):
@@ -207,6 +206,23 @@ def handler_mgr_bind_volume_read_only_test(tmp_path):
     assert handler.read_only is True
     # a mutating action is refused
     expect_error(223, handler.create_dir, "newdir")
+
+
+def handler_mgr_bind_volume_uaem_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    mgr2 = HandlerManager(pm)
+    volume = pm.get_vol_mgr().get_volume("work")
+    # ``?uaem`` reaches the hostfs factory and enables the metadata sidecars
+    volume.cfg["uaem"] = True
+    handler = mgr2.bind_volume(volume)
+    assert isinstance(handler, HostFileSysHandler)
+    assert handler.uaem is True
+    # a comment is stored in a sidecar next to the object
+    with open(str(work / "f"), "wb") as fh:
+        fh.write(b"x")
+    handler.set_comment("f", "hello")
+    assert (work / "f.uaem").exists()
+    assert handler.examine_object(handler.locate_object("f")).comment == "hello"
 
 
 def handler_mgr_bind_volume_type_test(tmp_path):

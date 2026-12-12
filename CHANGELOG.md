@@ -4,7 +4,7 @@
 
 ### vamos
 
-* `dos.library` `SetComment` is implemented (it was a no-op stub that never reached a handler) and the host file system stores a volume's AmigaDOS file comments, so a note set with `C:Filenote` round-trips: the host has no comment field, so `HostFileSysHandler` keeps the volume's comments in a sidecar file (`.vamos-comments.json`) next to the volume root, hidden from directory listings, and `Examine`/`ExInfo`/`List ... LFORMAT "%c"` read the comment back
+* `dos.library` `SetComment` is implemented (it was a no-op stub that never reached a handler) and a `hostfs` volume can now keep the AmigaDOS metadata a host directory cannot hold: a new `?uaem` option stores each object's comment, full protection mask and owner/group in a `<name>.uaem` sidecar next to it, using the FS-UAE format (so FS-UAE/WinUAE/Amiberry read the same files); the sidecar is authoritative, hidden from directory listings, created on demand, moved on rename and removed on delete, and the group/other/SUID bits and owner ids the FS-UAE record cannot carry are kept in a `#vamos` second line that the upstream readers ignore. Without `?uaem`, `SetComment`/`SetOwner` report `ERROR_NOT_IMPLEMENTED` and `SetProtect` rejects the flags the host mode cannot represent (the archive and set-user-id bits), so `C:Filenote`/`C:Owner`/`C:Group` round-trip on a `?uaem` volume and `List ... LFORMAT "%c"` reads the note back
 * a device a program mounts with `dos.library` `MakeDosEntry`/`AddDosEntry` (for example `C:Mount` from a `DEVS:MountList` entry) now has its `FileSysStartupMsg` chain (the startup message, its device-name BSTR and the `DosEnvec`) reclaimed when the DOS list is torn down, so the mount no longer leaks those blocks
 * the host file system now supports hard links (`dos.library` `MakeLink`): a hard link is created as a second host name for the target file (`os.link`), so `C:MakeLink` (whose default is a hard link) works on a host directory as well as a soft link, which is a host symlink
 * `console.device`'s `RawKeyConvert` is now a full port of `keymap.library`'s `MapRawKey` (AROS `rom/keymap`): a caller-supplied `struct KeyMap` is honored (a NULL one uses the built-in US keymap), function and cursor keys expand to their ANSI escape sequences, Alt/dead-key composition and the keypad digits work, and the `InputEvent` chain is still followed; the conversion tables and the built-in keymap are shared in `lib/console_keymap.py`
@@ -204,6 +204,7 @@
 
 * Added scheduler support for tasks, including CreateNewProc children and cycle-budgeted run_until_idle() (#255, #256, #257)
 * Added DOS variable support (#247) and Latin-1 console output (#237)
+* Amiga console output now converts the 8-bit ``CSI`` escape introducer to the 7-bit ``ESC [`` form on a terminal, so an Amiga program's screen/cursor/color sequences work on a modern UTF-8 terminal; redirected output keeps the original bytes (#166)
 * Added PROGDIR: path handling, NameFromFH(), SetVBuf(), and additional Exec, DOS, timer, and utility functions
 * Added RDB disk exposure, backend-routed scsi.device, expansion.library, and a minimal graphics.library
 * Fixed Exec list operations on uninitialized lists (#253)

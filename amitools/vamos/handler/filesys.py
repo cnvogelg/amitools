@@ -19,6 +19,7 @@ from .base import (
     ERROR_DIRECTORY_NOT_EMPTY,
     ERROR_INVALID_LOCK,
     ERROR_NO_MORE_ENTRIES,
+    ERROR_NOT_IMPLEMENTED,
     ERROR_OBJECT_EXISTS,
     ERROR_OBJECT_IN_USE,
     ERROR_OBJECT_NOT_FOUND,
@@ -37,6 +38,7 @@ from .base import (
     MODE_READWRITE,
 )
 from .protection import DosProtection
+from .uaem import UAEM_SUFFIX, UaemInfo, format_uaem, parse_uaem
 
 
 class HostFileSysLock(HandlerLock):
@@ -71,15 +73,17 @@ class HostFileSysFile(HandlerFile):
 class HostFileSysHandler(FileSystemHandler):
     """file system handler backed by a host directory tree"""
 
-    def __init__(self, name, root_path, file_system=None, read_only=False):
+    def __init__(self, name, root_path, file_system=None, read_only=False, uaem=False):
         super().__init__(name)
         self.root_path = root_path
         self.fs = file_system or HostFileSystem()
         # ``?ro`` marks the volume read-only: every mutating action is
         # refused with ``ERROR_WRITE_PROTECTED`` (see ``_check_writable``)
         self.read_only = bool(read_only)
-        # lazily loaded AmigaDOS comment map (volume-relative path -> comment)
-        self._comment_map = None
+        # ``?uaem`` stores a host object's AmigaDOS metadata (comment,
+        # protection mask, owner/group) in a ``<name>.uaem`` sidecar instead of
+        # rejecting what the host file system cannot hold
+        self.uaem = bool(uaem)
 
     # ----- helpers -----
 
@@ -114,19 +118,57 @@ class HostFileSysHandler(FileSystemHandler):
         fh.handler = self
         return fh
 
-    def _comment_store_path(self):
-        """host path of the sidecar file that keeps this volume's comments"""
-        return self.fs.join_path(self.root_path, HostFileSystem.COMMENT_STORE_NAME)
+    # ----- metadata sidecars -----
 
-    def _comments(self):
-        """the volume's comment map, loaded from the host once"""
-        if self._comment_map is None:
-            self._comment_map = self.fs.load_comments(self._comment_store_path())
-        return self._comment_map
+    def _uaem_path(self, sys_path):
+        """host path of the sidecar that keeps an object's metadata"""
+        return sys_path + UAEM_SUFFIX
 
-    def _get_comment(self, sys_path):
-        rel = self._rel_path(sys_path).lower()
-        return self._comments().get(rel, "")
+    def _load_uaem(self, sys_path):
+        """read an object's sidecar, or ``None`` if absent or malformed"""
+        path = self._uaem_path(sys_path)
+        if not self.fs.exists(path):
+            return None
+        try:
+            return parse_uaem(self.fs.read_bytes(path))
+        except OSError:
+            return None
+
+    def _write_uaem(self, sys_path, info):
+        """write an object's sidecar (its date follows the host mtime)"""
+        date = self.fs.stat(sys_path).st_mtime
+        data = format_uaem(info, date).encode("utf-8")
+        self.fs.write_bytes_atomic(self._uaem_path(sys_path), data)
+
+    def _remove_uaem(self, sys_path):
+        path = self._uaem_path(sys_path)
+        if self.fs.exists(path):
+            try:
+                self.fs.remove(path)
+            except OSError:
+                pass
+
+    def _save_uaem(self, sys_path, info):
+        """store the metadata only as far as the host cannot hold it
+
+        A sidecar is created on demand: when it would only repeat what the host
+        mode already represents (and there is no comment or owner) it is
+        removed instead of written. This keeps a plain host tree free of
+        sidecars while still round-tripping the full AmigaDOS metadata.
+        """
+        st = self.fs.stat(sys_path)
+        host_mask = DosProtection.from_host_mode(st.st_mode).mask
+        if info.comment or info.uid or info.gid or info.protect != host_mask:
+            data = format_uaem(info, st.st_mtime).encode("utf-8")
+            self.fs.write_bytes_atomic(self._uaem_path(sys_path), data)
+        else:
+            self._remove_uaem(sys_path)
+
+    def _current_uaem_info(self, sys_path):
+        """the metadata a sidecar starts with: whatever the host represents"""
+        st = self.fs.stat(sys_path)
+        protect = DosProtection.from_host_mode(st.st_mode).mask
+        return UaemInfo(protect=protect)
 
     def _file_info(self, sys_path, name, key):
         try:
@@ -145,6 +187,22 @@ class HostFileSysHandler(FileSystemHandler):
                 size = 0xFFFFFFFF
             blocks = (size + 511) // 512
         prot = DosProtection.from_host_mode(st.st_mode)
+        comment = ""
+        owner_uid = 0
+        owner_gid = 0
+        if self.uaem:
+            info = self._load_uaem(sys_path)
+            if info is not None:
+                # the sidecar is authoritative for the owner byte; the
+                # group/other bits come from its extension line, or from the
+                # host mode for a plain FS-UAE sidecar
+                if info.has_extra_line:
+                    prot = DosProtection(info.protect)
+                else:
+                    prot = DosProtection((info.protect & 0xFF) | (prot.mask & ~0xFF))
+                comment = info.comment
+                owner_uid = info.uid
+                owner_gid = info.gid
         return HandlerFileInfo(
             name=name,
             entry_type=entry_type,
@@ -153,7 +211,9 @@ class HostFileSysHandler(FileSystemHandler):
             blocks=blocks,
             date=st.st_mtime,
             key=key,
-            comment=self._get_comment(sys_path),
+            comment=comment,
+            owner_uid=owner_uid,
+            owner_gid=owner_gid,
         )
 
     def _info_data(self, sys_path):
@@ -358,6 +418,10 @@ class HostFileSysHandler(FileSystemHandler):
             if e.errno == errno.ENOTEMPTY:
                 raise HandlerError(ERROR_DIRECTORY_NOT_EMPTY)
             raise HandlerError(ERROR_OBJECT_IN_USE)
+        # only drop the sidecar once the object itself is gone, so a refused
+        # delete (e.g. a non-empty directory) keeps its metadata
+        if self.uaem:
+            self._remove_uaem(sys_path)
 
     def rename_object(self, old_path, new_path):
         self._check_writable()
@@ -369,6 +433,15 @@ class HostFileSysHandler(FileSystemHandler):
             self.fs.rename(old_sys_path, new_sys_path)
         except OSError:
             raise HandlerError(ERROR_OBJECT_IN_USE)
+        if self.uaem:
+            # the sidecar moves with its object (a stale target sidecar goes)
+            self._remove_uaem(new_sys_path)
+            old_meta = self._uaem_path(old_sys_path)
+            if self.fs.exists(old_meta):
+                try:
+                    self.fs.rename(old_meta, self._uaem_path(new_sys_path))
+                except OSError:
+                    pass
 
     def set_protect(self, ami_path, mask):
         self._check_writable()
@@ -376,6 +449,16 @@ class HostFileSysHandler(FileSystemHandler):
         if not self.fs.exists(sys_path):
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
         prot = DosProtection(mask)
+        if self.uaem:
+            # the sidecar keeps the full mask; the host mode is left untouched
+            info = self._load_uaem(sys_path) or self._current_uaem_info(sys_path)
+            info.protect = mask
+            info.has_extra_line = True
+            self._save_uaem(sys_path, info)
+            log_handler.info("set_protect: '%s' %s -> .uaem", ami_path, prot)
+            return
+        if not prot.is_host_representable():
+            raise HandlerError(ERROR_NOT_IMPLEMENTED)
         posix_mask = prot.to_host_mode() & ~self.fs.get_umask()
         log_handler.info(
             "set_protect: '%s' %s -> posix_mask=%03o",
@@ -390,22 +473,32 @@ class HostFileSysHandler(FileSystemHandler):
 
     def set_comment(self, ami_path, comment):
         self._check_writable()
+        if not self.uaem:
+            # the host has no comment field and there is no sidecar to store
+            # it in (RKRM SetComment)
+            raise HandlerError(ERROR_NOT_IMPLEMENTED)
         sys_path = self._sys_path(ami_path)
         if not self.fs.exists(sys_path):
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
-        # the host has no comment field, so the handler keeps the volume's
-        # comments in a sidecar store next to the volume root (RKRM SetComment)
-        rel = self._rel_path(sys_path).lower()
-        comments = self._comments()
-        if comment:
-            comments[rel] = comment
-        else:
-            comments.pop(rel, None)
-        try:
-            self.fs.save_comments(self._comment_store_path(), comments)
-        except OSError:
-            raise HandlerError(ERROR_WRITE_PROTECTED)
+        info = self._load_uaem(sys_path) or self._current_uaem_info(sys_path)
+        info.comment = comment
+        self._save_uaem(sys_path, info)
         log_handler.info("set_comment: '%s' -> '%s'", ami_path, comment)
+
+    def set_owner(self, lock, path, owner):
+        self._check_writable()
+        if not self.uaem:
+            # the host has no owner/group field and no sidecar to store it in
+            # (RKRM SetOwner)
+            raise HandlerError(ERROR_NOT_IMPLEMENTED)
+        sys_path = self._sys_path(path)
+        if not self.fs.exists(sys_path):
+            raise HandlerError(ERROR_OBJECT_NOT_FOUND)
+        info = self._load_uaem(sys_path) or self._current_uaem_info(sys_path)
+        info.uid = (owner >> 16) & 0xFFFF
+        info.gid = owner & 0xFFFF
+        self._save_uaem(sys_path, info)
+        log_handler.info("set_owner: '%s' -> %d/%d", path, info.uid, info.gid)
 
     def set_date(self, ami_path, date):
         self._check_writable()
@@ -413,6 +506,12 @@ class HostFileSysHandler(FileSystemHandler):
         if not self.fs.exists(sys_path):
             raise HandlerError(ERROR_OBJECT_NOT_FOUND)
         self.fs.utime(sys_path, (date, date))
+        # keep the FS-UAE timestamp of an existing sidecar in sync with the
+        # host mtime that the Amiga side reports
+        if self.uaem and self.fs.exists(self._uaem_path(sys_path)):
+            info = self._load_uaem(sys_path)
+            if info is not None:
+                self._write_uaem(sys_path, info)
 
     def create_dir(self, ami_path):
         self._check_writable()

@@ -531,6 +531,21 @@ class HandlerContract:
             assert callable(getattr(env.h, name, None)), name
 
 
+class HostFileContract(HandlerContract):
+    """contract for a handler backed by a plain host tree (no ``?uaem``).
+
+    A host file system has no comment field and, without the ``?uaem`` sidecar
+    option, nowhere to store one, so ``set_comment`` is reported as not
+    implemented (RKRM ``SetComment``). The transport wrappers around the host
+    handler (decoder, dospkt) inherit the same behavior.
+    """
+
+    def set_comment_test(self, env):
+        h = env.h
+        make_file(h, "f", b"x")
+        expect_error(236, h.set_comment, "f", "hello")
+
+
 def base_handler_unsupported_test():
     from amitools.vamos.handler import Handler
 

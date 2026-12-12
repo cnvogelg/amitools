@@ -86,6 +86,20 @@ path. Options that accept lists can be repeated or take comma-separated values.
 
         vamos -V system:/abs/path/to/system?ro myprog
 
+    A ``hostfs`` volume accepts ``?uaem`` to keep the AmigaDOS metadata a host
+    directory cannot hold: each object's comment, full protection mask and
+    owner/group is stored in a ``<name>.uaem`` sidecar next to it, in the
+    FS-UAE format (so FS-UAE, WinUAE and Amiberry can read the same files).
+    Without ``?uaem``, ``Filenote``/``Owner``/``Group`` report
+    ``ERROR_NOT_IMPLEMENTED`` and ``Protect`` rejects the flags the host mode
+    cannot represent (the archive and set-user-id bits). Sidecars are hidden
+    from directory listings and are created only when there is metadata to
+    store.
+
+    .. code-block:: text
+
+        vamos -V work:/abs/path/to/work?uaem myprog
+
     A volume whose source is a *file* is an ADFS image volume: the handler
     defaults to ``adfs`` and the file is not mapped to the host file system.
     The image is a raw floppy image (``.adf``), a hardfile (``.hdf``) or one

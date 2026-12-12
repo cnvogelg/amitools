@@ -12,7 +12,7 @@ Two layers are exercised:
 from types import SimpleNamespace
 
 import pytest
-from handler_contract import HandlerContract
+from handler_contract import HostFileContract
 
 from amitools.vamos.handler import (
     MODE_NEWFILE,
@@ -907,5 +907,5 @@ def env(tmp_path):
     return SimpleNamespace(kind="decoder", h=make("work"), new_handler=make)
 
 
-class TestDecoderContract(HandlerContract):
+class TestDecoderContract(HostFileContract):
     pass

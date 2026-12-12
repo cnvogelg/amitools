@@ -49,10 +49,15 @@ def hostfs_factory(name, path, cfg, file_system):
     """factory for a handler backed by a host directory tree
 
     ``?ro`` marks the volume read-only: mutating actions are refused with
-    ``ERROR_WRITE_PROTECTED``.
+    ``ERROR_WRITE_PROTECTED``. ``?uaem`` stores an object's comment, protection
+    mask and owner/group in a ``<name>.uaem`` sidecar next to the host object
+    instead of rejecting what the host file system cannot hold.
     """
     read_only = bool(cfg.get("ro", False)) if cfg else False
-    return HostFileSysHandler(name, path, file_system=file_system, read_only=read_only)
+    uaem = bool(cfg.get("uaem", False)) if cfg else False
+    return HostFileSysHandler(
+        name, path, file_system=file_system, read_only=read_only, uaem=uaem
+    )
 
 
 def nil_factory(name, path, cfg, file_system):

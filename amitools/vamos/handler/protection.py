@@ -31,6 +31,12 @@ class DosProtection:
     FIBF_OTR_WRITE = 1 << 14
     FIBF_OTR_READ = 1 << 15
 
+    # Set user id (bit 31, active high: 1 = enabled)
+    FIBF_SUID = 1 << 31
+
+    # the bits the host mode mapping cannot carry at all: the archive bit has
+    # no host counterpart, and the special bits are lost where the platform
+    # has no matching special mode
     flag_txt = "sparwed"
 
     def __init__(self, mask):
@@ -49,6 +55,27 @@ class DosProtection:
 
     def is_set(self, mask):
         return self.mask & mask == 0  # LO active
+
+    def is_host_representable(self):
+        """can this protection mask be stored in a host (POSIX) mode?
+
+        The archive bit has no host counterpart, the special bits need the
+        matching host special mode (absent on Windows), and the AmigaDOS set
+        user id bit has no mapping either. The delete bits follow the write
+        bits and are deliberately not rejected (see ``to_host_mode``).
+        """
+        m = self.mask
+        if m & self.FIBF_ARCHIVE:
+            return False
+        if m & self.FIBF_SUID:
+            return False
+        if m & self.FIBF_HOLD and not _S_ISUID:
+            return False
+        if m & self.FIBF_PURE and not _S_ISGID:
+            return False
+        if m & self.FIBF_SCRIPT and not _S_ISVTX:
+            return False
+        return True
 
     def set(self, mask):
         self.mask &= ~mask

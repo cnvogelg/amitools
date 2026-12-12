@@ -181,8 +181,8 @@ in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).
 | `Search` | works (matches case-insensitively) |
 | `LoadResource` | works (a missing name prints `ERROR_OBJECT_NOT_FOUND` and returns `20`) |
 | `MakeLink` | works (hard and soft; a soft link is a host symlink, a hard link a second host name) |
-| `Filenote` | works (set/clear a note; `List ... LFORMAT "%c"` reads it back) |
-| `Group`, `Owner` | works (a hostfs volume cannot store an owner/group, so the command reports `ERROR_NOT_IMPLEMENTED` and returns `20`) |
+| `Filenote` | works (set/clear a note; `List ... LFORMAT "%c"` reads it back; needs a `?uaem` volume) |
+| `Group`, `Owner` | works (a plain hostfs volume cannot store an owner/group, so the command reports `ERROR_NOT_IMPLEMENTED` and returns `20`; with a `?uaem` volume it stores them in the sidecar) |
 | `Mount` | works (mounts a device from a `DEVS:MountList` entry; the DOS list reclaims the startup chain) |
 
 ## Not covered

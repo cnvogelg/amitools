@@ -9,23 +9,32 @@ import os
 from types import SimpleNamespace
 
 import pytest
-from handler_contract import HandlerContract, expect_error, make_file, read_all
+from handler_contract import (
+    HandlerContract,
+    HostFileContract,
+    expect_error,
+    make_file,
+    read_all,
+)
 
 from amitools.vamos.handler import (
     MODE_NEWFILE,
     MODE_OLDFILE,
     MODE_READWRITE,
+    DosProtection,
     HandlerError,
     HandlerInfoData,
     HostFileSysHandler,
 )
-from amitools.vamos.path.syspath import HostFileSystem
 
 
-def make_handler(tmp_path, name="work", read_only=False):
+def make_handler(tmp_path, name="work", read_only=False, uaem=False):
     root = tmp_path / "root"
     root.mkdir()
-    return HostFileSysHandler(name, str(root), read_only=read_only), root
+    return (
+        HostFileSysHandler(name, str(root), read_only=read_only, uaem=uaem),
+        root,
+    )
 
 
 @pytest.fixture
@@ -43,8 +52,41 @@ def env(tmp_path):
     )
 
 
-class TestHostFsContract(HandlerContract):
+class TestHostFsContract(HostFileContract):
     pass
+
+
+class TestHostFsUaemContract(HandlerContract):
+    """the same contract with the ``?uaem`` metadata sidecars enabled"""
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        root = tmp_path / "work"
+        root.mkdir()
+        handler = HostFileSysHandler("work", str(root), uaem=True)
+        return SimpleNamespace(
+            kind="hostfs",
+            h=handler,
+            root=root,
+            new_handler=lambda name: HostFileSysHandler(name, str(root), uaem=True),
+        )
+
+    def set_comment_test(self, env):
+        h = env.h
+        make_file(h, "f", b"x")
+        # with ?uaem the comment is stored in the sidecar and read back
+        h.set_comment("f", "hello")
+        assert h.examine_object(h.locate_object("f")).comment == "hello"
+
+    def set_owner_test(self, env):
+        h = env.h
+        make_file(h, "f", b"x")
+        # the uid is the high 16 bits and the gid the low 16 bits (RKRM SetOwner)
+        h.set_owner(h.locate_object(""), "f", 0x12345678)
+        info = h.examine_object(h.locate_object("f"))
+        assert info.owner_uid == 0x1234
+        assert info.owner_gid == 0x5678
+        expect_error(205, h.set_owner, h.locate_object(""), "gone", 0)
 
 
 def handler_filesys_protect_date_test(tmp_path):
@@ -60,20 +102,44 @@ def handler_filesys_protect_date_test(tmp_path):
 
 
 def handler_filesys_comment_test(tmp_path):
+    # a plain hostfs has no comment field: with no ``?uaem`` sidecar there is
+    # nowhere to store a comment or an owner (RKRM SetComment / SetOwner)
     h, root = make_handler(tmp_path)
+    (root / "f").write_bytes(b"x")
+    expect_error(236, h.set_comment, "f", "hello")
+    expect_error(236, h.set_owner, h.locate_object(""), "f", 0x1234)
+
+
+def handler_filesys_protect_unmappable_test(tmp_path):
+    h, root = make_handler(tmp_path)
+    (root / "f").write_bytes(b"x")
+    # the archive bit has no host counterpart and the set-user-id bit has no
+    # mapping either: both are refused (RKRM SetProtect)
+    expect_error(236, h.set_protect, "f", DosProtection.FIBF_ARCHIVE)
+    expect_error(236, h.set_protect, "f", DosProtection.FIBF_SUID)
+    # a representable mask is applied to the host mode instead
+    h.set_protect("f", DosProtection.FIBF_WRITE)
+    assert not os.access(root / "f", os.W_OK)
+
+
+def handler_filesys_uaem_comment_test(tmp_path):
+    h, root = make_handler(tmp_path, uaem=True)
     (root / "f").write_bytes(b"x")
     os.mkdir(root / "d")
     (root / "d" / "g").write_bytes(b"y")
-    # a host file system has no comment field: the handler keeps the volume's
-    # comments in a sidecar store next to the volume root and reads them back
+    # with ?uaem the comment is kept in a ``<name>.uaem`` sidecar next to the
+    # object and read back (RKRM SetComment)
     h.set_comment("f", "hello")
     h.set_comment("d/g", "world")
     assert h.examine_object(h.locate_object("f")).comment == "hello"
     assert h.examine_object(h.locate_object("d/g")).comment == "world"
-    # an empty comment clears the entry
+    assert (root / "f.uaem").exists()
+    assert (root / "d" / "g.uaem").exists()
+    # an empty comment clears the metadata and drops the sidecar again
     h.set_comment("f", "")
     assert h.examine_object(h.locate_object("f")).comment == ""
-    # the sidecar store never shows up as a file of the volume
+    assert not (root / "f.uaem").exists()
+    # the sidecar never shows up as a file of the volume
     lock = h.locate_object("")
     names = []
     key = 0
@@ -90,16 +156,101 @@ def handler_filesys_comment_test(tmp_path):
     expect_error(205, h.set_comment, "gone", "hello")
 
 
-def handler_filesys_comment_store_corrupt_test(tmp_path):
-    h, root = make_handler(tmp_path)
+def handler_filesys_uaem_protect_test(tmp_path):
+    h, root = make_handler(tmp_path, uaem=True)
     (root / "f").write_bytes(b"x")
-    store = root / HostFileSystem.COMMENT_STORE_NAME
-    # a corrupt or non-dict store is ignored: comments simply read as empty
-    store.write_text("{ not json")
-    assert h.examine_object(h.locate_object("f")).comment == ""
-    store.write_text("[1, 2]")
-    h2 = HostFileSysHandler("work", str(root))
-    assert h2.examine_object(h2.locate_object("f")).comment == ""
+    # the sidecar keeps the full mask, including the bits a host mode cannot
+    # represent; the host mode is left untouched
+    mask = DosProtection.FIBF_ARCHIVE | DosProtection.FIBF_READ
+    h.set_protect("f", mask)
+    assert h.examine_object(h.locate_object("f")).protection == mask
+    assert (root / "f.uaem").exists()
+    assert os.access(root / "f", os.W_OK)
+    # a mask that only repeats the host mode needs no sidecar
+    host_mask = DosProtection.from_host_mode(os.stat(root / "f").st_mode).mask
+    h.set_protect("f", host_mask)
+    assert not (root / "f.uaem").exists()
+
+
+def handler_filesys_uaem_owner_test(tmp_path):
+    h, root = make_handler(tmp_path, uaem=True)
+    (root / "f").write_bytes(b"x")
+    # the uid is the high 16 bits and the gid the low 16 bits (RKRM SetOwner)
+    h.set_owner(h.locate_object(""), "f", 0x00010002)
+    info = h.examine_object(h.locate_object("f"))
+    assert info.owner_uid == 1
+    assert info.owner_gid == 2
+    assert (root / "f.uaem").exists()
+    # clearing the owner removes the sidecar again
+    h.set_owner(h.locate_object(""), "f", 0)
+    info = h.examine_object(h.locate_object("f"))
+    assert info.owner_uid == 0
+    assert info.owner_gid == 0
+    assert not (root / "f.uaem").exists()
+
+
+def handler_filesys_uaem_on_demand_test(tmp_path):
+    h, root = make_handler(tmp_path, uaem=True)
+    (root / "f").write_bytes(b"x")
+    # a fresh object has no metadata: no sidecar is created
+    assert not (root / "f.uaem").exists()
+    # re-applying the host's own protection stores nothing
+    host_mask = DosProtection.from_host_mode(os.stat(root / "f").st_mode).mask
+    h.set_protect("f", host_mask)
+    assert not (root / "f.uaem").exists()
+    # a comment forces a sidecar and clearing it removes it
+    h.set_comment("f", "note")
+    assert (root / "f.uaem").exists()
+    h.set_comment("f", "")
+    assert not (root / "f.uaem").exists()
+
+
+def handler_filesys_uaem_lifecycle_test(tmp_path):
+    h, root = make_handler(tmp_path, uaem=True)
+    (root / "a").write_bytes(b"A")
+    h.set_comment("a", "note")
+    assert (root / "a.uaem").exists()
+    # a rename moves the sidecar along with its object
+    h.rename_object("a", "b")
+    assert (root / "b").exists()
+    assert (root / "b.uaem").exists()
+    assert not (root / "a.uaem").exists()
+    assert h.examine_object(h.locate_object("b")).comment == "note"
+    # a delete removes the sidecar too
+    h.delete_object("b")
+    assert not (root / "b").exists()
+    assert not (root / "b.uaem").exists()
+    # a refused delete (a non-empty directory) keeps its metadata
+    os.mkdir(root / "d")
+    (root / "d" / "inner").write_bytes(b"x")
+    h.set_comment("d", "dir note")
+    expect_error(216, h.delete_object, "d")
+    assert (root / "d.uaem").exists()
+    assert h.examine_object(h.locate_object("d")).comment == "dir note"
+
+
+def handler_filesys_uaem_corrupt_test(tmp_path):
+    h, root = make_handler(tmp_path, uaem=True)
+    (root / "f").write_bytes(b"x")
+    # a malformed sidecar is ignored: the host mode and name still describe it
+    (root / "f.uaem").write_bytes(b"not a uaem record")
+    info = h.examine_object(h.locate_object("f"))
+    assert info.comment == ""
+    assert info.owner_uid == 0
+    assert info.owner_gid == 0
+    # and it is still hidden from the volume listing
+    lock = h.locate_object("")
+    names = []
+    key = 0
+    while True:
+        try:
+            entry = h.examine_next(lock, key)
+        except HandlerError as e:
+            assert e.code == 232
+            break
+        names.append(entry.name)
+        key = entry.key
+    assert names == ["f"]
 
 
 def handler_filesys_rename_overwrite_test(tmp_path):
