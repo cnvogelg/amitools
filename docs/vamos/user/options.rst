@@ -441,6 +441,23 @@ Libraries and devices
     The option is also available as the ``medium_mode`` key in the ``dos``
     config section.
 
+``--no-ctrl-signals``
+    Do not deliver the console break signals. By default, pressing ``Ctrl+C``,
+    ``Ctrl+D``, ``Ctrl+E`` or ``Ctrl+F`` on the console raises the matching
+    Amiga break signal (``SIGBREAKF_CTRL_C``/``D``/``E``/``F``) for the process
+    that is reading the console, in every mode. To do so the console takes over
+    the interactive input from the host terminal from the start (it keeps the
+    tty raw and runs its own line editor). With ``--no-ctrl-signals`` the old
+    behaviour is kept: the host terminal owns the input until medium mode is
+    used and ``Ctrl+C`` interrupts the host process (``vamos`` itself).
+
+    .. code-block:: text
+
+        vamos --no-ctrl-signals myprog
+
+    The option is also available as the ``ctrl_signals`` key (``on``/``off``)
+    in the ``dos`` config section.
+
 Every handler is reachable through its own packet port, so every file system
 volume -- a host directory or an in-memory ``ram`` volume -- has a DOS device
 entry with a matching handler port. Their capacity comes from the backing file

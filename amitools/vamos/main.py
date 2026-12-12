@@ -154,14 +154,25 @@ def main(
             log_main.error("path setup failed!")
             return error_code
 
-        # build file system handlers for the configured volumes
-        handler_mgr = build_handler_manager(
-            path_mgr, medium_mode=mp.get_dos_dict().dos.medium_mode
-        )
-
-        # setup scheduler
+        # setup scheduler (before the handlers: the console delivers a break
+        # key to the process that is reading the console)
         schedule_cfg = mp.get_schedule_dict().schedule
         scheduler = Scheduler.from_cfg(machine, schedule_cfg)
+
+        def console_break(signals):
+            """deliver a console break key to the process reading the console"""
+            task = scheduler.get_running_task()
+            if task is not None:
+                task.set_signal(signals, signals)
+
+        # build file system handlers for the configured volumes
+        dos_cfg = mp.get_dos_dict().dos
+        handler_mgr = build_handler_manager(
+            path_mgr,
+            medium_mode=dos_cfg.medium_mode,
+            ctrl_signals=dos_cfg.ctrl_signals,
+            break_handler=console_break,
+        )
 
         # a default runtime for m68k code execution after scheduling
         default_runtime = Runtime(machine, machine.scratch_end)

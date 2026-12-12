@@ -7,6 +7,7 @@ class DosParser(Parser):
             "dos": {
                 "globvec": True,
                 "medium_mode": True,
+                "ctrl_signals": True,
             }
         }
         arg_cfg = {
@@ -22,12 +23,20 @@ class DosParser(Parser):
                     help="disable the medium-mode console: SetMode(2) is "
                     "reported as unsupported so the shell stays cooked",
                 ),
+                "ctrl_signals": Argument(
+                    "--no-ctrl-signals",
+                    action="store_false",
+                    help="do not deliver the Ctrl+C/D/E/F console break "
+                    "signals to the process: Ctrl+C keeps interrupting the "
+                    "host process",
+                ),
             }
         }
         ini_trafo = {
             "dos": {
                 "globvec": "globvec",
                 "medium_mode": "medium_mode",
+                "ctrl_signals": "ctrl_signals",
             }
         }
         Parser.__init__(

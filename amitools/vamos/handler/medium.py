@@ -40,6 +40,7 @@ REPORT_SHIFT_TAB = 13  # Shift+TAB: iterate backwards through an expansion
 CTRL_A = 0x01
 CTRL_B = 0x02
 CTRL_C = 0x03
+CTRL_D = 0x04
 CTRL_E = 0x05
 CTRL_F = 0x06
 CTRL_H = 0x08
@@ -57,6 +58,21 @@ EOF_KEY = 0x1C
 BACKSPACE = 0x08
 DEL = 0x7F
 
+# The four console break keys raise the matching exec break signal for the
+# process reading the console (exec/tasks.h: SIGBREAKB_CTRL_C..CTRL_F). A real
+# console device does the same when the keys are typed.
+SIGBREAKF_CTRL_C = 1 << 12
+SIGBREAKF_CTRL_D = 1 << 13
+SIGBREAKF_CTRL_E = 1 << 14
+SIGBREAKF_CTRL_F = 1 << 15
+
+BREAK_SIGNALS = {
+    CTRL_C: SIGBREAKF_CTRL_C,
+    CTRL_D: SIGBREAKF_CTRL_D,
+    CTRL_E: SIGBREAKF_CTRL_E,
+    CTRL_F: SIGBREAKF_CTRL_F,
+}
+
 
 class MediumEditor:
     """a raw-tty line editor that emits medium-mode TAB Reports.
@@ -66,18 +82,27 @@ class MediumEditor:
     injects characters as if they had been typed (``ACTION_FORCE``); forced
     characters use the cooked editing semantics and never generate a report
     themselves, otherwise the shell's own replies would loop.
+
+    With a ``break_handler`` the four console break keys Ctrl+C/D/E/F raise the
+    matching Amiga break signal (``SIGBREAKF_CTRL_C/D/E/F``) for the reading
+    process; without one the old host behaviour is kept.
     """
 
-    def __init__(self, read, write, interrupt=None):
+    def __init__(self, read, write, interrupt=None, break_handler=None):
         # ``read(size)`` reads raw tty bytes (already ESC->CSI converted),
         # ``write(data)`` echoes to the tty
         self._read = read
         self._write = write
-        # called when Ctrl+C is pressed on the tty. A raw tty does not raise
-        # SIGINT by itself, so we signal the reading process. Forced input
-        # (ACTION_FORCE) never triggers it (the shell's own replies may use
-        # the same control bytes).
+        # called when Ctrl+C reaches the editor while the console does not own
+        # the break signals (--no-ctrl-signals): signal the host process like
+        # its tty would. Forced input (ACTION_FORCE) never triggers it (the
+        # shell's own replies may use the same control bytes).
         self._interrupt = interrupt if interrupt is not None else _raise_sigint
+        # called with the exec break signal mask for Ctrl+C/D/E/F. When set the
+        # editor raises the Amiga console break signals instead of the host
+        # interrupt; when None the old behaviour is kept (Ctrl+C interrupts the
+        # host process, Ctrl+D is a plain character, Ctrl+E/F are reserved).
+        self._break_handler = break_handler
         self._pending = bytearray()
         self._queue = bytearray()
         self._eof = False
@@ -200,15 +225,21 @@ class MediumEditor:
             else:
                 self._erase_line()
         elif b == CTRL_C:
-            # a real console raises a break for the reading process; a raw tty
-            # does not deliver SIGINT on its own, so signal it here. Forced
-            # input must not interrupt (the shell's replies reuse these bytes).
+            # a real console raises a break for the reading process. With a
+            # break handler we deliver SIGBREAKF_CTRL_C; without one the host
+            # process is interrupted as before. Forced input must not trigger
+            # it (the shell's replies reuse these bytes).
             if not forced:
                 self._erase_line()
-                self._interrupt()
-        elif b in (CTRL_E, CTRL_F):
-            # Ctrl+E/F signal the reading process; not emulated here
-            pass
+                self._raise_break(b)
+        elif b in (CTRL_D, CTRL_E, CTRL_F):
+            # with break signals enabled all four control keys raise the Amiga
+            # console break; otherwise Ctrl+D is a plain character and Ctrl+E/F
+            # stay reserved (no-op)
+            if not forced and self._break_handler is not None:
+                self._break_handler(BREAK_SIGNALS[b])
+            elif b == CTRL_D:
+                self._insert_bytes(bytes((b,)))
         elif b == CTRL_K:
             self._kill_to_end()
         elif b == CTRL_R:
@@ -228,6 +259,17 @@ class MediumEditor:
             self._eof = True
         else:
             self._insert_bytes(bytes((b,)))
+
+    def _raise_break(self, b):
+        """raise the break of control key ``b`` for the reading process
+
+        With break signals enabled the Amiga console break is delivered; else
+        the old behaviour (interrupt the host process) is kept.
+        """
+        if self._break_handler is not None:
+            self._break_handler(BREAK_SIGNALS[b])
+        else:
+            self._interrupt()
 
     def _process_csi(self, key, medium):
         body = key[1:]

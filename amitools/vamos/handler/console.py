@@ -11,6 +11,7 @@ import sys
 from .base import (
     ERROR_OBJECT_NOT_FOUND,
     MODE_NEWFILE,
+    SCREEN_MODE_COOKED,
     SCREEN_MODE_MEDIUM,
     SCREEN_MODE_RAW,
     DeviceLock,
@@ -38,22 +39,49 @@ class ConsoleStream:
     uses UTF-8. The DOS layer wraps it as an ordinary file object.
     """
 
-    def __init__(self, obj, direction, medium_mode=True, tty_state=None):
+    def __init__(
+        self,
+        obj,
+        direction,
+        medium_mode=True,
+        ctrl_signals=True,
+        break_handler=None,
+        tty_state=None,
+    ):
         self.obj = obj
         self.direction = direction  # "in" or "out"
         self.interactive = obj.isatty()
         # whether medium mode (SetMode(2)) is supported: when disabled it is
         # reported as unsupported so the shell stays cooked
         self.medium_mode = bool(medium_mode)
-        # the full medium console is engaged on demand: the first time the
-        # reader asks for medium mode the tty is taken over (kept raw and run
-        # through our own line editor). Until then the host tty owns echo and
-        # line editing.
+        # whether Ctrl+C/D/E/F raise the Amiga console break signals. When on,
+        # the interactive input is owned by our editor in every mode so the
+        # keys can be intercepted; when off the host tty keeps the input until
+        # medium mode is requested (the old behaviour).
+        self.ctrl_signals = bool(ctrl_signals)
+        # called with the exec break signal mask for Ctrl+C/D/E/F
+        self.break_handler = break_handler
+        # the full console is engaged either right away (ctrl_signals on, see
+        # below) or on demand, the first time the reader asks for medium mode.
+        # Once engaged the tty stays raw and our editor owns echo and line
+        # editing; until then the host tty owns them.
         self.full = False
         self.editor = None
         self.echo = None
         if self.interactive:
-            self.terminal = Terminal(obj, state=tty_state)
+            self.terminal = Terminal(
+                obj,
+                state=tty_state,
+                # the input console captures the signal keys so Ctrl+C/D/E/F
+                # reach the editor instead of the kernel turning Ctrl+C into
+                # SIGINT
+                capture_signals=self.ctrl_signals and direction == "in",
+            )
+            # with break signals on, take over the console input right away so
+            # Ctrl+C/D/E/F reach the editor instead of the host tty (which
+            # would turn Ctrl+C into SIGINT)
+            if direction == "in" and self.ctrl_signals:
+                self._engage_editor(medium=False)
         else:
             self.terminal = None
             # convert Latin-1 to UTF-8 for non-tty stdout if the host uses it
@@ -122,30 +150,37 @@ class ConsoleStream:
                 # medium mode is disabled: report it as unsupported so the
                 # reading shell falls back to the cooked console
                 return False
-            # The full medium console is engaged the first time the reader
-            # asks for medium mode (SetMode(2)). From then on the host tty
-            # stays raw and our editor owns echo and line editing for the rest
-            # of the console lifetime; the DOS mode only selects whether the
-            # editor emits TAB Reports (medium) or plain cooked editing
-            # (cooked). A program that never uses medium mode keeps the host
-            # tty's own cooked line editing.
-            self.full = True
-        if not self.full:
-            self.editor = None
-            return self.terminal.set_mode(mode)
-        # Full medium console: once engaged, the host tty stays raw and our
-        # editor owns echo and line editing for the whole console lifetime.
-        # The shell toggles the DOS mode (2 while reading, 0 while executing),
-        # so the mode only selects whether the editor emits TAB Reports.
+            # medium mode always engages the full console (raw tty + editor);
+            # the editor then emits TAB Reports
+            return self._engage_editor(medium=True)
         if mode == SCREEN_MODE_RAW:
             # a real raw read: hand the tty through without editing
             self.editor = None
             return self.terminal.set_mode(SCREEN_MODE_RAW)
+        # cooked (0)
+        if self.full:
+            # the full console is already engaged (medium was used before, or
+            # break signals forced it): the editor keeps editing but stops
+            # emitting TAB Reports
+            return self._engage_editor(medium=False)
+        # not engaged yet: the host tty owns echo and line editing
+        self.editor = None
+        return self.terminal.set_mode(SCREEN_MODE_COOKED)
+
+    def _engage_editor(self, medium):
+        """take over the tty (raw + line editor); return False if unsupported"""
+        if self.terminal is None:
+            return False
         if not self.terminal.set_mode(SCREEN_MODE_RAW):
             return False
         if self.editor is None:
-            self.editor = MediumEditor(self.terminal.read, self._echo_write)
-        self.editor.medium = mode == SCREEN_MODE_MEDIUM
+            self.editor = MediumEditor(
+                self.terminal.read,
+                self._echo_write,
+                break_handler=self.break_handler,
+            )
+        self.editor.medium = medium
+        self.full = True
         return True
 
     def _echo_write(self, data):
@@ -187,28 +222,37 @@ class ConsoleFile(HandlerFile):
 class ConsoleHandler(Handler):
     """device handler for ``CONSOLE:`` / ``*``"""
 
-    def __init__(self, name, medium_mode=True):
+    def __init__(self, name, medium_mode=True, ctrl_signals=True, break_handler=None):
         super().__init__(name, is_filesystem=False)
         # one stream per direction: all console opens share the tty state
         self._in = None
         self._out = None
         # whether SetMode(2) is supported (--no-medium-mode disables it)
         self._medium_mode = bool(medium_mode)
+        # whether Ctrl+C/D/E/F raise the Amiga console break signals
+        # (--no-ctrl-signals disables it)
+        self._ctrl_signals = bool(ctrl_signals)
+        # called with the exec break signal mask for Ctrl+C/D/E/F
+        self._break_handler = break_handler
         # one captured tty state shared by both directions so a restore always
         # returns to the original (cooked) mode
         self._tty_state = None
 
     def _input_stream(self):
         if self._in is None:
+            # capture the original (cooked) tty state before the stream takes
+            # the tty over for the break signals
+            if self._tty_state is None:
+                self._tty_state = get_tty_state(sys.stdin.buffer)
             self._in = ConsoleStream(
                 sys.stdin.buffer,
                 "in",
                 medium_mode=self._medium_mode,
+                ctrl_signals=self._ctrl_signals,
+                break_handler=self._break_handler,
                 tty_state=self._tty_state,
             )
             self._in.echo = self._echo
-            if self._tty_state is None:
-                self._tty_state = get_tty_state(sys.stdin.buffer)
         return self._in
 
     def _output_stream(self):

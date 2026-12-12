@@ -126,6 +126,31 @@ Pass ``--no-medium-mode`` (or set ``medium_mode=false`` in the ``dos`` config
 section) to turn medium mode off: the console then answers ``SetMode(2)`` as
 unsupported and the shell stays in the cooked console (see :doc:`options`).
 
+Break signals
+~~~~~~~~~~~~~
+
+Pressing ``Ctrl+C``, ``Ctrl+D``, ``Ctrl+E`` or ``Ctrl+F`` on the console raises
+the matching Amiga console break signal (``SIGBREAKF_CTRL_C``, ``..._D``,
+``..._E``, ``..._F``) for the process that is reading the console, exactly like
+a real console device. This happens in every mode, whether or not the program
+uses medium mode.
+
+A raw host terminal does not do this by itself: the kernel turns ``Ctrl+C`` into
+``SIGINT`` (which would interrupt ``vamos`` itself) and treats ``Ctrl+D`` as
+end-of-input. So while ``ctrl_signals`` is on (the default) the console takes
+over the interactive input from the start: it keeps the host terminal raw and
+runs its own line editor, which also does the cooked line editing and echo.
+Programs that never touch the console keep the host terminal untouched.
+
+Pass ``--no-ctrl-signals`` (or set ``ctrl_signals=off`` in the ``dos`` config
+section) to keep the old behaviour: the host terminal owns the input until
+medium mode is used, and ``Ctrl+C`` interrupts the host process (``vamos``
+itself) instead of signalling the emulated process.
+
+.. code-block:: text
+
+    vamos --no-ctrl-signals myprog
+
 Old AmigaDOS (BCPL) programs
 ----------------------------
 

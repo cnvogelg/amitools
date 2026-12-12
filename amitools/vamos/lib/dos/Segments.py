@@ -168,9 +168,25 @@ def add_segment(dos, ctx, name_ptr, seglist, system):
 
 
 def check_signal(dos, ctx, sigmask):
-    # THOR: Fixme. We really need to get the signal
-    # mask from the tty here.
-    return 0
+    """dos.library CheckSignal: return and clear the set break signals
+
+    The console raises ``SIGBREAKF_CTRL_C/D/E/F`` on the reading process when
+    the break keys are pressed (see the CONSOLE: handler); this is how a
+    program sees them. All signals in ``sigmask`` are cleared, like AmigaDOS.
+    """
+    process = ctx.process
+    if process is None:
+        return 0
+    get_sched_task = getattr(process, "get_sched_task", None)
+    if get_sched_task is None:
+        return 0
+    sched_task = get_sched_task()
+    mask = sigmask & 0xFFFFFFFF
+    got = sched_task.get_signal() & mask
+    if got:
+        sched_task.set_signal(0, got)
+    log_dos.info("CheckSignal(%08x) -> %08x", mask, got)
+    return got
 
 
 class SegmentsMixin:

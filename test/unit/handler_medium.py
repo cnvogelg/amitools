@@ -10,6 +10,10 @@ from amitools.vamos.handler.medium import (
     REPORT_SHIFT_UP,
     REPORT_TAB,
     REPORT_UP,
+    SIGBREAKF_CTRL_C,
+    SIGBREAKF_CTRL_D,
+    SIGBREAKF_CTRL_E,
+    SIGBREAKF_CTRL_F,
     MediumEditor,
 )
 
@@ -194,3 +198,47 @@ def medium_force_ctrl_c_does_not_interrupt_test():
     editor = MediumEditor(tty.read, tty.write, interrupt=lambda: calls.append(True))
     assert editor.feed(b"\x03") == 1
     assert calls == []
+
+
+def medium_break_signals_test():
+    # with a break handler the four console break keys raise the matching
+    # Amiga exec break signal for the reading process
+    calls = []
+    tty = _FakeTty(b"\x03\x04\x05\x06")
+    editor = MediumEditor(tty.read, tty.write, break_handler=calls.append)
+    assert _drain(editor) == b""
+    assert calls == [
+        SIGBREAKF_CTRL_C,
+        SIGBREAKF_CTRL_D,
+        SIGBREAKF_CTRL_E,
+        SIGBREAKF_CTRL_F,
+    ]
+    # Ctrl+C cancels the pending line, the others do not insert anything
+    assert bytes(editor.line) == b""
+
+
+def medium_break_cancels_line_test():
+    calls = []
+    tty = _FakeTty(b"junk\x03")
+    editor = MediumEditor(tty.read, tty.write, break_handler=calls.append)
+    assert _drain(editor) == b""
+    assert calls == [SIGBREAKF_CTRL_C]
+    assert bytes(editor.line) == b""
+
+
+def medium_force_break_does_not_signal_test():
+    # forced input (the shell's own replies) must never raise a break
+    calls = []
+    tty = _FakeTty(b"")
+    editor = MediumEditor(tty.read, tty.write, break_handler=calls.append)
+    assert editor.feed(b"\x03\x04\x05\x06") == 4
+    assert calls == []
+
+
+def medium_ctrl_d_inserts_without_break_handler_test():
+    # without a break handler the old behaviour is kept: Ctrl+D is a plain
+    # character and Ctrl+E/F are reserved
+    editor, _ = _editor(b"a\x04b\r")
+    assert _drain(editor) == b"a\x04b\n"
+    editor, _ = _editor(b"a\x05b\r")
+    assert _drain(editor) == b"ab\n"

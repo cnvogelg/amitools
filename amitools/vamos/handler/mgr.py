@@ -570,7 +570,14 @@ class HandlerManager:
                     return
 
 
-def build_handler_manager(path_mgr, file_system=None, registry=None, medium_mode=True):
+def build_handler_manager(
+    path_mgr,
+    file_system=None,
+    registry=None,
+    medium_mode=True,
+    ctrl_signals=True,
+    break_handler=None,
+):
     """create a HandlerManager and bind every volume of the path manager
 
     This is the top-level entry point that turns the configured volumes into
@@ -580,7 +587,9 @@ def build_handler_manager(path_mgr, file_system=None, registry=None, medium_mode
     The ``NIL:`` and ``CONSOLE:`` devices always exist in AmigaDOS, so they
     are registered as built-in device handlers unless a volume already
     provides a handler under that name. ``medium_mode`` enables the console's
-    medium-mode support for the built-in ``CONSOLE:`` device.
+    medium-mode support for the built-in ``CONSOLE:`` device. ``ctrl_signals``
+    makes the console deliver the Ctrl+C/D/E/F break signals to the reading
+    process through ``break_handler`` (a callable taking the exec signal mask).
     """
     vol_mgr = path_mgr.get_vol_mgr()
     if file_system is None:
@@ -593,7 +602,14 @@ def build_handler_manager(path_mgr, file_system=None, registry=None, medium_mode
     # built-in AmigaDOS devices
     for dev_name in ("nil", "console"):
         if mgr.get_handler(dev_name) is None:
-            dev_cfg = {"medium_mode": medium_mode} if dev_name == "console" else {}
+            if dev_name == "console":
+                dev_cfg = {
+                    "medium_mode": medium_mode,
+                    "ctrl_signals": ctrl_signals,
+                    "break_handler": break_handler,
+                }
+            else:
+                dev_cfg = {}
             handler = mgr.registry.create(
                 dev_name, dev_name, None, dev_cfg, file_system
             )

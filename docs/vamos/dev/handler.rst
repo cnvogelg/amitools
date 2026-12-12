@@ -93,6 +93,14 @@ The action methods are grouped into three families:
   a successful ``SetMode(2)``); the plain ``0`` keeps the advertised type
   consistent with the rejected capability.
 
+  With ``ctrl_signals`` (the default) the console takes over the interactive
+  input as soon as it is opened, not only on the first ``SCREEN_MODE_MEDIUM``
+  request: pressing ``Ctrl+C``/``D``/``E``/``F`` then raises
+  ``SIGBREAKF_CTRL_C``/``D``/``E``/``F`` for the reading process instead of the
+  host terminal turning ``Ctrl+C`` into ``SIGINT``. ``--no-ctrl-signals`` (the
+  ``ctrl_signals`` key) keeps the host terminal in charge until medium mode is
+  used (see :doc:`../user/running`).
+
 **Names** (operations on a path or name that need no open file handle):
 
 - ``delete_object(ami_path)`` -- ``ACTION_DELETE_OBJECT``.

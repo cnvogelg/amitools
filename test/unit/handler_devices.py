@@ -270,3 +270,195 @@ def handler_console_medium_disabled_test():
     assert term.modes == [SCREEN_MODE_COOKED]
     # the handler forwards the flag to its streams
     assert ConsoleHandler("console", medium_mode=False)._medium_mode is False
+
+
+def handler_console_ctrl_signals_eager_engage_test(monkeypatch):
+    # with ctrl_signals on the interactive input is taken over right away so
+    # Ctrl+C/D/E/F reach the editor instead of the host tty (SIGINT)
+    import amitools.vamos.handler.console as console_mod
+
+    class _FakeObj:
+        def isatty(self):
+            return True
+
+        def fileno(self):
+            return 0
+
+    class _FakeTerminal:
+        def __init__(self, obj, state=None, capture_signals=False):
+            self.modes = []
+
+        def set_mode(self, mode):
+            self.modes.append(mode)
+            return True
+
+        def read(self, size):
+            return b""
+
+    monkeypatch.setattr(console_mod, "Terminal", _FakeTerminal)
+    stream = ConsoleStream(_FakeObj(), "in", ctrl_signals=True)
+    assert stream.full is True
+    assert stream.editor is not None
+    assert stream.editor.medium is False
+    assert stream.terminal.modes == [SCREEN_MODE_RAW]
+    # the break handler reaches the editor
+    assert stream.editor._break_handler is None
+    # the output direction is never taken over
+    out = ConsoleStream(_FakeObj(), "out", ctrl_signals=True)
+    assert out.editor is None
+    assert out.full is False
+    # with ctrl_signals off the host tty keeps the input until medium mode
+    off = ConsoleStream(_FakeObj(), "in", ctrl_signals=False)
+    assert off.full is False
+    assert off.editor is None
+
+
+def handler_console_captures_tty_state_first_test(monkeypatch):
+    # the handler must capture the original (cooked) tty state *before* the
+    # stream engages the raw editor for the break signals, otherwise shutdown
+    # would restore the tty to raw instead of the original mode
+    import amitools.vamos.handler.console as console_mod
+
+    events = []
+
+    class _FakeBuffer:
+        def isatty(self):
+            return True
+
+        def fileno(self):
+            return 0
+
+        def read(self, size=-1):
+            return b""
+
+        def write(self, data):
+            return len(data)
+
+        def flush(self):
+            pass
+
+    class _FakeStdin:
+        buffer = _FakeBuffer()
+
+    class _FakeTerminal:
+        def __init__(self, obj, state=None, capture_signals=False):
+            events.append("terminal")
+
+        def set_mode(self, mode):
+            events.append("set_mode")
+            return True
+
+        def read(self, size=-1):
+            return b""
+
+        def write(self, data):
+            return len(data)
+
+        def close(self):
+            pass
+
+    def _capture(obj):
+        events.append("capture")
+        return "STATE"
+
+    monkeypatch.setattr(console_mod.sys, "stdin", _FakeStdin())
+    monkeypatch.setattr(console_mod, "get_tty_state", _capture)
+    monkeypatch.setattr(console_mod, "Terminal", _FakeTerminal)
+
+    h = ConsoleHandler("console")
+    h._input_stream()
+    assert events == ["capture", "terminal", "set_mode"]
+
+
+def handler_console_ctrl_signals_break_handler_test(monkeypatch):
+    # the break handler is handed to the editor the stream engages
+    import amitools.vamos.handler.console as console_mod
+
+    class _FakeObj:
+        def isatty(self):
+            return True
+
+        def fileno(self):
+            return 0
+
+    class _FakeTerminal:
+        def __init__(self, obj, state=None, capture_signals=False):
+            pass
+
+        def set_mode(self, mode):
+            return True
+
+        def read(self, size):
+            return b""
+
+    monkeypatch.setattr(console_mod, "Terminal", _FakeTerminal)
+
+    calls = []
+
+    def on_break(signals):
+        calls.append(signals)
+
+    stream = ConsoleStream(_FakeObj(), "in", break_handler=on_break)
+    assert stream.editor._break_handler is on_break
+    # the handler stores and forwards the flag and the handler
+    h = ConsoleHandler("console", ctrl_signals=False, break_handler=on_break)
+    assert h._ctrl_signals is False
+    assert h._break_handler is on_break
+    assert ConsoleHandler("console")._ctrl_signals is True
+
+
+def handler_terminal_raw_disables_isig_test(monkeypatch):
+    # raw mode must disable ISIG when the console captures the break keys, so
+    # Ctrl+C/D/E/F reach the editor instead of the kernel turning Ctrl+C into
+    # SIGINT and swallowing the byte
+    import amitools.vamos.handler.terminal as term_mod
+
+    class _FakeTermios:
+        ICRNL = 0x100
+        IXON = 0x400
+        ECHO = 0x8
+        ICANON = 0x2
+        IEXTEN = 0x8000
+        ISIG = 0x1
+        TCSANOW = 0
+        TCSAFLUSH = 2
+
+        def __init__(self):
+            # [iflag, oflag, cflag, lflag, ispeed, ospeed, cc]
+            self.state = [0xFFFFFFFF, 0, 0, 0xFFFFFFFF, 0, 0, []]
+
+        def tcgetattr(self, fd):
+            return list(self.state)
+
+        def tcsetattr(self, fd, when, state):
+            self.state = list(state)
+
+    fake = _FakeTermios()
+    monkeypatch.setattr(term_mod, "termios", fake)
+
+    class _Obj:
+        def fileno(self):
+            return 0
+
+    # capture_signals on: raw clears ISIG (and IXON), cooked restores them
+    term = term_mod.Terminal(_Obj(), capture_signals=True)
+    assert term.set_mode(SCREEN_MODE_RAW) is True
+    iflag, lflag = fake.state[0], fake.state[3]
+    assert not (lflag & fake.ISIG)
+    assert not (lflag & fake.ICANON)
+    assert not (lflag & fake.ECHO)
+    assert not (iflag & fake.ICRNL)
+    assert not (iflag & fake.IXON)
+    assert term.set_mode(SCREEN_MODE_COOKED) is True
+    iflag, lflag = fake.state[0], fake.state[3]
+    assert lflag & fake.ISIG
+    assert lflag & fake.ICANON
+    assert iflag & fake.ICRNL
+    assert iflag & fake.IXON
+
+    # capture_signals off (--no-ctrl-signals): raw keeps ISIG, so Ctrl+C keeps
+    # interrupting the host process
+    term = term_mod.Terminal(_Obj())
+    assert term.set_mode(SCREEN_MODE_RAW) is True
+    assert fake.state[3] & fake.ISIG
+    assert fake.state[0] & fake.IXON

@@ -271,6 +271,21 @@ def handler_build_manager_medium_mode_test(tmp_path):
     built.shutdown()
 
 
+def handler_build_manager_ctrl_signals_test(tmp_path):
+    # the ctrl_signals flag and the break handler reach the console handler
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    calls = []
+
+    def on_break(signals):
+        calls.append(signals)
+
+    built = build_handler_manager(pm, ctrl_signals=False, break_handler=on_break)
+    console = built.get_handler("console")
+    assert console._ctrl_signals is False
+    assert console._break_handler is on_break
+    built.shutdown()
+
+
 def handler_mgr_device_open_test(tmp_path):
     pm, mgr, root, work = setup_mgr(tmp_path)
     built = build_handler_manager(pm)

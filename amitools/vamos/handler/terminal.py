@@ -132,11 +132,22 @@ class EscCsiConverter:
 
 
 class Terminal:
-    def __init__(self, obj, out_csi_conv=True, in_esc_conv=True, state=None):
+    def __init__(
+        self,
+        obj,
+        out_csi_conv=True,
+        in_esc_conv=True,
+        state=None,
+        capture_signals=False,
+    ):
         self.fd = obj.fileno()
         self.obj = obj
         # current console mode (see handler.base.SCREEN_MODE_*)
         self.mode = None
+        # whether raw mode should also capture the signal keys: the console
+        # then receives Ctrl+C/\/Z as bytes (so it can raise the Amiga break
+        # signal) instead of the kernel turning them into SIGINT/SIGQUIT/SIGTSTP
+        self.capture_signals = capture_signals
 
         # have termios on this platform
         if termios:
@@ -195,17 +206,30 @@ class Terminal:
             flags = termios.ICRNL
             if cooked:
                 state[0] |= flags
+                state[0] |= termios.IXON
             else:
                 state[0] &= ~flags
+                # a console that owns the input must not let the host tty
+                # swallow Ctrl+S/Ctrl+Q as flow control
+                if self.capture_signals:
+                    state[0] &= ~termios.IXON
 
-            # local modes: ECHO/ICANON/IEXTEN
+            # local modes: ECHO/ICANON/IEXTEN and (optionally) ISIG
             # ECHO: local echo
             # ICANON/IEXTEN: line-wise editing
             flags = termios.ECHO | termios.ICANON | termios.IEXTEN
             if cooked:
-                state[3] |= flags
+                # restore the full host line discipline, including the signal
+                # keys (Ctrl+C/\/Z -> SIGINT/SIGQUIT/SIGTSTP)
+                state[3] |= flags | termios.ISIG
             else:
                 state[3] &= ~flags
+                # ISIG makes the kernel turn Ctrl+C into SIGINT and swallow the
+                # byte. When the console owns the break signals (ctrl_signals)
+                # it must receive the byte itself, so ISIG has to go; otherwise
+                # the host keeps interrupting on Ctrl+C.
+                if self.capture_signals:
+                    state[3] &= ~termios.ISIG
 
             termios.tcsetattr(self.fd, termios.TCSANOW, state)
             self.mode = mode

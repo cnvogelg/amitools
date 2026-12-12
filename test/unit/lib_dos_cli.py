@@ -515,15 +515,31 @@ def lib_dos_cli_check_signal_test():
     mem = MockMemory()
     cpu = MockCPU()
     ctx = _make_ctx(mem, cpu)
-    ctx.exec_lib = SimpleNamespace(
-        exec_lib=SimpleNamespace(this_task=SimpleNamespace(aptr=PROC_ADDR)),
-    )
     lib = DosLibrary()
 
-    # vamos never reports a pending CLI signal, so every mask reads clear
+    # without a scheduler task no break is ever pending
     assert lib.CheckSignal(ctx, 0) == 0
     assert lib.CheckSignal(ctx, 0x00000001) == 0
     assert lib.CheckSignal(ctx, 0xFFFFFFFF) == 0
+
+    # with a task the set break signals are returned and cleared (AmigaDOS
+    # CheckSignal clears every signal in the mask)
+    class _Task:
+        def __init__(self, signals):
+            self.signals = signals
+
+        def get_signal(self):
+            return self.signals
+
+        def set_signal(self, new_signals, sigmask):
+            self.signals = new_signals | (self.signals & ~sigmask)
+
+    task = _Task(0x1000 | 0x0001)
+    ctx.process = SimpleNamespace(get_sched_task=lambda: task)
+    assert lib.CheckSignal(ctx, 0x1000) == 0x1000
+    # only the requested mask is cleared, the other signal stays set
+    assert task.get_signal() == 0x0001
+    assert lib.CheckSignal(ctx, 0x1000) == 0
 
 
 def lib_dos_cli_struct_test():
