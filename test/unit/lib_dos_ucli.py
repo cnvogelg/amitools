@@ -75,7 +75,9 @@ def lib_dos_ucli_fields_test():
         assert ctx.mem.r_bstr(cli.cli_Prompt.aptr) == "%N.%S> "
         assert ctx.mem.r_bstr(cli.cli_SetName.aptr) == "SYS:"
         assert ctx.mem.r_bstr(cli.cli_CommandName.aptr) == "prog"
-        # shell-only state is left at its zero default
+        # interactive/background are left at their zero default, and MicroCLI
+        # does not set cli_Module (ProcessBase fills it with the program's
+        # seglist once the binary is loaded)
         assert cli.cli_Interactive.val == 0
         assert cli.cli_Background.val == 0
         assert cli.cli_Module.aptr == 0

@@ -290,8 +290,14 @@ def lib_dos_print_fault_test():
     mem = MockMemory()
     out = _Out()
     lib = DosLibrary()
+    # PrintFault writes to the process's current output (pr_COS), resolved
+    # through the file manager
+    ami_proc = SimpleNamespace(pr_COS=SimpleNamespace(bptr=21))
+    lib.file_mgr = SimpleNamespace(get_by_b_addr=lambda b_addr, w=None: out)
     ctx = SimpleNamespace(
-        mem=mem, cpu=MockCPU(), process=SimpleNamespace(get_output=lambda: out)
+        mem=mem,
+        cpu=MockCPU(),
+        process=SimpleNamespace(get_ami_process=lambda: ami_proc),
     )
 
     mem.w_cstr(0x400, "HEADER")

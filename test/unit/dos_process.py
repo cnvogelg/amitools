@@ -264,6 +264,11 @@ def dos_bin_process_regs_and_cli_test():
         assert proc.proc.pr_CLI.aptr == proc.get_cli_struct()
         assert proc.proc.pr_CIS.aptr == 0x10 << 2
         assert proc.proc.pr_COS.aptr == 0x20 << 2
+        # cli_Module names the program's own seglist (RKRM AmigaDOS "Command
+        # Line Interface"): LoadResource re-runs its module through
+        # CreateNewProc(NP_SegList=cli_Module)
+        assert proc.bin_seg_list == 0x5000
+        assert cli.cli_Module.bptr == proc.bin_seg_list
     finally:
         proc.free()
         ctx.cleanup()
@@ -382,6 +387,10 @@ def dos_shell_process_regs_packet_and_cli_test():
         assert cli.cli_StandardOutput.aptr == 0x20 << 2
         assert cli.cli_CurrentOutput.aptr == 0x20 << 2
         assert ctx.mem.r_bstr(cli.cli_CommandName.aptr) == "shell-seg"
+        # a shell is not the command it runs: its cli_Module stays 0, and
+        # RunCommand fills it with the running command's seglist (RKRM
+        # AmigaDOS "Command Line Interface")
+        assert cli.cli_Module.bptr == 0
     finally:
         proc.free()
         ctx.cleanup()

@@ -323,7 +323,18 @@ class ProcessBase(DosProcess):
         self.ucli = MicroCLI(
             self.ctx, input_fh, output_fh, bin_name, self.stack.get_size()
         )
+        # cli_Module names the seglist of the program the CLI runs (RKRM
+        # AmigaDOS "Command Line Interface"): a single binary is that program,
+        # so it points at its own seglist, which lets a command re-run itself
+        # through CreateNewProc(NP_SegList=cli_Module) (C:LoadResource). The
+        # seglist is unloaded in unload_binary(), after free_cli_struct() has
+        # dropped this reference.
+        self.ucli.cli.cli_Module.bptr = self._cli_module_bptr()
         self._setup_cli_input(self.ucli.cli)
+
+    def _cli_module_bptr(self):
+        """BPTR of the seglist ``cli_Module`` names (0 = none)"""
+        return self.bin_seg_list
 
     def _setup_cli_input(self, cli):
         # a single binary keeps reading from its standard input; ShellProcess
@@ -641,6 +652,12 @@ class ShellProcess(ProcessBase):
             cli.cli_StandardInput.aptr = standard_fh.mem.addr
             if self.shell_packet is not None:
                 self.shell_packet.dp_Arg2.val = standard_fh.b_addr
+
+    def _cli_module_bptr(self):
+        # a shell is not the command it runs: its cli_Module stays 0, and
+        # RunCommand fills it with the running command's seglist (RKRM
+        # AmigaDOS "Command Line Interface"; AROS Shell.c does the same)
+        return 0
 
     def is_native_shell(self):
         return True

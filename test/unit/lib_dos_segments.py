@@ -197,6 +197,26 @@ def lib_dos_segments_load_seg_test():
     assert loader.unloaded == [0x8000]
 
 
+def lib_dos_segments_unload_unknown_test():
+    # C:LoadResource (47.2) unloads a *middle segment* of its own module, but
+    # vamos only books the top-level seglist, so the BPTR is unknown.  AmigaDOS
+    # keeps no registry and would free the chain from there; freeing part of a
+    # tracked seglist would corrupt it, so the call is reported and ignored
+    # instead of raising.
+    lib, ctx, _mem, _cpu, _dos_info, _seg1, _seg2 = _make_lib()
+    lib.seg_lists = {}
+    loader = _FakeSegLoader(b_addr=0x8000)
+    ctx.seg_loader = loader
+
+    lib.UnLoadSeg(ctx, 0x1234)
+    assert lib.seg_lists == {}
+    assert loader.unloaded == []
+
+    # a NULL seglist is still a plain no-op
+    lib.UnLoadSeg(ctx, 0)
+    assert loader.unloaded == []
+
+
 def lib_dos_segments_add_segment_test():
     lib, ctx, mem, _cpu, dos_info, _seg1, _seg2 = _make_lib()
     lib.seg_lists = {}

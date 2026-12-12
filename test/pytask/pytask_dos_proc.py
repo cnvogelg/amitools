@@ -203,6 +203,60 @@ def pytask_dos_create_new_proc_seglist_test(vamos_task):
     assert exit_codes == [0]
 
 
+def pytask_dos_create_new_proc_cli_module_test(vamos_task):
+    """``CreateNewProc(NP_SegList=pr_CLI->cli_Module)`` spawns from the
+    command's own module without re-loading it (the ``C:LoadResource`` path).
+
+    ``ProcessBase`` publishes the loaded program seglist in
+    ``cli_Module`` (RKRM AmigaDOS "Command Line Interface"); a command that
+    re-runs its module hands that BPTR to ``CreateNewProc``.  The child must
+    start at the seglist's first segment, not a freshly loaded copy.
+    """
+
+    def proc(ctx, task):
+        dos_proxy = ctx.proxies.get_dos_lib_proxy()
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+        mem = ctx.mem
+
+        parent = ProcessStruct(mem, ctx.process.proc.addr)
+        exec_base = ctx.exec_lib.exec_lib.addr
+        sig = exec_proxy.AllocSignal(-1)
+        sig_mask = 1 << sig
+        seg_list = SegList.alloc(ctx.alloc, [CHILD_CODE_SIZE])
+        write_child_code(mem, seg_list.get_start_pc(), exec_base, parent.addr, sig_mask)
+
+        # the command's CLI publishes its module in cli_Module
+        cli_mem = ctx.alloc.alloc_memory(CLIStruct.get_size(), label="cli")
+        cli = CLIStruct(mem, cli_mem.addr)
+        cli.cli_Module.bptr = seg_list.get_baddr()
+
+        tags = TagList.alloc(
+            ctx.alloc,
+            (DosTag.NP_SegList, cli.cli_Module.bptr),
+            (DosTag.NP_StackSize, 4096),
+        )
+
+        proc_addr = dos_proxy.CreateNewProc(tags)
+        assert proc_addr != 0
+        child = ProcessStruct(mem, proc_addr)
+        child_task = task.find_task("New Process")
+        assert child_task is not None
+        # the child reuses the caller's seglist (no re-load)
+        assert child.seg_list.bptr == seg_list.get_baddr()
+
+        wait_for_child(task, exec_proxy, sig_mask, "New Process")
+        assert child_task.get_exit_code() == 42
+
+        seg_list.free()
+        exec_proxy.FreeSignal(sig)
+        tags.free()
+        ctx.alloc.free_memory(cli_mem)
+        return 0
+
+    exit_codes = vamos_task.run([proc], process=True)
+    assert exit_codes == [0]
+
+
 def pytask_dos_create_new_proc_no_entry_test(vamos_task):
     def proc(ctx, task):
         dos_proxy = ctx.proxies.get_dos_lib_proxy()

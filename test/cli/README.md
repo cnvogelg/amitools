@@ -178,11 +178,11 @@ in the [vamos issue tracker](https://github.com/cnvogelg/amitools/issues).
 | `Protect` (set) | works |
 | `Protect` (no flags) | works (clears the owner bits; `Protect` has no display mode) |
 | `Search` | works (matches case-insensitively) |
+| `LoadResource` | works (a missing name prints `ERROR_OBJECT_NOT_FOUND` and returns `20`) |
 | `Filenote` | **xfail** — the note is not readable back on hostfs |
 | `MakeLink` | **xfail** — cannot create a link |
 | `Status` | **xfail** — no CLI process table to list |
 | `Group`, `Owner` | **xfail** — hostfs returns `ERROR_NOT_IMPLEMENTED` |
-| `LoadResource` | **xfail** — the helper process gets `NP_SegList=0` (vamos has no `cli_Module`) and the command waits forever |
 | `Mount` | **xfail** — needs `DEVS:MountList` |
 
 ## Not covered

@@ -32,6 +32,12 @@ class ListMixin:
         return node
 
     def FindName(self, ctx, list: List, name: CSTR) -> Node:
+        if list is None:
+            # exec.library defaults a NULL list to SysBase->PortList (RKRM
+            # "Exec Lists and Queues"; AROS rom/exec/findname.c).  SetPatch
+            # probes the interrupt-server chains (IntVects[n].iv_Data, which
+            # vamos leaves NULL) this way.
+            list = self.exec_lib.port_list
         node = list.find_name(name.str)
         log_exec.info("FindName(%s, %s) -> %s", list, name, node)
         return node

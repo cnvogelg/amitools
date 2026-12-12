@@ -8,6 +8,7 @@ from amitools.vamos.libstructs import ProcessStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_D1, REG_D2, REG_D3, REG_D4
 
+from amitools.vamos.lib.dos import Stdio
 from amitools.vamos.lib.dos.Error import (
     DOSFALSE,
     ERROR_NOT_IMPLEMENTED,
@@ -111,3 +112,20 @@ def lib_dos_stdio_error_report_test():
         == DOSFALSE
     )
     assert lib.io_err == ERROR_NOT_IMPLEMENTED
+
+
+def lib_dos_stdio_output_handle_test():
+    # the stdout helpers resolve pr_COS through the file manager, so a
+    # CreateNewProc child (which has no ProcessBase.get_output) can write
+    lib, ctx, _mem, _cpu, proc = _make_lib()
+    proc.pr_COS.bptr = 21
+    assert Stdio.output_handle(lib, ctx) is lib.file_mgr.handles[21]
+
+
+def lib_dos_stdio_no_output_handle_test():
+    # a null or stale pr_COS yields None instead of raising, so the caller
+    # reports the error (cf. AROS rom/dos/fputs.c)
+    lib, ctx, _mem, _cpu, proc = _make_lib()
+    assert Stdio.output_handle(lib, ctx) is None
+    proc.pr_COS.bptr = 99  # not a registered handle
+    assert Stdio.output_handle(lib, ctx) is None

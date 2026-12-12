@@ -14,6 +14,40 @@ from . import Helper
 from .Error import DOSFALSE, DOSTRUE, ERROR_NOT_IMPLEMENTED, dos_error_strings
 
 
+def current_output_bptr(ctx):
+    """BPTR of the process's current output handle (``pr_COS``), 0 if none.
+
+    ``ctx.process`` is a full :class:`ProcessBase` for a shell-run command but
+    a bare :class:`DosProcess` for a ``CreateNewProc`` child (for example the
+    resident helper ``C:LoadResource`` spawns).  Reading ``pr_COS`` from the
+    Amiga process structure (RKRM AmigaDOS "Current Input and Output") works
+    for both, so the stdout helpers below do not depend on the Python process
+    class carrying ``get_output``.
+    """
+    process = getattr(ctx, "process", None)
+    if process is None:
+        return 0
+    proc = process.get_ami_process()
+    if proc is None:
+        return 0
+    return proc.pr_COS.bptr
+
+
+def output_handle(dos, ctx):
+    """the process's current output :class:`FileHandle`, or ``None``.
+
+    A null or stale ``pr_COS`` yields ``None`` so the caller reports the error
+    instead of dereferencing it (cf. AROS ``rom/dos/fputs.c``).
+    """
+    fh_b_addr = current_output_bptr(ctx)
+    if fh_b_addr == 0:
+        return None
+    try:
+        return dos.file_mgr.get_by_b_addr(fh_b_addr, True)
+    except ValueError:
+        return None
+
+
 def io_err(dos, ctx):
     if dos.io_err in dos_error_strings:
         errstring = dos_error_strings[dos.io_err]
@@ -77,7 +111,10 @@ def print_fault(dos, ctx, errcode, hdr_ptr):
         txt = "%s: %s\n" % (hdr, err_str)
     else:
         txt = "%s\n" % err_str
-    fh = ctx.process.get_output()
+    fh = output_handle(dos, ctx)
+    if fh is None:
+        log_dos.warning("PrintFault: no output file handle")
+        return DOSTRUE
     fh.write(txt.encode("latin-1"))
     return DOSTRUE
 
@@ -86,7 +123,10 @@ def put_str(dos, ctx, str_ptr):
     """write a C string to the process's current output (RKRM ``PutStr``)"""
     str_dat = ctx.mem.r_cbytes(str_ptr)
     # write to stdout
-    fh = ctx.process.get_output()
+    fh = output_handle(dos, ctx)
+    if fh is None:
+        log_dos.warning("PutStr: no output file handle")
+        return 0
     fh.write(str_dat)
 
     show_data = str_dat[: Helper.MAX_SHOW_DATA]
@@ -96,8 +136,11 @@ def put_str(dos, ctx, str_ptr):
 
 def write_chars(dos, ctx, buf_ptr, size):
     """write ``size`` bytes to the process's current output (``WriteChars``)"""
-    fh = ctx.process.get_output()
     buf = ctx.mem.r_cbytes(buf_ptr)[:size]
+    fh = output_handle(dos, ctx)
+    if fh is None:
+        log_dos.warning("WriteChars: no output file handle")
+        return 0
     fh.write(buf)
     return len(buf)
 

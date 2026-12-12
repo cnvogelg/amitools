@@ -61,6 +61,9 @@ class _Out:
     def flush(self):
         pass
 
+    def isatty(self):
+        return False
+
 
 class _Stream(io.BytesIO):
     """an in-memory stream with the optional console hooks FileHandle uses"""
@@ -162,10 +165,17 @@ class _Env:
         self.lib.mem_allocs = {}
         self.lib.io_err = 0
 
+        # the current output (pr_COS) is resolved through the file manager, so
+        # register a stdout handle and point the process at it
+        self.out_fh = FileHandle(self.out, "SYS:stdout", "stdout", need_close=False)
+        self.file_mgr._register_file(self.out_fh)
+        self.proc.pr_COS.bptr = self.out_fh.b_addr
+
         self.process = SimpleNamespace(
             get_current_dir=lambda: 0,
             get_home_dir=lambda: 0,
             get_output=lambda: self.out,
+            get_ami_process=lambda: self.proc,
             set_input=self._set_input,
             set_output=self._set_output,
             proc=self.proc,

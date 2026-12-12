@@ -29,7 +29,7 @@ from .Error import (
     ERROR_NOT_IMPLEMENTED,
 )
 from .AmiTime import AmiTime, ami_to_sys_time
-from . import Helper, Printf
+from . import Helper, Printf, Stdio
 
 # ACTION_CHANGE_MODE object type (dos/dos.h)
 CHANGE_LOCK = 0
@@ -356,6 +356,9 @@ def set_vbuf(dos, ctx, fh_b_addr, buf_ptr, buf_type, size):
 def printf_to_handle(dos, ctx, fh, fmt, argv_ptr):
     """the printf body shared by VPrintf/VFPrintf"""
     log_dos.info("Printf: format='%s' argv=%06x", fmt, argv_ptr)
+    if fh is None:
+        log_dos.warning("Printf: no output file handle")
+        return 0
     ps = Printf.printf_parse_string(fmt)
     Printf.printf_read_data(ps, ctx.mem, argv_ptr)
     log_dos.debug("Printf: parsed format: %s", ps)
@@ -366,7 +369,10 @@ def printf_to_handle(dos, ctx, fh, fmt, argv_ptr):
 
 
 def vfprintf(dos, ctx, fh_b_addr, fmt, argv_ptr):
-    fh = dos.file_mgr.get_by_b_addr(fh_b_addr, True)
+    try:
+        fh = dos.file_mgr.get_by_b_addr(fh_b_addr, True)
+    except ValueError:
+        fh = None
     log_dos.info("VFPrintf: format='%s' argv=%06x", fmt, argv_ptr)
     return printf_to_handle(dos, ctx, fh, fmt, argv_ptr)
 
@@ -758,7 +764,7 @@ class FileIOMixin:
 
     def VPrintf(self, ctx, format: CSTR, argv_ptr):
         return printf_to_handle(
-            self, ctx, ctx.process.get_output(), format.get_str(), argv_ptr
+            self, ctx, Stdio.output_handle(self, ctx), format.get_str(), argv_ptr
         )
 
     def VFPrintf(self, ctx, fh_b_addr, format: CSTR, argv_ptr):

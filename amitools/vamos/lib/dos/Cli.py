@@ -1779,6 +1779,17 @@ def run_command(dos, ctx, b_addr, stack, args, length):
         )
     else:
         name = dos.seg_lists[b_addr]
+    # cli_Module names the seglist of the command being run (RKRM AmigaDOS
+    # "Command Line Interface"). A shell clears it on startup and fills it per
+    # command (AROS Shell.c does the same), so RunCommand points the caller's
+    # cli_Module at the command's seglist for the duration and restores the
+    # previous value afterwards. A command that re-runs its own module through
+    # CreateNewProc(NP_SegList=cli_Module) (C:LoadResource) then gets a real
+    # seglist instead of 0.
+    cli = _cli(ctx)
+    old_module = cli.cli_Module.bptr if cli is not None else None
+    if cli is not None:
+        cli.cli_Module.bptr = b_addr
     cmdline = ctx.mem.r_cstr(args)
     # push command line into input buffer so ReadArgs()/ReadItem() see it
     input_fh = ctx.process.get_input()
@@ -1844,6 +1855,8 @@ def run_command(dos, ctx, b_addr, stack, args, length):
     finally:
         if gv_snapshot is not None:
             _gv_to_cli(ctx, bcpl, gv_snapshot)
+        if cli is not None:
+            cli.cli_Module.bptr = old_module
         if proc is not None:
             proc.pr_Arguments.aptr = old_args
             proc.pr_ReturnAddr.aptr = old_return

@@ -8,7 +8,6 @@ by ``AddSegment``.
 """
 
 from amitools.vamos.astructs import CSTR, LONG
-from amitools.vamos.error import VamosInternalError
 from amitools.vamos.libstructs import SegmentStruct
 from amitools.vamos.libtypes import TagList
 from amitools.vamos.log import log_dos
@@ -89,17 +88,20 @@ def unload_seg_list(dos, ctx, b_addr):
     """unload a seglist booked by LoadSeg/NewLoadSeg"""
     if b_addr >= 0x80000000:
         b_addr -= 0x100000000
-    if b_addr != 0:
-        if b_addr not in dos.seg_lists:
-            raise VamosInternalError(
-                f"Trying to unload unknown LoadSeg seg_list: b_addr={b_addr:06x}"
-            )
-        else:
-            del dos.seg_lists[b_addr]
-            ctx.seg_loader.unload_seglist(abs(b_addr))
-            log_dos.info("UnLoadSeg: %06x", b_addr)
-    else:
+    if b_addr == 0:
         log_dos.info("UnLoadSeg:  NULL")
+    elif b_addr not in dos.seg_lists:
+        # A guest may UnLoadSeg a *segment* of its own module: C:LoadResource
+        # (47.2) unloads a middle segment of the program seglist.  vamos only
+        # books the top-level seglist, so such a BPTR is unknown.  AmigaDOS
+        # UnLoadSeg keeps no registry and would free the chain from there;
+        # freeing part of a seglist that vamos still tracks would corrupt it,
+        # so report the call and leave the seglist alone.
+        log_dos.warning("UnLoadSeg: unknown seglist b_addr=%06x (ignored)", b_addr)
+    else:
+        del dos.seg_lists[b_addr]
+        ctx.seg_loader.unload_seglist(abs(b_addr))
+        log_dos.info("UnLoadSeg: %06x", b_addr)
 
 
 def scan_stack_token(dos, ctx, seg, default_stack):

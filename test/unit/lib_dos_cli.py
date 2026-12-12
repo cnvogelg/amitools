@@ -619,6 +619,37 @@ def lib_dos_cli_run_command_test(monkeypatch):
     assert lib.io_err == 42
 
 
+def lib_dos_cli_run_command_cli_module_test(monkeypatch):
+    mem = MockMemory()
+    cpu = MockCPU()
+    ctx = _make_ctx(mem, cpu)
+    lib = DosLibrary()
+    lib.seg_lists = {0x10: "prog"}
+
+    input_fh = SimpleNamespace(buf=None)
+    input_fh.setbuf = lambda s: setattr(input_fh, "buf", s)
+    ctx.process.get_input = lambda: input_fh
+    mem.w_cstr(DEST_ADDR, "arg1")
+
+    cli = CLIStruct(mem, ctx.process.get_cli_struct())
+    cli.cli_Module.bptr = 0x42  # a shell keeps whatever value it had
+
+    seen = []
+
+    def fake_run(proc, prog_start, args, length, stack, bcpl_entry=None):
+        # while the command runs cli_Module names its seglist (RKRM AmigaDOS
+        # "Command Line Interface"), so CreateNewProc(NP_SegList=cli_Module)
+        # re-runs the command's module (C:LoadResource)
+        seen.append(cli.cli_Module.bptr)
+        return 0
+
+    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    assert lib.RunCommand(ctx, 0x10, 0, DEST_ADDR, 4) == 0
+    assert seen == [0x10]
+    # the previous value is restored afterwards
+    assert cli.cli_Module.bptr == 0x42
+
+
 class _FhField:
     def __init__(self, val):
         self.val = val
