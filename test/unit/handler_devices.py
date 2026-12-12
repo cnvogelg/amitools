@@ -1,4 +1,5 @@
 import io
+import os
 import sys
 
 import pytest
@@ -200,6 +201,40 @@ def handler_console_latin1_test():
     stream.latin1_conv = Latin1ToUtf8Converter()
     assert stream.write("ä".encode("latin-1")) == 1
     assert buf.getvalue() == b"\xc3\xa4"
+
+
+def handler_console_tty_csi_conversion_test():
+    # writing to a real terminal converts the Amiga 8-bit CSI introducer (0x9b)
+    # to the 7-bit ESC [ form a UTF-8 terminal understands, so an Amiga
+    # program's screen/cursor/color sequences work (#166); the same bytes on a
+    # redirected (non-tty) stream are passed through unchanged
+    if not hasattr(os, "openpty"):
+        pytest.skip("pty not supported on this platform")
+
+    master_fd, slave_fd = os.openpty()
+    slave = os.fdopen(slave_fd, "wb", buffering=0)
+    try:
+        stream = ConsoleStream(slave, "out")
+        assert stream.isatty() is True
+        assert stream.terminal is not None
+        # CSI K (erase line), CSI J (erase display) and an ESC [ sequence
+        payload = b"A\x9bKm\x9bJ\x1b[31mZ"
+        expected = b"A\x1b[Km\x1b[J\x1b[31mZ"
+        assert stream.write(payload) == len(payload)
+        got = b""
+        while len(got) < len(expected):
+            got += os.read(master_fd, 100)
+        assert got == expected
+    finally:
+        slave.close()
+        os.close(master_fd)
+
+    # a non-interactive stream leaves the Amiga bytes untouched
+    buf = io.BytesIO()
+    out = ConsoleStream(buf, "out")
+    assert out.isatty() is False
+    out.write(b"A\x9bKm")
+    assert buf.getvalue() == b"A\x9bKm"
 
 
 def handler_console_medium_autoengage_test():

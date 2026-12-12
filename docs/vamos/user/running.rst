@@ -158,6 +158,21 @@ itself) instead of signalling the emulated process.
 
     vamos --no-ctrl-signals myprog
 
+Amiga escape sequences
+----------------------
+
+The Amiga console uses 8-bit ANSI codes: the single-byte ``CSI`` introducer
+(``0x9b``) precedes every control sequence (erase line/display, cursor motion,
+color, ...). A modern UTF-8 terminal expects the two-byte ``ESC [`` form
+(``0x1b 0x5b``) and does not understand the bare ``0x9b``, so a program that
+clears the screen or colors its output would leave stray characters behind.
+
+When the console is written to a real terminal, vamos converts ``CSI`` to
+``ESC [`` on the fly, so those sequences work as they do on an Amiga. The
+conversion is only applied on the console output path: when the output is
+redirected to a file or a pipe (or a program writes to a normal file) the bytes
+pass through unchanged, so a capture keeps the original Amiga encoding.
+
 Old AmigaDOS (BCPL) programs
 ----------------------------
 
