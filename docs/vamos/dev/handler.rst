@@ -87,8 +87,11 @@ The action methods are grouped into three families:
   tty raw, runs its own line editor and emits the CSI *TAB Reports* the V47+
   shell turns into history and tab expansion. Until then (and for programs that
   never use medium mode) the host tty stays cooked. ``--no-medium-mode`` makes
-  the handler reject ``SCREEN_MODE_MEDIUM`` (returns false), so the shell falls
-  back to cooked.
+  the handler reject ``SCREEN_MODE_MEDIUM`` (returns false) and report a plain
+  ``0`` disk type from ``disk_info``. The shell falls back to cooked because its
+  ``SetMode(2)`` request is rejected (it only checks the ``disk_info`` type after
+  a successful ``SetMode(2)``); the plain ``0`` keeps the advertised type
+  consistent with the rejected capability.
 
 **Names** (operations on a path or name that need no open file handle):
 

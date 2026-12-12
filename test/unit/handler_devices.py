@@ -121,6 +121,14 @@ def handler_console_disk_info_test():
     info = h.disk_info(None)
     assert isinstance(info, HandlerInfoData)
     assert info.disk_type == CONSOLE_DISK_TYPE == 0x434F4E00
+    # with medium mode disabled the console must not advertise the capability,
+    # so ACTION_DISK_INFO reports a plain 0 instead of "CON\0". (The V47 shell
+    # calls SetMode(2) before it reads this type, so the shell's cooked fallback
+    # comes from the rejected SetMode; this keeps the reported type honest.)
+    off = ConsoleHandler("console", medium_mode=False)
+    off_info = off.disk_info(None)
+    assert isinstance(off_info, HandlerInfoData)
+    assert off_info.disk_type == 0
     # the obsolete counterpart is a no-op
     assert h.undisk_info(0) is None
 

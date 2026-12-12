@@ -280,9 +280,14 @@ class ConsoleHandler(Handler):
         return self._input_stream().set_mode(mode)
 
     def disk_info(self, lock):
-        # a console is a device, not a volume: report it with the "CON\0"
-        # disk type the V47 shell uses to recognise medium-mode support
-        return HandlerInfoData(disk_type=CONSOLE_DISK_TYPE)
+        # a console is a device, not a volume: it reports the "CON\0" disk
+        # type. The V47 shell confirms medium mode by first calling SetMode(2)
+        # and, only if that succeeds, checking this type against "CON\0". So
+        # with medium mode disabled the shell already falls back to cooked mode
+        # when SetMode(2) is rejected; reporting a plain 0 here keeps the
+        # advertised type consistent with the capability the console accepts.
+        disk_type = CONSOLE_DISK_TYPE if self._medium_mode else 0
+        return HandlerInfoData(disk_type=disk_type)
 
     def undisk_info(self, info):
         # the caller owns the InfoData; nothing to release (see Handler)
