@@ -198,6 +198,11 @@ Disks
     gzipped floppy (``.adz``) is decompressed into memory and re-compressed when
     it is closed; a gzipped HDF stays read-only.
 
+    ``scsi.device`` is always installed (even with no ``--disk``), so a disk can
+    be added while vamos runs with ``vamos attach`` and removed with ``vamos
+    detach`` (see :doc:`commands`). The device can be turned off entirely with
+    ``--no-scsi-device``.
+
 Floppies
 --------
 
@@ -254,6 +259,21 @@ Floppy drives
     .. code-block:: text
 
         vamos --num-floppy-drives 2 -F wb.adf myprog
+
+SCSI device
+-----------
+
+``--no-scsi-device``
+    Do not install ``scsi.device`` (``scsi_device=false`` in the ``disk``
+    section). ``OpenDevice("scsi.device")`` then fails and no ``--disk`` image
+    can be exposed: a ``--disk`` value is a configuration error, and the runtime
+    ``vamos attach`` / ``vamos detach`` commands report that the device is
+    disabled. Without this option ``scsi.device`` always exists (with no units
+    until a ``--disk`` or ``vamos attach`` adds one).
+
+    .. code-block:: text
+
+        vamos --no-scsi-device -F wb.adf myprog
 
 Program and process
 -------------------
