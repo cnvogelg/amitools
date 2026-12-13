@@ -29,6 +29,9 @@ class _DosDeviceResources:
     env: object
     startup: object
     device_name: object
+    # the (device, unit) key the node was published for, so a single unit's
+    # nodes can be un-published at run time (``detach``)
+    key: object = None
 
 
 class _DeviceBackendProvider:
@@ -99,12 +102,14 @@ class DiskSession:
         acknowledge_read_only_writes=False,
         acknowledge_unsupported_commands=False,
         num_floppy_drives=MAX_FLOPPY_DRIVES,
+        scsi_device=True,
     ):
         self.default_read_only = read_only
         self.debug = debug
         self.acknowledge_read_only_writes = acknowledge_read_only_writes
         self.acknowledge_unsupported_commands = acknowledge_unsupported_commands
         self.num_floppy_drives = self._check_num_floppy_drives(num_floppy_drives)
+        self.scsi_device = self._check_scsi_device(scsi_device)
         # keyed by (device, unit): each device has its own unit namespace
         self._units = {}
         # per-unit disk-change counter and the shared empty-drive backends
@@ -112,6 +117,8 @@ class DiskSession:
         self._empty_floppies = {}
         # (device, unit) keys whose DOS node is published
         self._published_dos_units = set()
+        # (device, unit) -> the DOS device names published for the unit
+        self._dos_unit_names = {}
         self._dos_resources = []
         self._dos_impl = None
         self._installed = False
@@ -122,24 +129,38 @@ class DiskSession:
     @classmethod
     def from_config(cls, cfg, *, debug=False):
         if cfg is None:
-            disks, floppies, num_floppy_drives = [], [], MAX_FLOPPY_DRIVES
+            disks, floppies = [], []
+            num_floppy_drives = MAX_FLOPPY_DRIVES
+            scsi_device = True
         elif isinstance(cfg, dict):
             disks = cfg.get("disks") or []
             floppies = cfg.get("floppies") or []
             num_floppy_drives = cfg.get("num_floppy_drives")
             if num_floppy_drives is None:
                 num_floppy_drives = MAX_FLOPPY_DRIVES
+            scsi_device = cfg.get("scsi_device")
+            if scsi_device is None:
+                scsi_device = True
         else:
             disks = getattr(cfg, "disks", None) or []
             floppies = getattr(cfg, "floppies", None) or []
             num_floppy_drives = getattr(cfg, "num_floppy_drives", None)
             if num_floppy_drives is None:
                 num_floppy_drives = MAX_FLOPPY_DRIVES
+            scsi_device = getattr(cfg, "scsi_device", None)
+            if scsi_device is None:
+                scsi_device = True
+        if not scsi_device and disks:
+            raise ValueError(
+                "disk images need scsi.device; --no-scsi-device "
+                "(scsi_device=false) is incompatible with --disk"
+            )
         session = cls(
             disks,
             read_only=True,
             debug=debug,
             num_floppy_drives=num_floppy_drives,
+            scsi_device=scsi_device,
         )
         for image in floppies:
             session.add_floppy(image)
@@ -157,6 +178,13 @@ class DiskSession:
                 "num_floppy_drives %d out of range (0..%d)" % (num, MAX_FLOPPY_DRIVES)
             )
         return num
+
+    @staticmethod
+    def _check_scsi_device(value):
+        """validate the ``scsi_device`` flag (a bool)"""
+        if not isinstance(value, bool):
+            raise ValueError("scsi_device must be a boolean")
+        return value
 
     def max_floppy_unit(self):
         """the highest usable trackdisk unit (``-1`` when no drives exist)"""
@@ -347,6 +375,78 @@ class DiskSession:
             disk_unit.backend.close()
             disk_unit.is_open = False
 
+    # ----- runtime scsi attach/detach -----
+
+    def scsi_units(self):
+        """every configured ``scsi.device`` unit"""
+        return self.get_units(SCSI_DEVICE)
+
+    def has_scsi_unit(self, unit):
+        """is a disk attached to the ``scsi.device`` unit?"""
+        return (SCSI_DEVICE, unit) in self._units
+
+    def attach_disk(self, image, *, read_only=None, unit=None, name=None):
+        """attach an image to a ``scsi.device`` unit at run time.
+
+        The image is the same ``IMAGE?opts`` spec a ``--disk`` value accepts;
+        the unit is pinned by ``?unit=N`` or auto-assigned from the lowest free
+        number. The backend is opened before it is registered, so a failed
+        attach leaves the session unchanged. Returns the unit number.
+        """
+        if not self.scsi_device:
+            raise ValueError("scsi.device is disabled")
+        spec = DiskSpec.parse(image)
+        if read_only is None:
+            read_only = spec.read_only
+        if read_only is None:
+            read_only = self.default_read_only
+        if unit is None:
+            unit = spec.unit
+        if unit is None:
+            unit = self._next_unit(SCSI_DEVICE)
+        self._check_unit(SCSI_DEVICE, unit)
+        if name is None:
+            name = spec.options.get("name")
+        options = spec.factory_options()
+        backend = open_disk_backend(
+            spec.path,
+            read_only=read_only,
+            options=options,
+            unit=unit,
+            device=SCSI_DEVICE,
+            name=name,
+        )
+        try:
+            backend.open()
+        except Exception:
+            _close_backend(backend)
+            raise
+        self._units[(SCSI_DEVICE, unit)] = _DiskUnit(
+            unit, backend, True, SCSI_DEVICE, is_open=True
+        )
+        return unit
+
+    def detach_disk(self, unit):
+        """remove the image from a ``scsi.device`` unit at run time.
+
+        Raises ``ValueError`` for an unknown unit. The DOS nodes are left
+        untouched; the caller un-publishes them through :meth:`remove_dos_unit`.
+        """
+        self._check_scsi_unit(unit)
+        key = (SCSI_DEVICE, unit)
+        disk_unit = self._units.pop(key, None)
+        if disk_unit is None:
+            raise ValueError("no disk in scsi.device unit %d" % unit)
+        if disk_unit.owned and disk_unit.is_open:
+            disk_unit.backend.close()
+            disk_unit.is_open = False
+
+    def _check_scsi_unit(self, unit):
+        if not isinstance(unit, int) or isinstance(unit, bool):
+            raise ValueError("scsi unit must be a number")
+        if unit < 0:
+            raise ValueError("scsi unit must not be negative")
+
     def get_backend(self, unit, device=SCSI_DEVICE):
         disk_unit = self._units.get((device, unit))
         return disk_unit.backend if disk_unit is not None else None
@@ -390,21 +490,23 @@ class DiskSession:
     def install_devices(self, setup_lib_manager):
         """Register this session's block devices with an initialized manager.
 
-        ``scsi.device`` is only installed when it has units; ``trackdisk.device``
-        is installed as the real floppy device whenever at least one drive is
-        configured, because its units exist (empty) whether or not a disk is
-        inserted and a runtime ``insert`` has to reach it. With
-        ``num_floppy_drives == 0`` no trackdisk device is installed at all: the
-        default stub is removed so ``OpenDevice("trackdisk.device")`` fails and
-        no ``DFx:`` unit exists.
+        ``scsi.device`` is installed as the real device whenever it is enabled
+        (``scsi_device``, default on), even with no units, so a runtime
+        ``attach`` can reach it from a cold start; with ``scsi_device`` off the
+        device is removed entirely, so ``OpenDevice("scsi.device")`` fails and
+        no ``--disk`` unit can be used. ``trackdisk.device`` is installed as the
+        real floppy device whenever at least one drive is configured, because
+        its units exist (empty) whether or not a disk is inserted and a runtime
+        ``insert`` has to reach it. With ``num_floppy_drives == 0`` no trackdisk
+        device is installed at all: the default stub is removed so
+        ``OpenDevice("trackdisk.device")`` fails and no ``DFx:`` unit exists.
         """
         from amitools.vamos.lib.ScsiDevice import ScsiDevice
         from amitools.vamos.lib.TrackdiskDevice import TrackdiskDevice
 
         if self._installed:
             raise RuntimeError("disk devices are already installed")
-        devices = self.get_devices()
-        if SCSI_DEVICE in devices:
+        if self.scsi_device:
             setup_lib_manager.lib_mgr.add_impl_cls(
                 SCSI_DEVICE,
                 lambda: ScsiDevice(
@@ -414,6 +516,9 @@ class DiskSession:
                     acknowledge_unsupported_commands=self.acknowledge_unsupported_commands,
                 ),
             )
+        else:
+            # drop any default stub so the device is entirely absent
+            setup_lib_manager.lib_mgr.remove_impl_cls(SCSI_DEVICE)
         if self.num_floppy_drives > 0:
             setup_lib_manager.lib_mgr.add_impl_cls(
                 FLOPPY_DEVICE,
@@ -495,8 +600,8 @@ class DiskSession:
     def add_dos_unit(self, dos_impl, unit, device=FLOPPY_DEVICE):
         """Publish the DOS node of one already-open unit at run time.
 
-        Used by the runtime ``insert``: a unit that had no ``--floppy`` (or
-        ``--disk``) entry at startup still gets its ``DF<unit>:`` device node.
+        Used by the runtime ``insert`` and ``attach``: a unit that had no
+        ``--floppy``/``--disk`` entry at startup still gets its device node.
         Idempotent - a unit whose node is already published is left alone.
         Returns the new node name, or ``None`` when the unit has no disk or its
         node already exists.
@@ -547,28 +652,75 @@ class DiskSession:
                     alloc.free_bstr(device_name)
                 raise
             self._dos_resources.append(
-                _DosDeviceResources(dos_list, entry, env, startup, device_name)
+                _DosDeviceResources(
+                    dos_list, entry, env, startup, device_name, (device, unit)
+                )
             )
             names.append(name)
         self._published_dos_units.add((device, unit))
+        self._dos_unit_names[(device, unit)] = names
         return names
+
+    def dos_unit_names(self, unit, device=SCSI_DEVICE):
+        """the DOS device names a published unit owns (empty when none)"""
+        return tuple(self._dos_unit_names.get((device, unit), ()))
+
+    def find_scsi_unit_by_dos_name(self, name):
+        """the scsi unit that published the DOS device ``name``, or ``None``"""
+        wanted = str(name).rstrip(":").lower()
+        if not wanted:
+            return None
+        for (device, unit), names in self._dos_unit_names.items():
+            if device != SCSI_DEVICE:
+                continue
+            for published in names:
+                if published.rstrip(":").lower() == wanted:
+                    return unit
+        return None
+
+    def remove_dos_unit(self, dos_impl, unit, device=SCSI_DEVICE):
+        """Un-publish the DOS nodes of one unit (used by runtime ``detach``).
+
+        A no-op for a unit whose nodes are not published. The other units' nodes
+        and the maintained DOS list stay intact.
+        """
+        key = (device, unit)
+        if key not in self._published_dos_units:
+            return
+        removed = []
+        remaining = []
+        for resources in self._dos_resources:
+            if resources.key == key:
+                removed.append(resources)
+            else:
+                remaining.append(resources)
+        for resources in reversed(removed):
+            self._free_dos_resource(dos_impl, resources)
+        self._dos_resources = remaining
+        self._published_dos_units.discard(key)
+        self._dos_unit_names.pop(key, None)
+        dos_impl.update_dos_list_head()
+
+    def _free_dos_resource(self, dos_impl, resources):
+        # The session owns these allocations even if another caller has already
+        # detached the node from the maintained DOS list.
+        resources.dos_list.remove_entry(resources.entry)
+        resources.dos_list.free_entry(resources.entry)
+        resources.startup.free()
+        resources.env.free()
+        alloc = getattr(dos_impl, "alloc", None)
+        if alloc is None:
+            alloc = resources.dos_list.alloc
+        alloc.free_bstr(resources.device_name)
 
     def release_dos(self, dos_impl=None):
         if dos_impl is None:
             dos_impl = self._dos_impl
         for resources in reversed(self._dos_resources):
-            # The session owns these allocations even if another caller
-            # has already detached the node from the maintained DOS list.
-            resources.dos_list.remove_entry(resources.entry)
-            resources.dos_list.free_entry(resources.entry)
-            resources.startup.free()
-            resources.env.free()
-            alloc = getattr(dos_impl, "alloc", None)
-            if alloc is None:
-                alloc = resources.dos_list.alloc
-            alloc.free_bstr(resources.device_name)
+            self._free_dos_resource(dos_impl, resources)
         self._dos_resources = []
         self._published_dos_units = set()
+        self._dos_unit_names = {}
         if dos_impl is not None:
             dos_impl.update_dos_list_head()
         self._dos_impl = None

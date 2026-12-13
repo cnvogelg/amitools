@@ -277,10 +277,11 @@ def main(
         # free the command stubs and traps while exec/dos are still alive
         slm.add_pre_shutdown_callback(lambda lib_mgr: cmd_mgr.shutdown())
 
-        # trackdisk.device is always the real device (its units exist, empty);
-        # scsi.device is only installed when --disk configured units. The real
-        # trackdisk.device is required for a runtime `vamos insert` to reach a
-        # unit that had no --floppy at startup.
+        # scsi.device is always installed (unless disabled with
+        # --no-scsi-device) so a runtime `vamos attach` reaches it from a cold
+        # start; trackdisk.device is always the real device (its units exist,
+        # empty), required for a runtime `vamos insert` to reach a unit that had
+        # no --floppy at startup.
         disk_session.install_devices(slm)
         if disk_session.has_units():
             # publish the RDB partitions before the native handler transports

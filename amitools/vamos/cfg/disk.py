@@ -7,6 +7,7 @@ class DiskParser(Parser):
             "disks": ValueList(str, allow_split=False),
             "floppies": ValueList(str, allow_split=False),
             "num_floppy_drives": 4,
+            "scsi_device": True,
         }
         arg_cfg = {
             "disks": Argument(
@@ -27,6 +28,12 @@ class DiskParser(Parser):
                 type=int,
                 help="number of trackdisk floppy drives DF0..DF3 (0 disables"
                 " trackdisk.device), default 4",
+            ),
+            "scsi_device": Argument(
+                "--no-scsi-device",
+                action="store_false",
+                help="do not install scsi.device: --disk images and the runtime"
+                " attach/detach commands are disabled",
             ),
         }
         Parser.__init__(
