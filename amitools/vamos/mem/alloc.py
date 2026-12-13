@@ -45,23 +45,31 @@ class MemoryChunk:
 
 
 class MemoryAlloc:
-    def __init__(self, mem, addr=0, size=0, label_mgr=None, alignment=4):
+    def __init__(self, mem, addr=0, size=0, label_mgr=None, alignment=4, regions=None):
         """mem is a interface.
         setup allocator starting at addr with size bytes.
         if label_mgr is set then labels are created for allocations.
+        if regions is given it is a list of (addr, size) disjoint regions that
+        the allocator spans; addr/size are then ignored.
         """
-        # if no size is specified then take mem total
-        if size == 0:
-            size = mem.get_ram_size_kib() * 1024
-            size -= addr
-            # if addr == 0 skip 0 to never return NULL pointer!
-        if addr == 0:
-            addr = 4
-            size -= 4
+        if regions is None:
+            # if no size is specified then take mem total
+            if size == 0:
+                size = mem.get_ram_size_kib() * 1024
+                size -= addr
+                # if addr == 0 skip 0 to never return NULL pointer!
+            if addr == 0:
+                addr = 4
+                size -= 4
+            regions = [(addr, size)]
+        # drop empty regions
+        regions = [(a, s) for (a, s) in regions if s > 0]
 
         self.mem = mem
-        self.addr = addr
-        self.size = size
+        self.regions = regions
+        # addr/size keep referring to the first region / the total span
+        self.addr = regions[0][0] if regions else addr
+        self.size = sum(s for _, s in regions)
         self.label_mgr = label_mgr
         self.alignment = alignment
         self.change_callback = None
@@ -69,18 +77,23 @@ class MemoryAlloc:
         self.addrs = {}
         self.mem_objs = {}
 
-        # init free list
-        self.free_bytes = size
-        self.free_first = MemoryChunk(addr, self.free_bytes)
-        self.free_entries = 1
+        # init free list: one chunk per region, low RAM first
+        self.free_bytes = self.size
+        self.free_first = None
+        self.free_entries = 0
+        for region_addr, region_size in regions:
+            self._insert_chunk(MemoryChunk(region_addr, region_size))
 
     @classmethod
     def for_machine(cls, machine):
-        return cls(
-            machine.get_mem(),
-            addr=machine.get_ram_begin(),
-            label_mgr=machine.get_label_mgr(),
-        )
+        mem = machine.get_mem()
+        ram_begin = machine.get_ram_begin()
+        low_total = mem.get_ram_size_kib() * 1024
+        regions = [(ram_begin, low_total - ram_begin)]
+        has_hiram = getattr(machine, "has_hiram", None)
+        if has_hiram is not None and has_hiram():
+            regions.append((machine.get_hiram_base(), machine.get_hiram_total()))
+        return cls(mem, regions=regions, label_mgr=machine.get_label_mgr())
 
     def get_mem(self):
         return self.mem
@@ -304,28 +317,29 @@ class MemoryAlloc:
         return sorted(self.addrs.items())
 
     def dump_orphans(self):
-        last = self.free_first
-        if last is None:
+        if self.free_first is None:
             log_mem_alloc.warning("orphan: free list is empty")
             return
-            # orphan at begin?
-        if last.addr != self.addr:
-            addr = self.addr
-            size = last.addr - addr
-            self._dump_orphan(addr, size)
-            # walk along free list
-        cur = last.next
-        while cur is not None:
-            addr = last.addr + last.size
-            size = cur.addr - addr
-            self._dump_orphan(addr, size)
-            last = cur
-            cur = cur.next
-            # orphan at end?
-        addr = last.addr + last.size
-        end = self.addr + self.size
-        if addr != end:
-            self._dump_orphan(addr, end - addr)
+        # collect the (sorted) free chunks once
+        chunks = []
+        chunk = self.free_first
+        while chunk is not None:
+            chunks.append((chunk.addr, chunk.size))
+            chunk = chunk.next
+        # walk each region and report the gaps not covered by a free chunk
+        for region_addr, region_size in self.regions:
+            region_end = region_addr + region_size
+            cur = region_addr
+            for addr, size in chunks:
+                if addr >= region_end:
+                    break
+                if addr < cur:
+                    continue
+                if addr > cur:
+                    self._dump_orphan(cur, addr - cur)
+                cur = addr + size
+            if cur < region_end:
+                self._dump_orphan(cur, region_end - cur)
 
             # ----- convenience functions with label creation -----
 
@@ -539,8 +553,9 @@ class MemoryAlloc:
         del self.mem_objs[mem.addr]
 
     def is_valid_address(self, addr):
-        if addr >= self.addr and addr < self.addr + self.size:
-            return True
+        for region_addr, region_size in self.regions:
+            if region_addr <= addr < region_addr + region_size:
+                return True
         return False
 
     def total(self):

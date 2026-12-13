@@ -1,7 +1,51 @@
-from amitools.vamos.machine.mock import MockMemory
+from amitools.vamos.machine.mock import MockMemory, MultiMockMemory
 from amitools.vamos.mem import MemoryAlloc
 from amitools.vamos.libstructs.dos import CLIStruct
 from amitools.vamos.libstructs.exec_ import LibraryStruct, NodeType
+
+
+def _two_region_alloc():
+    mem = MultiMockMemory()
+    mem.add(MockMemory(size_kib=16, base_addr=0x1000))  # 0x1000..0x5000
+    mem.add(MockMemory(size_kib=16, base_addr=0x40000000))  # hi region
+    regions = [(0x1000, 0x4000), (0x40000000, 0x4000)]
+    return mem, MemoryAlloc(mem, regions=regions)
+
+
+def mem_alloc_multi_region_test():
+    mem, alloc = _two_region_alloc()
+    assert alloc.total() == 0x8000
+    assert alloc.available() == 0x8000
+    assert alloc.largest_chunk() == 0x4000
+    assert alloc.is_valid_address(0x1000)
+    assert alloc.is_valid_address(0x40000000)
+    assert not alloc.is_valid_address(0x5000)  # gap between regions
+    assert not alloc.is_valid_address(0x10000000)
+    assert alloc.is_all_free()
+
+    # low RAM is used first, then hi RAM
+    a = alloc.alloc_mem(0x3000)
+    assert a == 0x1000
+    b = alloc.alloc_mem(0x2000)
+    assert b == 0x40000000
+    assert alloc.available() == 0x3000
+
+    alloc.free_mem(a, 0x3000)
+    alloc.free_mem(b, 0x2000)
+    assert alloc.is_all_free()
+    # merges must stay within a region
+    assert alloc.free_entries == 2
+
+
+def mem_alloc_multi_region_gap_orphan_test(caplog):
+    mem, alloc = _two_region_alloc()
+    a = alloc.alloc_mem(0x1000)
+    assert a == 0x1000
+    # the still-allocated low block is the only orphan; hi RAM is free
+    alloc.dump_orphans()
+    msgs = [r.getMessage() for r in caplog.records if "orphan" in r.getMessage()]
+    assert any("@001000" in m for m in msgs)
+    assert not any("@40000000" in m for m in msgs)
 
 
 def mem_alloc_base_test():
