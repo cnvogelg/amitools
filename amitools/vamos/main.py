@@ -7,7 +7,7 @@ from .cmdcore import CommandManager
 from .cmdcore.resident import ResidentCommands, register_commands
 from .machine import Machine, MemoryMap, Runtime
 from .log import log_main, log_setup, log_help
-from .path import VamosPathManager, SysPathResolver
+from .path import VamosPathManager, SysPathResolver, VolumeController, AssignController
 from .handler import build_handler_manager
 from .trace import TraceManager
 from .libmgr import SetupLibManager
@@ -226,8 +226,28 @@ def main(
         # stub for a Python command, so both proc mode (a directly loaded
         # ``*.py``) and shell mode (RunCommand/LoadSeg) resolve commands
         # through the same registry, traps and module cache
+        # the runtime mount/assign controllers drive the live path, handler
+        # and DOS layers; dos_impl only exists once the base libs are open, so
+        # it is resolved lazily
+        mount_ctrl = VolumeController(
+            path_mgr,
+            handler_mgr,
+            get_dos_impl=lambda: getattr(slm, "dos_impl", None),
+            get_dos_ctx=lambda: slm.dos_ctx,
+        )
+        assign_ctrl = AssignController(
+            path_mgr,
+            handler_mgr,
+            get_dos_impl=lambda: getattr(slm, "dos_impl", None),
+            get_dos_ctx=lambda: slm.dos_ctx,
+        )
         cmd_mgr = CommandManager(
-            machine, slm.alloc, runner, proxies=slm.get_lib_proxy_mgr()
+            machine,
+            slm.alloc,
+            runner,
+            proxies=slm.get_lib_proxy_mgr(),
+            mount=mount_ctrl,
+            assign=assign_ctrl,
         )
         slm.seg_loader.set_command_manager(cmd_mgr)
 
