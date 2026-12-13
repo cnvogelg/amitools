@@ -218,3 +218,42 @@ def pytask_timer_cmp_time_test(vamos_task):
     task = gen_timer_task(timer_func)
     exit_codes = vamos_task.run([task])
     assert exit_codes == [0]
+
+
+def pytask_timer_do_io_get_sys_time_test(vamos_task):
+    """TR_GETSYSTIME through DoIO() fills in the Amiga system time (#216)"""
+    from amitools.vamos.libstructs import DateStampStruct
+
+    # devices/timer.h: CMD_NONSTD+1 and CMD_NONSTD+2
+    TR_GETSYSTIME = 10
+    TR_SETSYSTIME = 11
+
+    def timer_func(ctx, timer_dev, io_req):
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+        dos_proxy = ctx.proxies.get_dos_lib_proxy()
+
+        io_req.node.command.val = TR_GETSYSTIME
+        io_req.time.secs.val = 0
+        io_req.time.micro.val = 0
+        assert exec_proxy.DoIO(io_req.addr) == 0
+        secs = io_req.time.secs.val
+        micro = io_req.time.micro.val
+        assert micro < 1_000_000
+
+        # same epoch (1978-01-01) as DateStamp()
+        ds = DateStampStruct.alloc(ctx.alloc)
+        dos_proxy.DateStamp(ds.addr)
+        assert secs // 86400 in (ds.ds_Days.val, ds.ds_Days.val - 1)
+        ds.free()
+
+        # TR_SETSYSTIME is accepted but must not be read as TR_GETSYSTIME
+        io_req.node.command.val = TR_SETSYSTIME
+        io_req.time.secs.val = 1234
+        io_req.time.micro.val = 5678
+        assert exec_proxy.DoIO(io_req.addr) == 0
+        assert io_req.time.secs.val == 1234
+        assert io_req.time.micro.val == 5678
+
+    task = gen_timer_task(timer_func)
+    exit_codes = vamos_task.run([task])
+    assert exit_codes == [0]
