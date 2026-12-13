@@ -233,6 +233,13 @@ Floppies
     writes. A read-only image reports ``TD_PROTSTATUS`` and rejects every
     write with a write-protect error.
 
+    A disk can also be swapped while vamos runs with ``vamos insert`` / ``vamos
+    eject`` (see :doc:`commands`). All four units exist whether or not a floppy
+    is configured, so a run with no ``--floppy`` still has empty ``DF0:``..
+    ``DF3:`` drives to insert into; I/O on an empty drive reports the "no disk"
+    error (``TDERR_NotSpecified``) and each insert/eject advances the unit's
+    ``TD_CHANGENUM`` counter.
+
 Program and process
 -------------------
 

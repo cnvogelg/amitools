@@ -27,7 +27,14 @@ class CommandManager:
     """
 
     def __init__(
-        self, machine, alloc, runner=None, proxies=None, mount=None, assign=None
+        self,
+        machine,
+        alloc,
+        runner=None,
+        proxies=None,
+        mount=None,
+        assign=None,
+        disk=None,
     ):
         self.machine = machine
         self.alloc = alloc
@@ -37,6 +44,8 @@ class CommandManager:
         # optional runtime path controllers exposed as ctx.mount / ctx.assign
         self.mount = mount
         self.assign = assign
+        # optional runtime floppy controller exposed as ctx.disk
+        self.disk = disk
         self.mem = machine.get_mem()
         self.traps = machine.get_traps()
         # name -> PyCommand
@@ -134,6 +143,7 @@ class CommandManager:
             err_fh=err_fh,
             mount=self.mount,
             assign=self.assign,
+            disk=self.disk,
         )
 
     def _get_output_handles(self, dos_lib):

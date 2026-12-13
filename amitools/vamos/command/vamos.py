@@ -1,15 +1,17 @@
 """The internal ``vamos`` command.
 
 Controls and inspects a running vamos from the Amiga shell: it mounts and
-unmounts volumes and adds/removes assigns at run time, next to the original
-``version`` subcommand. The heavy lifting lives in
-:mod:`amitools.vamos.path.control`; the controllers are exposed on the command
-context as ``ctx.mount`` / ``ctx.assign``.
+unmounts volumes, adds/removes assigns and inserts/ejects floppy images at run
+time, next to the original ``version`` subcommand. The heavy lifting lives in
+:mod:`amitools.vamos.path.control` and :mod:`amitools.vamos.disk.control`; the
+controllers are exposed on the command context as ``ctx.mount`` / ``ctx.assign``
+/ ``ctx.disk``.
 """
 
 from amitools.vamos.cmdcore.version import get_amitools_version
 from amitools.vamos.path import PathControlError
 from amitools.vamos.path.spec import Spec
+from amitools.vamos.disk import DiskControlError
 
 USAGE = [
     "usage: vamos <subcommand>",
@@ -19,6 +21,8 @@ USAGE = [
     "  unmount <name>[:?force]        unmount a volume (umount/dismount)",
     "  assign <name>:<path>?<opts>    add/replace an assign (list when none)",
     "  unassign <name>[:?auto]        remove an assign",
+    "  insert <unit>:<image>?<opts>   insert a floppy image (list when none)",
+    "  eject <unit>[:?force]          eject a floppy (list when no unit)",
 ]
 
 
@@ -152,6 +156,46 @@ def _unassign(ctx, args):
     return 0
 
 
+def _insert(ctx, args):
+    ctrl = getattr(ctx, "disk", None)
+    if ctrl is None:
+        ctx.stderr.writeln("vamos: insert is not available")
+        return 1
+    if not args:
+        return _list_units(ctx, ctrl)
+    spec = " ".join(args)
+    try:
+        ctrl.insert(spec)
+    except DiskControlError as e:
+        ctx.stderr.writeln("vamos: %s" % e)
+        return 1
+    return 0
+
+
+def _eject(ctx, args):
+    ctrl = getattr(ctx, "disk", None)
+    if ctrl is None:
+        ctx.stderr.writeln("vamos: eject is not available")
+        return 1
+    if not args:
+        return _list_units(ctx, ctrl)
+    name, force = _parse_name_opt(args[0], "force")
+    try:
+        warnings = ctrl.eject(name, force=force)
+    except DiskControlError as e:
+        ctx.stderr.writeln("vamos: %s" % e)
+        return 1
+    for warning in warnings:
+        ctx.stderr.writeln("vamos: %s" % warning)
+    return 0
+
+
+def _list_units(ctx, ctrl):
+    for _unit, name, image in ctrl.list_units():
+        ctx.stdout.writeln("%s:%s" % (name, image if image else "<empty>"))
+    return 0
+
+
 #: subcommand name -> handler(ctx, args) -> exit code
 SUBCOMMANDS = {
     "version": _version,
@@ -161,6 +205,8 @@ SUBCOMMANDS = {
     "dismount": _unmount,
     "assign": _assign,
     "unassign": _unassign,
+    "insert": _insert,
+    "eject": _eject,
 }
 
 

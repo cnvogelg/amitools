@@ -10,7 +10,7 @@ from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
 from amitools.fs.blkdev.DiskGeometry import DiskGeometry
 from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
 from amitools.fs.rdb.RDisk import RDisk
-from amitools.vamos.disk import DiskImage, DiskSession
+from amitools.vamos.disk import DiskImage, DiskSession, EmptyFloppy
 from amitools.vamos.disk import backend as backend_module
 from amitools.vamos.lib.dos.DosList import DosList
 from amitools.vamos.libstructs import FileSysStartupMsgStruct
@@ -457,6 +457,95 @@ def disk_session_floppy_name_override_test(tmp_path):
         assert (
             session.get_backend(0, "trackdisk.device").dos_devices()[0].name == "FLOPPY"
         )
+    finally:
+        session.close()
+
+
+def disk_session_insert_eject_floppy_test(tmp_path):
+    first = tmp_path / "a.adf"
+    second = tmp_path / "b.adf"
+    _make_adf(first)
+    _make_adf(second)
+    session = DiskSession()
+    try:
+        # every trackdisk unit exists, but starts empty
+        assert session.floppy_units() == (0, 1, 2, 3)
+        assert session.has_floppy(0) is False
+        assert session.get_change_num(0) == 0
+
+        assert session.insert_floppy(0, first) == 0
+        assert session.has_floppy(0) is True
+        assert session.get_change_num(0) == 1
+        assert session.get_backend(0, "trackdisk.device").image == first
+
+        # re-inserting swaps the disk and advances the change counter
+        session.insert_floppy(0, second)
+        assert session.get_change_num(0) == 2
+        assert session.get_backend(0, "trackdisk.device").image == second
+
+        session.eject_floppy(0)
+        assert session.has_floppy(0) is False
+        assert session.get_change_num(0) == 3
+        assert session.get_backend(0, "trackdisk.device") is None
+    finally:
+        session.close()
+
+
+def disk_session_insert_floppy_read_write_test(tmp_path):
+    ro = tmp_path / "ro.adf"
+    rw = tmp_path / "rw.adf"
+    _make_adf(ro)
+    _make_adf(rw)
+    session = DiskSession()
+    try:
+        session.insert_floppy(0, ro)
+        assert session.get_backend(0, "trackdisk.device").read_only is True
+        session.insert_floppy(0, str(rw) + "?rw")
+        assert session.get_backend(0, "trackdisk.device").read_only is False
+    finally:
+        session.close()
+
+
+def disk_session_empty_floppy_backend_test():
+    session = DiskSession()
+    backend = session.get_trackdisk_backend(0)
+    assert isinstance(backend, EmptyFloppy)
+    assert backend.has_disk is False
+    # the same empty backend is served again (stable identity)
+    assert session.get_trackdisk_backend(0) is backend
+    # only a unit outside 0..3 is unknown
+    assert session.get_trackdisk_backend(4) is None
+    assert session.get_trackdisk_backend(-1) is None
+
+
+def disk_session_floppy_unit_bounds_test(tmp_path):
+    adf = tmp_path / "floppy.adf"
+    _make_adf(adf)
+    session = DiskSession()
+    try:
+        with pytest.raises(ValueError, match="out of range"):
+            session.insert_floppy(4, adf)
+        with pytest.raises(ValueError, match="no disk"):
+            session.eject_floppy(0)
+    finally:
+        session.close()
+
+
+def disk_session_add_dos_unit_test(tmp_path):
+    adf = tmp_path / "workbench.adf"
+    _make_adf(adf)
+    dos, dos_list = _dos_impl()
+    session = DiskSession()
+    try:
+        session.insert_floppy(0, adf)
+        assert session.add_dos_unit(dos, 0) == "DF0"
+        entry = dos_list.get_device_by_name("DF0")
+        assert entry is not None
+        startup = FileSysStartupMsgStruct(dos.mem, entry.struct.dol_Startup.val << 2)
+        assert startup.fssm_Device.str == "trackdisk.device"
+        assert startup.fssm_Unit.val == 0
+        # a node is only published once
+        assert session.add_dos_unit(dos, 0) is None
     finally:
         session.close()
 

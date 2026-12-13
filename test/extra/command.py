@@ -195,13 +195,15 @@ def _check_shell_seg(vrun):
         vrun.add_volume_or_skip("seg", SHELL_SEG_DIR)
 
 
-def _run_shell(vrun, stdin, resident_dir=None):
+def _run_shell(vrun, stdin, resident_dir=None, extra_vargs=None):
     """run the stock shell and feed it ``stdin``; returns (rc, out, err)"""
     _check_shell_seg(vrun)
     seg = "seg:" + SHELL_SEG_NAME
     vargs = ["-x", "--shell-bin", seg]
     if resident_dir is not None:
         vargs += ["--resident-dir", resident_dir]
+    if extra_vargs:
+        vargs += list(extra_vargs)
     return vrun.run_prog(vargs=vargs, stdin=stdin)
 
 
@@ -364,9 +366,7 @@ def command_internal_assign_test(vrun, tmp_path):
 def command_internal_mount_error_test(vrun, tmp_path):
     """a failed mount and an unknown unmount report and do not end the shell"""
     script = (
-        "vamos mount ghost:%s/does-not-exist\n"
-        "vamos unmount ghost\n"
-        "endcli\n"
+        "vamos mount ghost:%s/does-not-exist\nvamos unmount ghost\nendcli\n"
     ) % tmp_path
     retcode, stdout, stderr = _run_shell(vrun, script)
     assert any("vamos: can't mount 'ghost'" in line for line in stdout)
@@ -408,3 +408,124 @@ def command_internal_unassign_auto_test(vrun, tmp_path):
     assert stdout[-1].endswith("PROCESS 1 ENDING")
     assert retcode == SHELL_SEG_RETCODE
 
+
+# ----- runtime floppy insert/eject -----
+
+# a resident command that opens trackdisk.device unit 0, reads the boot block
+# and reports the first four bytes plus the unit's disk-change counter. It runs
+# once per shell invocation, so the shell can interleave eject/insert.
+FLOPPY_PROBE = """\
+from amitools.vamos.lib.ScsiDevice import CMD_READ, TD_CHANGENUM
+from amitools.vamos.libstructs import IORequestStruct
+
+
+def main(ctx, arg_line, prog_name):
+    exec_proxy = ctx.exec
+    port = exec_proxy.CreateMsgPort()
+    req_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+    req = IORequestStruct(ctx.mem, req_addr)
+    data = ctx.alloc.alloc_memory(512, label="probe read")
+    try:
+        if exec_proxy.OpenDevice("trackdisk.device", 0, req_addr, 0) != 0:
+            ctx.stdout.writeln("open=fail")
+            return 1
+        req.command.val = CMD_READ
+        req.offset.val = 0
+        req.length.val = 512
+        req.data.val = data.addr
+        exec_proxy.DoIO(req_addr)
+        if req.error.val == 0:
+            ctx.stdout.writeln("read=" + ctx.mem.r_block(data.addr, 4).hex())
+        else:
+            ctx.stdout.writeln("read=err%d" % req.error.val)
+        req.command.val = TD_CHANGENUM
+        req.offset.val = 0
+        req.length.val = 0
+        req.data.val = 0
+        exec_proxy.DoIO(req_addr)
+        ctx.stdout.writeln("change=%d" % req.actual.val)
+        exec_proxy.CloseDevice(req_addr)
+    finally:
+        exec_proxy.DeleteIORequest(req_addr)
+        exec_proxy.DeleteMsgPort(port)
+        ctx.alloc.free_memory(data)
+    return 0
+"""
+
+
+def _make_floppy(path, dos_type):
+    from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+    from amitools.fs.block.BootBlock import BootBlock
+
+    adf = ADFBlockDevice(str(path))
+    adf.create()
+    boot = BootBlock(adf, 0)
+    boot.create(dos_type=dos_type)
+    boot.write()
+    adf.close()
+
+
+def command_internal_floppy_insert_eject_test(vrun, tmp_path):
+    """eject and insert swap the disk in a trackdisk unit at run time
+
+    The shell starts with ``a.adf`` (DOS1, boot magic ``444f5301``) on DF0. A
+    probe reads the boot block and the disk-change counter; after ``vamos
+    eject`` the read fails with the "no disk" error and the counter advanced;
+    after ``vamos insert`` of ``b.adf`` (DOS3) the probe sees the new disk.
+    """
+    from amitools.fs.DosType import DOS1, DOS3
+
+    a = tmp_path / "a.adf"
+    b = tmp_path / "b.adf"
+    _make_floppy(a, DOS1)
+    _make_floppy(b, DOS3)
+    (tmp_path / "probe.py").write_text(FLOPPY_PROBE)
+
+    script = (
+        "probe\n"
+        "vamos eject df0:\n"
+        "probe\n"
+        "vamos insert df0:%s\n"
+        "probe\n"
+        "vamos eject df0:\n"
+        "vamos eject df0:\n"
+        "endcli\n"
+    ) % b
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        script,
+        resident_dir=str(tmp_path),
+        extra_vargs=["--floppy", str(a)],
+    )
+    # a.adf is served with change counter 0
+    assert any("read=444f5301" in line for line in stdout)
+    assert any("change=0" in line for line in stdout)
+    # after the eject the read reports "no disk" and the counter advanced
+    assert any("read=err20" in line for line in stdout)
+    assert any("change=1" in line for line in stdout)
+    # after the insert the probe sees b.adf and the counter advanced again
+    assert any("read=444f5303" in line for line in stdout)
+    assert any("change=2" in line for line in stdout)
+    # a second eject on the now-empty drive is reported
+    assert any("no disk in DF0" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_floppy_insert_cold_start_test(vrun, tmp_path):
+    """insert works without any --floppy: the unit starts empty"""
+    from amitools.fs.DosType import DOS3
+
+    b = tmp_path / "b.adf"
+    _make_floppy(b, DOS3)
+    (tmp_path / "probe.py").write_text(FLOPPY_PROBE)
+
+    script = "probe\nvamos insert df0:%s\nprobe\nendcli\n" % b
+    retcode, stdout, stderr = _run_shell(vrun, script, resident_dir=str(tmp_path))
+    # the empty drive reports "no disk" ...
+    assert any("read=err20" in line for line in stdout)
+    # ... and the inserted disk is served afterwards
+    assert any("read=444f5303" in line for line in stdout)
+    assert any("change=1" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
