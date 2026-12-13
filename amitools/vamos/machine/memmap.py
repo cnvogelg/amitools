@@ -5,6 +5,19 @@ from amitools.vamos.mem import MemoryAlloc
 
 
 class MemoryMap(object):
+    # fixed hardware register/ROM windows as (addr, size) in 64-KiB pages.
+    # hi RAM must stay clear of all of them (see HWAccess).
+    HW_RANGES = (
+        (0xBF0000, 0x10000),  # CIA
+        (0xDA0000, 0x50000),  # motherboard probe windows
+        (0xDF0000, 0x10000),  # custom chips
+        (0xF80000, 0x80000),  # Kickstart ROM window
+        (0x10F80000, 0x80000),  # absent-ROM alias (32-bit CPUs)
+    )
+    # machine68k's Python-side ceiling for the himem block (1 GiB)
+    HIRAM_MAX_KIB = 1024 * 1024
+    HIRAM_ALIGN = 0x10000
+
     def __init__(self, machine):
         self.machine = machine
         self.label_mgr = machine.get_label_mgr()
@@ -25,6 +38,14 @@ class MemoryMap(object):
             # shutdown range
             label = LabelRange("machine", 0x400, 0x800)
             self.label_mgr.add_label(label)
+            # optional 32-bit hi RAM block
+            if self.machine.has_hiram():
+                label = LabelRange(
+                    "hi ram",
+                    self.machine.get_hiram_base(),
+                    self.machine.get_hiram_total(),
+                )
+                self.label_mgr.add_label(label)
 
     def parse_config(self, cfg):
         if not cfg:
@@ -49,7 +70,61 @@ class MemoryMap(object):
         if self.hw_access and self.ram_total >= 0xBF0000:
             log_mem_map.error("Too much RAM allocated with hw access enabled!")
             return False
+        # optional hi RAM block
+        if not self._validate_hiram():
+            return False
         # ok!
+        return True
+
+    def _validate_hiram(self):
+        """check the optional 32-bit hi RAM block; all errors are config errors"""
+        if not self.machine.has_hiram():
+            return True
+        base = self.machine.get_hiram_base()
+        size = self.machine.get_hiram_total()
+        # a 24-bit CPU cannot reach the block
+        if self.addr_24_bit:
+            log_mem_map.error("hi RAM requires a 32-bit CPU (68020 or later)!")
+            return False
+        # machine68k requires a 64-KiB aligned base
+        if base & (self.HIRAM_ALIGN - 1):
+            log_mem_map.error("hi RAM base 0x%08x is not 64 KiB aligned!", base)
+            return False
+        # must not overlap the low RAM region
+        if base < self.ram_total:
+            log_mem_map.error(
+                "hi RAM base 0x%08x overlaps low RAM (0x000000-0x%06x)!",
+                base,
+                self.ram_total,
+            )
+            return False
+        end = base + size
+        # must not overlap a fixed hardware range
+        for hw_addr, hw_size in self.HW_RANGES:
+            if base < hw_addr + hw_size and hw_addr < end:
+                log_mem_map.error(
+                    "hi RAM 0x%08x+0x%x overlaps hardware range 0x%08x+0x%x!",
+                    base,
+                    size,
+                    hw_addr,
+                    hw_size,
+                )
+                return False
+        # enforce the safe ceiling: 1 GiB, the 32-bit space and the gap to the
+        # next fixed hardware range above the base (reject, never clamp)
+        ceiling = self.HIRAM_MAX_KIB * 1024
+        ceiling = min(ceiling, 0x100000000 - base)
+        for hw_addr, _hw_size in self.HW_RANGES:
+            if hw_addr >= base:
+                ceiling = min(ceiling, hw_addr - base)
+        if size > ceiling:
+            log_mem_map.error(
+                "hi RAM size 0x%x at base 0x%08x exceeds the safe maximum 0x%x!",
+                size,
+                base,
+                ceiling,
+            )
+            return False
         return True
 
     def cleanup(self):
@@ -112,9 +187,21 @@ class MemoryMap(object):
     def setup_ram_allocator(self):
         mem = self.machine.get_mem()
         mem_begin = 0x1000
-        mem_size = self.ram_total - mem_begin
-        log_mem_map.info("setup ram allocator: @%06x +%06x", mem_begin, mem_size)
-        self.alloc = MemoryAlloc(mem, mem_begin, mem_size, self.label_mgr, alignment=8)
+        regions = [(mem_begin, self.ram_total - mem_begin)]
+        if self.machine.has_hiram():
+            regions.append(
+                (self.machine.get_hiram_base(), self.machine.get_hiram_total())
+            )
+        total = sum(size for _, size in regions)
+        log_mem_map.info(
+            "setup ram allocator: %d region(s) @%06x +%06x",
+            len(regions),
+            mem_begin,
+            total,
+        )
+        self.alloc = MemoryAlloc(
+            mem, regions=regions, label_mgr=self.label_mgr, alignment=8
+        )
 
     def get_hw_access(self):
         return self.hw_access
