@@ -299,3 +299,112 @@ def command_internal_collision_test(vrun, tmp_path):
     assert stdout == [PROMPT + "user vamos", PROMPT + "PROCESS 1 ENDING"]
     assert stderr == []
     assert retcode == SHELL_SEG_RETCODE
+
+
+# ----- runtime mount/unmount/assign/unassign -----
+
+
+def _make_work_prog(tmp_path):
+    """a host dir with a runnable Python command, mounted as a volume"""
+    work = tmp_path / "work"
+    work.mkdir()
+    prog = work / "prog.py"
+    prog.write_text(
+        "#!/usr/bin/env python3\n"
+        "def main(ctx, arg_line, prog_name):\n"
+        "    ctx.stdout.writeln('ran from work volume')\n"
+        "    return 0\n"
+    )
+    # the AmigaDOS shell applies the execute gate, so mark it runnable
+    os.chmod(str(prog), 0o755)
+    return str(work)
+
+
+def command_internal_mount_test(vrun, tmp_path):
+    """mount a host volume at run time, use it, list it, then unmount it"""
+    host = _make_work_prog(tmp_path)
+    script = (
+        "vamos mount work:%s\n"
+        "work:prog.py\n"
+        "vamos mount\n"
+        "vamos unmount work\n"
+        "vamos mount\n"
+        "endcli\n"
+    ) % host
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    # the mounted volume is usable ...
+    assert any("ran from work volume" in line for line in stdout)
+    # ... and appears in the bare mount listing exactly once (before unmount)
+    assert stdout.count("work:" + host) == 1
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_assign_test(vrun, tmp_path):
+    """add an assign, run a command through it, then remove it"""
+    host = _make_work_prog(tmp_path)
+    script = (
+        "vamos mount work:%s\n"
+        "vamos assign inc:work:\n"
+        "vamos assign\n"
+        "inc:prog.py\n"
+        "vamos unassign inc\n"
+        "vamos assign\n"
+        "endcli\n"
+    ) % host
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    # the assign resolves to the mounted volume
+    assert any("ran from work volume" in line for line in stdout)
+    # it is listed once (after add, before remove)
+    assert stdout.count("inc:work:") == 1
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_mount_error_test(vrun, tmp_path):
+    """a failed mount and an unknown unmount report and do not end the shell"""
+    script = (
+        "vamos mount ghost:%s/does-not-exist\n"
+        "vamos unmount ghost\n"
+        "endcli\n"
+    ) % tmp_path
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    assert any("vamos: can't mount 'ghost'" in line for line in stdout)
+    assert any("vamos: unknown volume 'ghost'" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_unmount_in_use_test(vrun, tmp_path):
+    """an assign into the volume blocks an unmount; ?force warns and proceeds"""
+    host = _make_work_prog(tmp_path)
+    script = (
+        "vamos mount work:%s\n"
+        "vamos assign inc:work:\n"
+        "vamos unmount work\n"
+        "vamos mount\n"
+        "vamos unmount work:?force\n"
+        "vamos mount\n"
+        "endcli\n"
+    ) % host
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    # the plain unmount is refused while the assign points into the volume
+    assert any("vamos: can't unmount 'work'" in line for line in stdout)
+    # the forced unmount succeeds but warns about the dangling assign
+    assert any("dangles" in line for line in stdout)
+    # work is listed by the bare mount after the refused unmount (once)
+    assert stdout.count("work:" + host) == 1
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_unassign_auto_test(vrun, tmp_path):
+    """an auto-assign is only removed with ?auto"""
+    script = "vamos unassign sys\nvamos assign\nendcli\n"
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    assert any("auto-assign" in line for line in stdout)
+    # sys: is still there
+    assert "sys:ram:" in stdout
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
