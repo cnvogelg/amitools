@@ -1,6 +1,7 @@
 from amitools.vamos.libstructs import (
     InterruptStruct,
     MemEntryStruct,
+    MemHeaderStruct,
     MemListStruct,
     NodeType,
 )
@@ -120,6 +121,76 @@ def pytask_exec_mem_handler_test(vamos_task):
         return 0
 
     exit_codes = vamos_task.run([task])
+    assert exit_codes == [0]
+
+
+def pytask_exec_hiram_fill_test(vamos_task):
+    """exhaust low RAM, take the hi RAM block in one piece and fill it"""
+
+    def task(ctx, task):
+        machine = ctx.machine
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+        exec_base = ExecLibraryType(ctx.mem, exec_proxy.base_addr)
+
+        # the machine carries a 256 KiB hi RAM block at the default base
+        assert machine.has_hiram()
+        base = machine.get_hiram_base()
+        assert base == 0x40000000
+        assert machine.get_hiram_size_kib() == 256
+        assert machine.get_hiram_total() == 0x40000
+
+        # exec publishes a dedicated MemHeader for the hi RAM block
+        node = exec_base.mem_list.find_name("vamos hi RAM")
+        assert node is not None
+        assert node.type.val == NodeType.NT_MEMORY
+        header = MemHeaderStruct(ctx.mem, node.addr)
+        assert header.mh_Lower.aptr == base
+        assert header.mh_Upper.aptr == base + 0x40000
+
+        # remember how much was free before we start grabbing RAM
+        free_before = ctx.alloc.get_free_bytes()
+
+        # exhaust low RAM page by page; stop at the first block that lands at
+        # or above the hi RAM base, i.e. the first page of hi RAM
+        blocks = []
+        while True:
+            mem = ctx.alloc.alloc_memory(0x1000, except_on_failure=False)
+            if mem is None:
+                break
+            if mem.addr >= base:
+                first_hi = mem
+                break
+            blocks.append(mem)
+        assert first_hi is not None
+        assert first_hi.addr == base
+
+        # hand that first page back so the whole hi RAM block is free again
+        ctx.alloc.free_memory(first_hi)
+
+        # now take the complete hi RAM block in one piece, right at the base
+        hi = ctx.alloc.alloc_memory(0x40000, label="hi RAM test")
+        assert hi is not None
+        assert hi.addr == base
+
+        # fill every page with its own pattern and read it back
+        page_size = 0x1000
+        num_pages = 0x40000 // page_size
+        patterns = [
+            bytes((i + j) & 0xFF for j in range(page_size)) for i in range(num_pages)
+        ]
+        for i, data in enumerate(patterns):
+            ctx.mem.w_block(base + i * page_size, data)
+        for i, data in enumerate(patterns):
+            assert ctx.mem.r_block(base + i * page_size, page_size) == data
+
+        # release everything again and end up with the RAM we started with
+        ctx.alloc.free_memory(hi)
+        for mem in blocks:
+            ctx.alloc.free_memory(mem)
+        assert ctx.alloc.get_free_bytes() == free_before
+        return 0
+
+    exit_codes = vamos_task.run([task], args=["-C", "68020", "-m", "1024+256"])
     assert exit_codes == [0]
 
 
