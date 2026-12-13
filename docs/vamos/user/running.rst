@@ -158,6 +158,28 @@ itself) instead of signalling the emulated process.
 
     vamos --no-ctrl-signals myprog
 
+.. _bbs-doors:
+
+BBS doors
+~~~~~~~~~
+
+A BBS door program talks to its caller through the console, which the BBS
+makes a raw connection: every key arrives at once, nothing is echoed and there
+is no line editing. Many doors (Grotte, Battle Grounds) rely on that and never
+call ``SetMode()``, so on the default cooked console they wait for a key that
+the host line editor holds back until ``Return``.
+
+Pass ``--raw-console`` (or set ``raw_console=on`` in the ``dos`` config section)
+to run such a door. On a terminal the console starts raw and stays raw, so
+``Ctrl+C`` reaches the door as the byte ``0x03``. The door can also be run
+behind a pipe or socket, the way a BBS or a telnet server hands over a
+connection: the console is then interactive, ``WaitForChar()`` polls the
+stream, and the bytes (ANSI, CP437 art) pass through without conversion.
+
+.. code-block:: text
+
+    vamos --raw-console -V bg:doors/BattleGrounds -a s:bg: -- bg Test User
+
 Amiga escape sequences
 ----------------------
 

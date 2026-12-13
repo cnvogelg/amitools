@@ -6,6 +6,9 @@ specific behavior: the tty (termios) handling and the ESC/CSI and Latin-1 to
 UTF-8 conversions. The DOS layer only ever sees a plain byte stream.
 """
 
+import os
+import select
+import stat
 import sys
 
 from .base import (
@@ -30,6 +33,18 @@ from .terminal import Latin1ToUtf8Converter, Terminal, get_tty_state
 CONSOLE_DISK_TYPE = 0x434F4E00  # 'CON\0'
 
 
+def _stream_fd(obj):
+    """return the fd of ``obj`` if it is a pipe or a socket, else None"""
+    try:
+        fd = obj.fileno()
+        mode = os.fstat(fd).st_mode
+    except (AttributeError, OSError, ValueError):
+        return None
+    if stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode):
+        return fd
+    return None
+
+
 class ConsoleStream:
     """A file-like view of a host standard stream with console conversions.
 
@@ -47,10 +62,21 @@ class ConsoleStream:
         ctrl_signals=True,
         break_handler=None,
         tty_state=None,
+        raw_console=False,
     ):
         self.obj = obj
         self.direction = direction  # "in" or "out"
         self.interactive = obj.isatty()
+        # raw console (--raw-console): the console is a BBS door connection,
+        # a raw byte stream.  A tty stays in raw mode (no line editing, no
+        # echo) whatever SetMode() asks for; a pipe or socket is an
+        # interactive stream read unbuffered, so WaitForChar() can poll it.
+        self.raw_console = bool(raw_console)
+        self.stream_fd = None
+        if self.raw_console and not self.interactive:
+            self.stream_fd = _stream_fd(obj)
+            if self.stream_fd is not None:
+                self.interactive = True
         # whether medium mode (SetMode(2)) is supported: when disabled it is
         # reported as unsupported so the shell stays cooked
         self.medium_mode = bool(medium_mode)
@@ -68,7 +94,11 @@ class ConsoleStream:
         self.full = False
         self.editor = None
         self.echo = None
-        if self.interactive:
+        if self.stream_fd is not None:
+            # a door stream passes the bytes through untouched
+            self.terminal = None
+            self.latin1_conv = None
+        elif self.interactive:
             self.terminal = Terminal(
                 obj,
                 state=tty_state,
@@ -77,10 +107,14 @@ class ConsoleStream:
                 # SIGINT
                 capture_signals=self.ctrl_signals and direction == "in",
             )
-            # with break signals on, take over the console input right away so
-            # Ctrl+C/D/E/F reach the editor instead of the host tty (which
-            # would turn Ctrl+C into SIGINT)
-            if direction == "in" and self.ctrl_signals:
+            if direction == "in" and self.raw_console:
+                # a door reads single keys: raw from the start, no editor;
+                # Ctrl+C arrives as the byte 0x03 like on a BBS line
+                self.terminal.set_mode(SCREEN_MODE_RAW)
+            elif direction == "in" and self.ctrl_signals:
+                # with break signals on, take over the console input right
+                # away so Ctrl+C/D/E/F reach the editor instead of the host
+                # tty (which would turn Ctrl+C into SIGINT)
                 self._engage_editor(medium=False)
         else:
             self.terminal = None
@@ -100,7 +134,16 @@ class ConsoleStream:
     def fileno(self):
         return self.obj.fileno()
 
+    def _stream_read(self, size):
+        """one unbuffered read from the door stream (b"" at EOF)"""
+        try:
+            return os.read(self.stream_fd, size if size and size > 0 else 4096)
+        except OSError:
+            return -1
+
     def read(self, size=-1):
+        if self.stream_fd is not None:
+            return self._stream_read(size)
         if self.editor is not None:
             return self.editor.read(size)
         if self.terminal:
@@ -108,6 +151,8 @@ class ConsoleStream:
         return self.obj.read(size)
 
     def read1(self, size=-1):
+        if self.stream_fd is not None:
+            return self._stream_read(size)
         if self.editor is not None:
             return self.editor.read(size if size and size > 0 else 1)
         if self.terminal:
@@ -143,6 +188,10 @@ class ConsoleStream:
     # --- console specific operations ---
 
     def set_mode(self, mode):
+        if self.raw_console and self.interactive:
+            # a raw door stream has no modes: raw and cooked are accepted and
+            # change nothing; medium mode (shell TAB reports) is unsupported
+            return mode != SCREEN_MODE_MEDIUM
         if self.terminal is None:
             return False
         if mode == SCREEN_MODE_MEDIUM:
@@ -200,6 +249,10 @@ class ConsoleStream:
         return self.editor.feed(data)
 
     def wait_for_char(self, timeout):
+        if self.stream_fd is not None:
+            # timeout is in microseconds like WaitForChar()
+            rx, _, _ = select.select([self.stream_fd], [], [], timeout / 1_000_000)
+            return bool(rx)
         if self.editor is not None and self.editor.has_data():
             return True
         if self.terminal:
@@ -222,7 +275,14 @@ class ConsoleFile(HandlerFile):
 class ConsoleHandler(Handler):
     """device handler for ``CONSOLE:`` / ``*``"""
 
-    def __init__(self, name, medium_mode=True, ctrl_signals=True, break_handler=None):
+    def __init__(
+        self,
+        name,
+        medium_mode=True,
+        ctrl_signals=True,
+        break_handler=None,
+        raw_console=False,
+    ):
         super().__init__(name, is_filesystem=False)
         # one stream per direction: all console opens share the tty state
         self._in = None
@@ -234,6 +294,8 @@ class ConsoleHandler(Handler):
         self._ctrl_signals = bool(ctrl_signals)
         # called with the exec break signal mask for Ctrl+C/D/E/F
         self._break_handler = break_handler
+        # the console is a raw BBS door stream (--raw-console)
+        self._raw_console = bool(raw_console)
         # one captured tty state shared by both directions so a restore always
         # returns to the original (cooked) mode
         self._tty_state = None
@@ -251,6 +313,7 @@ class ConsoleHandler(Handler):
                 ctrl_signals=self._ctrl_signals,
                 break_handler=self._break_handler,
                 tty_state=self._tty_state,
+                raw_console=self._raw_console,
             )
             self._in.echo = self._echo
         return self._in
@@ -264,6 +327,7 @@ class ConsoleHandler(Handler):
                 "out",
                 medium_mode=self._medium_mode,
                 tty_state=self._tty_state,
+                raw_console=self._raw_console,
             )
         return self._out
 

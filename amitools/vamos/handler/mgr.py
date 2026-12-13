@@ -577,6 +577,7 @@ def build_handler_manager(
     medium_mode=True,
     ctrl_signals=True,
     break_handler=None,
+    raw_console=False,
 ):
     """create a HandlerManager and bind every volume of the path manager
 
@@ -590,6 +591,7 @@ def build_handler_manager(
     medium-mode support for the built-in ``CONSOLE:`` device. ``ctrl_signals``
     makes the console deliver the Ctrl+C/D/E/F break signals to the reading
     process through ``break_handler`` (a callable taking the exec signal mask).
+    ``raw_console`` makes the console a raw BBS door stream (``--raw-console``).
     """
     vol_mgr = path_mgr.get_vol_mgr()
     if file_system is None:
@@ -607,6 +609,7 @@ def build_handler_manager(
                     "medium_mode": medium_mode,
                     "ctrl_signals": ctrl_signals,
                     "break_handler": break_handler,
+                    "raw_console": raw_console,
                 }
             else:
                 dev_cfg = {}

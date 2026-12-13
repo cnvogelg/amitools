@@ -474,6 +474,24 @@ Libraries and devices
     The option is also available as the ``ctrl_signals`` key (``on``/``off``)
     in the ``dos`` config section.
 
+``--raw-console``
+    Treat the console as a raw BBS door connection: a byte stream of single
+    keys with no line editing and no echo, which is what a BBS hands a door
+    program. Many doors never call ``SetMode()`` and rely on it. A terminal is
+    put into raw mode when the program first opens the console and stays raw
+    whatever ``SetMode()`` asks for (``Ctrl+C`` reaches the program as the byte
+    ``0x03``). A pipe or socket on standard input/output becomes an interactive
+    stream: ``IsInteractive()`` is true, ``WaitForChar()`` polls it and the
+    bytes pass through unconverted. Without the option a pipe is a plain
+    non-interactive file. See :ref:`bbs-doors` in :doc:`running`.
+
+    .. code-block:: text
+
+        vamos --raw-console -V door:doors/mydoor -- MyDoor
+
+    The option is also available as the ``raw_console`` key (``on``/``off``)
+    in the ``dos`` config section.
+
 Every handler is reachable through its own packet port, so every file system
 volume -- a host directory or an in-memory ``ram`` volume -- has a DOS device
 entry with a matching handler port. Their capacity comes from the backing file

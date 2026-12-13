@@ -171,6 +171,7 @@ def main(
             path_mgr,
             medium_mode=dos_cfg.medium_mode,
             ctrl_signals=dos_cfg.ctrl_signals,
+            raw_console=dos_cfg.raw_console,
             break_handler=console_break,
         )
 

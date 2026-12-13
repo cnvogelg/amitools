@@ -79,15 +79,20 @@ def console_factory(name, path, cfg, file_system):
     raise the Amiga break signals instead of the host tty turning Ctrl+C into
     SIGINT. ``break_handler`` (a callable taking the signal mask) delivers the
     break to the reading process.
+
+    ``raw_console`` (``--raw-console``) treats the console as a raw BBS door
+    connection, see :class:`ConsoleStream`.
     """
     medium_mode = bool(cfg.get("medium_mode", True)) if cfg else True
     ctrl_signals = bool(cfg.get("ctrl_signals", True)) if cfg else True
     break_handler = cfg.get("break_handler") if cfg else None
+    raw_console = bool(cfg.get("raw_console", False)) if cfg else False
     return ConsoleHandler(
         name,
         medium_mode=medium_mode,
         ctrl_signals=ctrl_signals,
         break_handler=break_handler,
+        raw_console=raw_console,
     )
 
 

@@ -101,6 +101,15 @@ The action methods are grouped into three families:
   ``ctrl_signals`` key) keeps the host terminal in charge until medium mode is
   used (see :doc:`../user/running`).
 
+  ``--raw-console`` (the ``raw_console`` key) makes the console a raw BBS door
+  connection. A tty is switched to raw mode without the line editor when the
+  input is opened, and ``set_mode`` accepts raw and cooked but changes
+  nothing. A pipe or socket stream reports ``isatty()`` true (so the DOS handle
+  gets ``fh_Interactive``), is read with unbuffered ``os.read`` calls so
+  ``wait_for_char`` can ``select()`` on the fd without bytes hiding in a Python
+  buffer, and is written without the Latin-1 to UTF-8 conversion. Medium mode
+  is rejected in both cases.
+
 **Names** (operations on a path or name that need no open file handle):
 
 - ``delete_object(ami_path)`` -- ``ACTION_DELETE_OBJECT``.
