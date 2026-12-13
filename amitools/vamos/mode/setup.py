@@ -19,8 +19,9 @@ class ModeSetup:
 
     @classmethod
     def select(cls, cmd_cfg):
-        # -x/--shell is a shortcut that selects the shell mode
-        if cmd_cfg.shell:
+        # -x/--shell is a shortcut that selects the shell mode; -X/--shell-exit
+        # only means something for a shell, so it selects the shell mode as well
+        if cmd_cfg.shell or getattr(cmd_cfg, "shell_exit", False):
             mode = "shell"
         else:
             mode = cmd_cfg.mode

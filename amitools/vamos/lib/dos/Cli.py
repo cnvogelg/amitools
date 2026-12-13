@@ -1558,6 +1558,11 @@ def _run_user_shell(dos, ctx, cmd, tag_list):
     outlive the caller -- that is how ``C:NewCLI`` opens a shell in the
     background. Without ``SYS_Asynch`` the caller blocks until the shell has
     exited, mirroring ``SystemTagList`` (RKRM DOS "Processes").
+
+    Returns ``None`` when the shell seglist could not be opened and a command
+    was given: the caller then runs that command directly, so a program that
+    only passes ``SYS_UserShell`` to get shell semantics still works when no
+    user shell is configured (a plain ``proc`` mode without ``L:shell-seg``).
     """
     shell_bin = getattr(ctx, "shell_bin", None) or SHELL_SEG_DEFAULT
     shell_from = getattr(ctx, "shell_from", SHELL_FROM_DEFAULT)
@@ -1605,8 +1610,21 @@ def _run_user_shell(dos, ctx, cmd, tag_list):
         shell_from=shell_from,
         shell_exit=shell_exit,
         cmd_stream_fh=cmd_stream_fh,
+        # a missing shell is handled here: fall back to a plain process for a
+        # command, so the load miss is not an error
+        load_error=False,
     )
     if not proc.ok:
+        # a command can still run as an ordinary process; only an interactive
+        # new shell (NewCLI/NewShell) has to fail without the shell seglist
+        if cmd:
+            log_dos.warning(
+                "SystemTagList: no user shell '%s' for '%s'; running it as a "
+                "plain process (start a shell with -x for shell semantics)",
+                shell_bin,
+                cmd,
+            )
+            return None
         log_dos.warning("SystemTagList: can't open user shell '%s'", shell_bin)
         return 10  # RETURN_ERROR
 
@@ -1623,16 +1641,24 @@ def system_tag_list(dos, ctx, cmd, tag_list):
     # a fake SYS_Input handle and no NewCLI tags: those run through the current
     # shell via the native-shell branch below.
     if _user_shell_requested(tag_list) and _new_shell_launch(ctx, tag_list):
-        return _run_user_shell(dos, ctx, cmd, tag_list)
+        result = _run_user_shell(dos, ctx, cmd, tag_list)
+        if result is not None:
+            return result
+        # the user shell seglist is not available: fall through and run the
+        # command as an ordinary process (a plain program did this before the
+        # shell handling was added, and many tools pass SYS_UserShell merely to
+        # get shell semantics)
     # cmd is at this point a full string of commands to execute.
-    # The shell's own Run/Execute built-ins (SYS_UserShell) run through the
-    # current shell.  Any other request that merely happens to come from the
-    # shell -- a command the shell started with RunCommand() calling
-    # Execute()/SystemTagList() -- is an ordinary command and must run as its
-    # own process (the branch below), not overload the shell's task.  An ARexx
-    # client (RX) that starts RexxMast through Execute() needs the new process
-    # scheduled while it waits, or the REXX port is not up when it looks for it.
-    if ctx.process.is_native_shell() and _user_shell_requested(tag_list):
+    # The shell's own Run/Execute built-ins (SYS_UserShell, no command string:
+    # the Run built-in hands the command line over in a hand-crafted SYS_Input
+    # handle) run through the current shell.  Any other request that merely
+    # happens to come from the shell -- a command the shell started with
+    # RunCommand() calling Execute()/SystemTagList() -- is an ordinary command
+    # and must run as its own process (the branch below), not overload the
+    # shell's task.  An ARexx client (RX) that starts RexxMast through
+    # Execute() needs the new process scheduled while it waits, or the REXX
+    # port is not up when it looks for it.
+    if ctx.process.is_native_shell() and _user_shell_requested(tag_list) and not cmd:
         cli_addr = ctx.process.get_cli_struct()
         cli = CLIStruct(ctx.mem, cli_addr)
         # a caller supplied SYS_Input handle receives the command line, else
@@ -1659,10 +1685,10 @@ def system_tag_list(dos, ctx, cmd, tag_list):
                 cmd,
             )
             return 0xFFFFFFFF
-        # Push-back the commands into the input buffer.
-        if cmd:
-            new_input.setbuf(cmd)
-        elif input_cmd:
+        # Push-back the built-in's command into the input buffer.  (A caller
+        # with a command string is a program, not a built-in: it runs through
+        # the ordinary process branch below and never reaches here.)
+        if input_cmd:
             new_input.setbuf(input_cmd)
         new_stdin = dos.file_mgr.open(None, "*", "rw")
         outtag = tag_list.find_tag(DosTag.SYS_Output) if tag_list is not None else None

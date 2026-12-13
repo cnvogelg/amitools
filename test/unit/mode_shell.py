@@ -4,7 +4,7 @@ Step 6 of the shell refactor added the ``shell`` mode: ``-x``/``--shell`` and
 ``-M shell`` both select it, it runs the seg named by ``command.shell_bin``
 (default ``L:shell-seg``), reads commands from ``command.shell_from`` (default
 ``S:Vamos-Startup``) and feeds positional arguments to the shell as a command
-line.
+line.  ``-X``/``--shell-exit`` implies ``-x``, so it selects the mode as well.
 """
 
 from types import SimpleNamespace
@@ -54,6 +54,12 @@ def mode_shell_select_proc_test():
     # no -x and no -M shell keeps the default proc mode
     cmd_cfg = SimpleNamespace(shell=False, mode="proc")
     assert isinstance(ModeSetup.select(cmd_cfg), ProcMode)
+
+
+def mode_shell_select_shell_exit_test():
+    # -X/--shell-exit only means something for a shell, so it selects it
+    cmd_cfg = SimpleNamespace(shell=False, mode="proc", shell_exit=True)
+    assert isinstance(ModeSetup.select(cmd_cfg), ShellMode)
 
 
 # ----- shell seg and startup file resolution -----

@@ -1444,6 +1444,7 @@ class _FakeShellProcess:
         shell_from=None,
         shell_exit=False,
         cmd_stream_fh=None,
+        load_error=True,
     ):
         self.ok = True
         _FakeShellProcess.captured = dict(
@@ -1571,6 +1572,45 @@ def lib_dos_cli_user_shell_flag_zero_test(monkeypatch):
     tag_list.free()
 
 
+def lib_dos_cli_user_shell_missing_fallback_test(monkeypatch):
+    # a plain program that passes SYS_UserShell only to get shell semantics
+    # (e.g. SAS/C smake running its recipes) must still run its command when no
+    # user shell seglist is configured: the request falls back to the ordinary
+    # binary path. A new interactive shell (no command) cannot fall back.
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr())
+    built = {"shell": False, "bin": False}
+
+    class _FailingShellProcess:
+        def __init__(self, *a, **k):
+            built["shell"] = True
+            self.ok = False
+
+    class _FakeBinProcess:
+        def __init__(self, *a, **k):
+            built["bin"] = True
+            self.ok = True
+
+    monkeypatch.setattr(Cli, "ShellProcess", _FailingShellProcess)
+    monkeypatch.setattr(Cli, "BinProcess", _FakeBinProcess)
+    monkeypatch.setattr(Cli, "run_sub_process", lambda sched, runner, proc: 0)
+
+    # a command runs as an ordinary process when the shell cannot be opened
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
+    assert Cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 0
+    assert built == {"shell": True, "bin": True}
+    tag_list.free()
+
+    # an interactive new shell (NULL command) has no fallback: RETURN_ERROR
+    built.update(shell=False, bin=False)
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
+    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 10
+    assert built == {"shell": True, "bin": False}
+    tag_list.free()
+
+
 def lib_dos_cli_user_shell_native_run_test(monkeypatch):
     # the shell's Run/Execute built-ins call SystemTagList with SYS_UserShell
     # and a hand-crafted SYS_Input handle (no NewCLI tags). Those must run
@@ -1596,6 +1636,37 @@ def lib_dos_cli_user_shell_native_run_test(monkeypatch):
         tag_list.free()
     # no tag list is never a user-shell request
     assert Cli._new_shell_launch(ctx, None) is False
+
+
+def lib_dos_cli_user_shell_native_command_process_test(monkeypatch):
+    # a *program* the shell's task runs (RunCommand overloads the shell's task,
+    # so is_native_shell() is still true) that passes SYS_UserShell with a
+    # command string is not a shell built-in: like a plain program it must run
+    # as its own process. That is how SAS/C smake runs a recipe; running it
+    # through the current shell would corrupt the shell's input handles.
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    ctx.process = SimpleNamespace(
+        is_native_shell=lambda: True,
+        cwd="root:",
+        cwd_lock="LOCK",
+    )
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr())
+    built = {"bin": False}
+
+    class _FakeBinProcess:
+        def __init__(self, *a, **k):
+            built["bin"] = True
+            self.ok = True
+
+    monkeypatch.setattr(Cli, "BinProcess", _FakeBinProcess)
+    monkeypatch.setattr(Cli, "run_sub_process", lambda sched, runner, proc: 7)
+
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
+    assert Cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 7
+    assert built["bin"] is True
+    tag_list.free()
 
 
 def lib_dos_cli_user_shell_native_newcli_test(monkeypatch):

@@ -250,6 +250,12 @@ Program and process
 
         vamos -x --shell-bin wb:l/Shell-Seg
 
+    The option applies to the shell mode only: a plain ``proc`` run does not
+    load a shell and ignores it. When a program asks for a shell with
+    ``SystemTagList(cmd, SYS_UserShell)`` and no shell seg is available, vamos
+    warns and runs ``cmd`` as an ordinary process instead (see
+    :doc:`running`).
+
 ``-f FILE``, ``--shell-from FILE``
     Read shell commands from ``FILE`` before the interactive shell starts
     (default: ``S:Vamos-Startup``). Both Amiga and host paths are accepted; a
@@ -263,16 +269,17 @@ Program and process
 
 ``-X``, ``--shell-exit``
     Exit the shell once the input has been read instead of going interactive.
-    Without a command line the ``--shell-from`` file is the input; the startup
-    file is also used as the shell's standard input, so a command that reads
-    standard input consumes the rest of the file. With a positional command
-    line the shell reads the startup file first and then the command line.
-    Useful to run a startup script as a batch job.
+    ``-X`` implies ``-x`` (an exit flag only makes sense for a shell), so it is
+    enough on its own. Without a command line the ``--shell-from`` file is the
+    input; the startup file is also used as the shell's standard input, so a
+    command that reads standard input consumes the rest of the file. With a
+    positional command line the shell reads the startup file first and then the
+    command line. Useful to run a startup script as a batch job.
 
     .. code-block:: text
 
-        vamos -x --shell-from wb:s/startup-sequence --shell-exit
-        vamos -x --shell-exit dir work:
+        vamos -X --shell-from wb:s/startup-sequence
+        vamos -X dir work:
 
 ``-P``, ``--pure-ami-paths``
     Do not interpret the program name as a host-system path.

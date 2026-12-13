@@ -76,14 +76,15 @@ the startup file and before it goes interactive:
     vamos -x dir work:
     vamos -x --shell-from wb:s/startup-sequence echo hello
 
-Add ``--shell-exit`` to exit once that input has been read instead of staying
-interactive, for example to run a startup script as a batch job. The startup
-file then also serves as the shell's standard input:
+Add ``-X``/``--shell-exit`` to exit once that input has been read instead of
+staying interactive, for example to run a startup script as a batch job. The
+startup file then also serves as the shell's standard input. ``-X`` implies
+``-x``, so it is enough on its own:
 
 .. code-block:: text
 
-    vamos -x --shell-from wb:s/startup-sequence --shell-exit
-    vamos -x --shell-exit dir work:
+    vamos -X --shell-from wb:s/startup-sequence
+    vamos -X dir work:
 
 A program running under the shell can open a *new* shell with
 ``SystemTagList(NULL, SYS_UserShell, ...)`` -- this is what ``C:NewCLI`` and
@@ -91,6 +92,14 @@ A program running under the shell can open a *new* shell with
 passed as ``SYS_CmdStream`` (``C:NewCLI`` uses ``S:Shell-Startup``) before it
 goes interactive, and with ``SYS_Asynch`` returns at once, so the caller keeps
 running while the new shell is in the background.
+
+A program can also ask for a shell with ``SystemTagList(cmd, SYS_UserShell)``.
+vamos runs ``cmd`` as its own process; a plain ``proc`` run has no user shell,
+so it warns and falls back to an ordinary process, and a tool that passes
+``SYS_UserShell`` only to get a parsed command line, such as the SAS/C ``smake``
+recipes, keeps working. Only the shell's own ``Run``/``Execute`` built-ins run a
+command through the *current* shell; a ``SYS_UserShell`` request a program makes
+does not pick up shell syntax (redirection, ``|``, built-ins) yet.
 
 Interactive console
 ~~~~~~~~~~~~~~~~~~~
