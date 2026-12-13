@@ -9,6 +9,7 @@ from amitools.vamos.libtypes import TagList
 from .graphics import BitMapStruct, RastPortStruct
 from .graphics_surface import RasterSurface
 from .intuition import TextFontStruct
+from amitools.vamos.log import log_gfx
 
 
 @dataclass
@@ -23,6 +24,23 @@ class BitmapBlit:
 
 
 class GraphicsSupport:
+    @staticmethod
+    def _bad_rastport(ctx, rp, func):
+        """return True (and warn) if ``rp`` cannot point to a RastPort
+
+        A RastPort must lie in RAM.  A program may hand over a pointer that is
+        no RastPort at all: the Vampire's Castle BBS door calls ``Move()``
+        with garbage (issue #216).  On real hardware the write to unmapped
+        memory just goes nowhere; in vamos it would abort the whole run with
+        a memory error.  Such a call is ignored like the hardware would.  A
+        pointer inside RAM is used as given, as on the hardware.
+        """
+        end = rp + RastPortStruct.get_size()
+        if rp == 0 or end > ctx.mem.get_ram_size_kib() * 1024:
+            log_gfx.warning("%s: RastPort %08x is not in RAM: ignored", func, rp)
+            return True
+        return False
+
     def BltMaskBitMapRastPort(
         self,
         ctx,
@@ -40,6 +58,8 @@ class GraphicsSupport:
         # The API defines E0 (copy) and 20 (invert), unlike BltBitMap's
         # general three-input truth table. Mask-zero pixels are untouched.
         if not srcBitMap or not bltMask or minterm & 255 not in (0xE0, 0x20):
+            return
+        if self._bad_rastport(ctx, destRP, "BltMaskBitMapRastPort"):
             return
         source = BitMapStruct(ctx.mem, srcBitMap)
         port = RastPortStruct(ctx.mem, destRP)
@@ -89,15 +109,23 @@ class GraphicsSupport:
             surface.bitmap_blit(state, xDest, yDest, xSize, ySize, pixels, mask)
 
     def GetAPen(self, ctx, rp):
+        if self._bad_rastport(ctx, rp, "GetAPen"):
+            return 0
         return RastPortStruct(ctx.mem, rp).FgPen.val & 255
 
     def GetBPen(self, ctx, rp):
+        if self._bad_rastport(ctx, rp, "GetBPen"):
+            return 0
         return RastPortStruct(ctx.mem, rp).BgPen.val & 255
 
     def GetDrMd(self, ctx, rp):
+        if self._bad_rastport(ctx, rp, "GetDrMd"):
+            return 0
         return RastPortStruct(ctx.mem, rp).DrawMode.val & 255
 
     def SetABPenDrMd(self, ctx, rp, apen, bpen, drawmode):
+        if self._bad_rastport(ctx, rp, "SetABPenDrMd"):
+            return
         port = RastPortStruct(ctx.mem, rp)
         port.FgPen.val = ((apen + 128) & 255) - 128
         port.BgPen.val = ((bpen + 128) & 255) - 128
@@ -141,6 +169,8 @@ class GraphicsSupport:
                 ctx.mem.w16(address + i * 2, value & 0xFFFF)
 
     def TextExtent(self, ctx, rp, string, count, textExtent):
+        if self._bad_rastport(ctx, rp, "TextExtent"):
+            return
         port = RastPortStruct(ctx.mem, rp)
         extent = (0, 0, 0, 0, -1, -1)
         for extent in self._text_metrics(ctx, port, string, count):
@@ -159,6 +189,8 @@ class GraphicsSupport:
         constrainingBitWidth,
         constrainingBitHeight,
     ):
+        if self._bad_rastport(ctx, rp, "TextFit"):
+            return 0
         port = RastPortStruct(ctx.mem, rp)
         direction = -1 if strDirection & 0x8000 else 1
         constrainingBitWidth &= 0xFFFF
@@ -195,6 +227,8 @@ class GraphicsSupport:
         return count
 
     def WritePixel(self, ctx, rp, x, y):
+        if self._bad_rastport(ctx, rp, "WritePixel"):
+            return 0xFFFFFFFF
         port = RastPortStruct(ctx.mem, rp)
         if not port.BitMap.val:
             return 0xFFFFFFFF
