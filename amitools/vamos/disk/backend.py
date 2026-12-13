@@ -622,6 +622,49 @@ class RawDiskImage:
         )
 
 
+class EmptyFloppy:
+    """the backend of a ``trackdisk.device`` unit with no disk inserted.
+
+    A real floppy drive exists whether or not it holds a disk, so the session
+    serves this backend for every valid but empty unit: ``open_dev`` succeeds
+    and a data transfer fails with the "no disk" error
+    (``TDERR_NotSpecified``), exactly like the historical no-floppy stub.
+    ``has_disk`` lets the disk device report "no disk" (``TD_CHANGESTATE``)
+    instead of reading.
+    """
+
+    block_size = 512
+    total_blocks = 0
+    cyls = 0
+    heads = 0
+    secs = 0
+    read_only = True
+    exclusive = False
+    has_disk = False
+
+    def __init__(self, name="DF0"):
+        self.name = name
+
+    def read_blocks(self, blk_num, num_blks=1):
+        raise IOError("no disk in the drive")
+
+    def write_blocks(self, blk_num, data, num_blks=1):
+        raise IOError("no disk in the drive")
+
+    def sync(self):
+        pass
+
+    def close(self):
+        pass
+
+    def dos_devices(self):
+        """an empty drive publishes no file system device"""
+        return []
+
+    def describe(self):
+        return "empty floppy (%s)" % self.name
+
+
 def open_disk_backend(
     image,
     *,

@@ -19,6 +19,9 @@ CMD_CLEAR = 5
 TD_SEEK = 10
 TD_FORMAT = 11
 TD_CHANGENUM = 13
+TD_CHANGESTATE = 14
+TD_PROTSTATUS = 15
+TD_GETDRIVETYPE = 18
 TD_ADDCHANGEINT = 20
 TD_REMCHANGEINT = 21
 TD_GETGEOMETRY = 22
@@ -55,9 +58,9 @@ _CMD_NAMES = {
     TD_SEEK: "TD_SEEK",
     TD_FORMAT: "TD_FORMAT",
     TD_CHANGENUM: "TD_CHANGENUM",
-    14: "TD_CHANGESTATE",
-    15: "TD_PROTSTATUS",
-    18: "TD_GETDRIVETYPE",
+    TD_CHANGESTATE: "TD_CHANGESTATE",
+    TD_PROTSTATUS: "TD_PROTSTATUS",
+    TD_GETDRIVETYPE: "TD_GETDRIVETYPE",
     TD_ADDCHANGEINT: "TD_ADDCHANGEINT",
     TD_REMCHANGEINT: "TD_REMCHANGEINT",
     TD_GETGEOMETRY: "TD_GETGEOMETRY",
@@ -96,6 +99,30 @@ SUPPORTED_COMMANDS = (
     NSCMD_TD_SEEK64,
     NSCMD_TD_FORMAT64,
     0,
+)
+
+
+# commands that touch the disk surface. On a valid floppy unit with no disk
+# inserted they fail with "no disk" (TDERR_NOT_SPECIFIED); the control
+# commands (TD_CHANGENUM, TD_CHANGESTATE, TD_PROTSTATUS, TD_MOTOR, ...) still
+# answer so change-polling software keeps working.
+_NEEDS_DISK = frozenset(
+    (
+        CMD_READ,
+        CMD_WRITE,
+        TD_SEEK,
+        TD_FORMAT,
+        TD_GETGEOMETRY,
+        TD_READ64,
+        TD_WRITE64,
+        TD_SEEK64,
+        TD_FORMAT64,
+        HD_SCSICMD,
+        NSCMD_TD_READ64,
+        NSCMD_TD_WRITE64,
+        NSCMD_TD_SEEK64,
+        NSCMD_TD_FORMAT64,
+    )
 )
 
 
@@ -143,8 +170,8 @@ class ScsiDevice(LibImpl):
             self._nsd_cmd_alloc.free_memory(self._nsd_cmd_mem)
             self._nsd_cmd_mem = None
             self._nsd_cmd_alloc = None
-        for _, unit in self._unit_backends.values():
-            unit.free()
+        for _, _, unit_mem in self._unit_backends.values():
+            unit_mem.free()
         self._unit_backends.clear()
 
     def _provide_backend(self, unit):
@@ -165,7 +192,7 @@ class ScsiDevice(LibImpl):
         # Each open owns a binding until CloseDevice, including any copies
         # the caller uses for additional transfers during that open.
         unit_mem = ctx.alloc.alloc_astruct(UnitStruct, label="scsi.device unit")
-        self._unit_backends[unit_mem.addr] = (backend, unit_mem)
+        self._unit_backends[unit_mem.addr] = (backend, unit, unit_mem)
         IORequestStruct(ctx.mem, io_request).unit.aptr = unit_mem.addr
         return 0
 
@@ -173,7 +200,7 @@ class ScsiDevice(LibImpl):
         io = IORequestStruct(ctx.mem, io_request)
         binding = self._unit_backends.pop(io.unit.aptr, None)
         if binding is not None:
-            binding[1].free()
+            binding[2].free()
         io.unit.aptr = 0
 
     def _get_backend(self, ior):
@@ -185,6 +212,11 @@ class ScsiDevice(LibImpl):
         if self.backend_provider is not None:
             return None
         return self.backend
+
+    def _get_unit(self, ior):
+        """the trackdisk/scsi unit an opened request is bound to, or None"""
+        binding = self._unit_backends.get(ior.unit.aptr)
+        return binding[1] if binding is not None else None
 
     def _acknowledges_read_only_writes(self, backend):
         """Return whether protected writes use compatibility semantics.
@@ -525,6 +557,12 @@ class ScsiDevice(LibImpl):
             self._set_io_error(ior, TDERR_BAD_UNIT_NUM)
             return 0
 
+        # a valid floppy unit with no disk: the surface commands fail, the
+        # control commands below still answer (TD_CHANGESTATE reports "no disk")
+        if not getattr(backend, "has_disk", True) and cmd in _NEEDS_DISK:
+            self._set_io_error(ior, TDERR_NOT_SPECIFIED)
+            return 0
+
         self._debug_request(backend, cmd, offset, length, buf_ptr, io_actual)
 
         if cmd == HD_SCSICMD:
@@ -568,12 +606,17 @@ class ScsiDevice(LibImpl):
             offset64 = (io_actual << 32) | offset
             self._write(mem, ior, backend, offset64, length, buf_ptr)
         elif cmd == TD_CHANGENUM:
-            ior.actual.val = 0
-        elif cmd == 14:  # TD_CHANGESTATE
-            ior.actual.val = 0
-        elif cmd == 15:  # TD_PROTSTATUS
+            provider = self.backend_provider
+            getter = getattr(provider, "get_change_num", None) if provider else None
+            unit = self._get_unit(ior)
+            ior.actual.val = (
+                getter(unit) if getter is not None and unit is not None else 0
+            )
+        elif cmd == TD_CHANGESTATE:
+            ior.actual.val = 0 if getattr(backend, "has_disk", True) else 1
+        elif cmd == TD_PROTSTATUS:
             ior.actual.val = 1 if backend.read_only else 0
-        elif cmd == 18:  # TD_GETDRIVETYPE
+        elif cmd == TD_GETDRIVETYPE:
             ior.actual.val = 0
         elif cmd == CMD_UPDATE:
             try:
@@ -631,6 +674,9 @@ __all__ = [
     "TD_SEEK",
     "TD_FORMAT",
     "TD_CHANGENUM",
+    "TD_CHANGESTATE",
+    "TD_PROTSTATUS",
+    "TD_GETDRIVETYPE",
     "TD_ADDCHANGEINT",
     "TD_REMCHANGEINT",
     "TD_GETGEOMETRY",

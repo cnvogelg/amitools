@@ -4,11 +4,12 @@ from dataclasses import dataclass
 
 from amitools.vamos.libstructs import DosEnvecStruct, FileSysStartupMsgStruct
 
-from .backend import FLOPPY_DEVICE, SCSI_DEVICE, open_disk_backend
+from .backend import EmptyFloppy, FLOPPY_DEVICE, SCSI_DEVICE, open_disk_backend
 from .spec import DiskSpec
 
 # the real Amiga has four floppy drives (DF0..DF3)
 MAX_FLOPPY_UNIT = 3
+FLOPPY_UNITS = tuple(range(MAX_FLOPPY_UNIT + 1))
 
 
 @dataclass
@@ -46,6 +47,25 @@ class _DeviceBackendProvider:
         return self._session.get_backend(unit, device=self._device)
 
 
+class _TrackdiskBackendProvider:
+    """expose the ``trackdisk.device`` unit namespace to the floppy device.
+
+    Unlike a hard disk, a floppy drive exists whether or not it holds a disk,
+    so ``get_backend(unit)`` returns an :class:`EmptyFloppy` for a valid but
+    empty unit and ``None`` only for a unit outside ``0..3``. The disk-change
+    counter is kept in the session so it survives a backend swap.
+    """
+
+    def __init__(self, session):
+        self._session = session
+
+    def get_backend(self, unit):
+        return self._session.get_trackdisk_backend(unit)
+
+    def get_change_num(self, unit):
+        return self._session.get_change_num(unit, FLOPPY_DEVICE)
+
+
 def _set_field(struct, name, value):
     field = getattr(struct, name)
     if hasattr(field, "val"):
@@ -56,6 +76,14 @@ def _set_field(struct, name, value):
         field.bptr = value
     else:
         field.set(value)
+
+
+def _close_backend(backend):
+    """release a backend whose open failed, ignoring a secondary error"""
+    try:
+        backend.close()
+    except Exception:
+        pass
 
 
 class DiskSession:
@@ -76,6 +104,11 @@ class DiskSession:
         self.acknowledge_unsupported_commands = acknowledge_unsupported_commands
         # keyed by (device, unit): each device has its own unit namespace
         self._units = {}
+        # per-unit disk-change counter and the shared empty-drive backends
+        self._change_nums = {}
+        self._empty_floppies = {}
+        # (device, unit) keys whose DOS node is published
+        self._published_dos_units = set()
         self._dos_resources = []
         self._dos_impl = None
         self._installed = False
@@ -175,6 +208,111 @@ class DiskSession:
             old.backend.close()
         self._units[key] = _DiskUnit(unit, backend, owned, device)
 
+    # ----- runtime floppy insert/eject -----
+
+    def floppy_units(self):
+        """every valid trackdisk unit (``DF0``..``DF3``), present or not"""
+        return FLOPPY_UNITS
+
+    def has_floppy(self, unit):
+        """is a disk inserted in the trackdisk unit?"""
+        return (FLOPPY_DEVICE, unit) in self._units
+
+    def get_change_num(self, unit, device=FLOPPY_DEVICE):
+        """the disk-change counter of a unit (0 until its first change)"""
+        return self._change_nums.get((device, unit), 0)
+
+    def bump_change_num(self, unit, device=FLOPPY_DEVICE):
+        """advance the disk-change counter of a unit and return the new value"""
+        key = (device, unit)
+        value = self._change_nums.get(key, 0) + 1
+        self._change_nums[key] = value
+        return value
+
+    def get_trackdisk_backend(self, unit):
+        """the backend of a floppy unit: the inserted disk or an empty drive
+
+        Returns ``None`` only for a unit outside ``0..3``; a valid but empty
+        unit yields a shared :class:`~amitools.vamos.disk.backend.EmptyFloppy`
+        so opening the unit succeeds and I/O reports "no disk".
+        """
+        if unit < 0 or unit > MAX_FLOPPY_UNIT:
+            return None
+        disk_unit = self._units.get((FLOPPY_DEVICE, unit))
+        if disk_unit is not None:
+            return disk_unit.backend
+        empty = self._empty_floppies.get(unit)
+        if empty is None:
+            empty = EmptyFloppy("DF%d" % unit)
+            self._empty_floppies[unit] = empty
+        return empty
+
+    def insert_floppy(self, unit, image, *, read_only=None, name=None):
+        """insert an image into a ``trackdisk.device`` unit at run time.
+
+        Any disk already in the unit is ejected first and the unit's
+        disk-change counter is advanced. The new backend is opened before the
+        old disk is dropped, so a failed insert leaves the current disk in
+        place. Returns the unit number.
+        """
+        self._check_floppy_unit(unit)
+        spec = DiskSpec.parse(image)
+        if read_only is None:
+            read_only = spec.read_only
+        if read_only is None:
+            read_only = self.default_read_only
+        if name is None:
+            name = spec.options.get("name")
+        if name is None:
+            name = "DF%d" % unit
+        options = spec.factory_options()
+        backend = open_disk_backend(
+            spec.path,
+            read_only=read_only,
+            options=options,
+            unit=unit,
+            device=FLOPPY_DEVICE,
+            name=name,
+        )
+        try:
+            backend.open()
+        except Exception:
+            _close_backend(backend)
+            raise
+        self._remove_floppy(unit)
+        self._units[(FLOPPY_DEVICE, unit)] = _DiskUnit(
+            unit, backend, True, FLOPPY_DEVICE, is_open=True
+        )
+        self.bump_change_num(unit)
+        return unit
+
+    def eject_floppy(self, unit):
+        """eject the disk from a ``trackdisk.device`` unit at run time.
+
+        Advances the disk-change counter. Raises ``ValueError`` for an invalid
+        unit or a unit that already holds no disk.
+        """
+        self._check_floppy_unit(unit)
+        if (FLOPPY_DEVICE, unit) not in self._units:
+            raise ValueError("no disk in floppy unit %d" % unit)
+        self._remove_floppy(unit)
+        self.bump_change_num(unit)
+
+    @staticmethod
+    def _check_floppy_unit(unit):
+        if not isinstance(unit, int) or isinstance(unit, bool):
+            raise ValueError("floppy unit must be a number (0..%d)" % MAX_FLOPPY_UNIT)
+        if unit < 0 or unit > MAX_FLOPPY_UNIT:
+            raise ValueError(
+                "floppy unit %d out of range (0..%d)" % (unit, MAX_FLOPPY_UNIT)
+            )
+
+    def _remove_floppy(self, unit):
+        disk_unit = self._units.pop((FLOPPY_DEVICE, unit), None)
+        if disk_unit is not None and disk_unit.owned and disk_unit.is_open:
+            disk_unit.backend.close()
+            disk_unit.is_open = False
+
     def get_backend(self, unit, device=SCSI_DEVICE):
         disk_unit = self._units.get((device, unit))
         return disk_unit.backend if disk_unit is not None else None
@@ -196,6 +334,8 @@ class DiskSession:
 
     def provider(self, device):
         """a backend provider for one block device's unit namespace"""
+        if device == FLOPPY_DEVICE:
+            return _TrackdiskBackendProvider(self)
         return _DeviceBackendProvider(self, device)
 
     def open(self):
@@ -214,7 +354,13 @@ class DiskSession:
         return self
 
     def install_devices(self, setup_lib_manager):
-        """Register this session's block devices with an initialized manager."""
+        """Register this session's block devices with an initialized manager.
+
+        ``scsi.device`` is only installed when it has units; ``trackdisk.device``
+        is always installed as the real floppy device, because its units exist
+        (empty) whether or not a disk is inserted and a runtime ``insert`` has
+        to reach it.
+        """
         from amitools.vamos.lib.ScsiDevice import ScsiDevice
         from amitools.vamos.lib.TrackdiskDevice import TrackdiskDevice
 
@@ -231,14 +377,13 @@ class DiskSession:
                     acknowledge_unsupported_commands=self.acknowledge_unsupported_commands,
                 ),
             )
-        if FLOPPY_DEVICE in devices:
-            setup_lib_manager.lib_mgr.add_impl_cls(
-                FLOPPY_DEVICE,
-                lambda: TrackdiskDevice(
-                    self.provider(FLOPPY_DEVICE),
-                    debug=self.debug,
-                ),
-            )
+        setup_lib_manager.lib_mgr.add_impl_cls(
+            FLOPPY_DEVICE,
+            lambda: TrackdiskDevice(
+                self.provider(FLOPPY_DEVICE),
+                debug=self.debug,
+            ),
+        )
         self._installed = True
 
     def _alloc_dos_env(self, alloc, source):
@@ -296,51 +441,76 @@ class DiskSession:
         """
         if self._dos_resources:
             raise RuntimeError("DOS disk devices are already installed")
-        alloc = dos_impl.alloc
-        dos_list = dos_impl.dos_list
         self._dos_impl = dos_impl
         try:
             for unit_device, unit, disk_unit in self.iter_units():
-                backend = disk_unit.backend
                 node_device = device if device is not None else unit_device
-                for dos_device in backend.dos_devices():
-                    name = dos_device.name.rstrip(":")
-                    if dos_list.get_device_by_name(name) is not None:
-                        # an explicit name must be unique; a defaulted raw
-                        # name may fall back to "<name><unit>"
-                        if dos_device.explicit_name:
-                            raise ValueError("duplicate DOS device name: %s" % name)
-                        name = "%s%d" % (name, unit)
-                        if dos_list.get_device_by_name(name) is not None:
-                            raise ValueError("duplicate DOS device name: %s" % name)
-                    env = self._alloc_dos_env(alloc, dos_device.dos_env)
-                    startup = None
-                    device_name = None
-                    try:
-                        startup, device_name = self._alloc_startup(
-                            alloc, unit, env, node_device
-                        )
-                        entry = dos_list.add_device(
-                            name,
-                            startup.addr >> 2,
-                            task=0,
-                            exclusive=bool(getattr(backend, "exclusive", False)),
-                            unit=unit,
-                        )
-                    except Exception:
-                        if startup is not None:
-                            startup.free()
-                        env.free()
-                        if device_name is not None:
-                            alloc.free_bstr(device_name)
-                        raise
-                    self._dos_resources.append(
-                        _DosDeviceResources(dos_list, entry, env, startup, device_name)
-                    )
+                self._publish_unit(dos_impl, unit, disk_unit.backend, node_device)
             dos_impl.update_dos_list_head()
         except Exception:
             self.release_dos(dos_impl)
             raise
+
+    def add_dos_unit(self, dos_impl, unit, device=FLOPPY_DEVICE):
+        """Publish the DOS node of one already-open unit at run time.
+
+        Used by the runtime ``insert``: a unit that had no ``--floppy`` (or
+        ``--disk``) entry at startup still gets its ``DF<unit>:`` device node.
+        Idempotent - a unit whose node is already published is left alone.
+        Returns the new node name, or ``None`` when the unit has no disk or its
+        node already exists.
+        """
+        key = (device, unit)
+        if key in self._published_dos_units:
+            return None
+        disk_unit = self._units.get(key)
+        if disk_unit is None:
+            return None
+        self._dos_impl = dos_impl
+        names = self._publish_unit(dos_impl, unit, disk_unit.backend, device)
+        dos_impl.update_dos_list_head()
+        return names[0] if names else None
+
+    def _publish_unit(self, dos_impl, unit, backend, device):
+        """add the ``DLT_DEVICE`` entries of one unit; return their names"""
+        alloc = dos_impl.alloc
+        dos_list = dos_impl.dos_list
+        names = []
+        for dos_device in backend.dos_devices():
+            name = dos_device.name.rstrip(":")
+            if dos_list.get_device_by_name(name) is not None:
+                # an explicit name must be unique; a defaulted raw
+                # name may fall back to "<name><unit>"
+                if dos_device.explicit_name:
+                    raise ValueError("duplicate DOS device name: %s" % name)
+                name = "%s%d" % (name, unit)
+                if dos_list.get_device_by_name(name) is not None:
+                    raise ValueError("duplicate DOS device name: %s" % name)
+            env = self._alloc_dos_env(alloc, dos_device.dos_env)
+            startup = None
+            device_name = None
+            try:
+                startup, device_name = self._alloc_startup(alloc, unit, env, device)
+                entry = dos_list.add_device(
+                    name,
+                    startup.addr >> 2,
+                    task=0,
+                    exclusive=bool(getattr(backend, "exclusive", False)),
+                    unit=unit,
+                )
+            except Exception:
+                if startup is not None:
+                    startup.free()
+                env.free()
+                if device_name is not None:
+                    alloc.free_bstr(device_name)
+                raise
+            self._dos_resources.append(
+                _DosDeviceResources(dos_list, entry, env, startup, device_name)
+            )
+            names.append(name)
+        self._published_dos_units.add((device, unit))
+        return names
 
     def release_dos(self, dos_impl=None):
         if dos_impl is None:
@@ -357,6 +527,7 @@ class DiskSession:
                 alloc = resources.dos_list.alloc
             alloc.free_bstr(resources.device_name)
         self._dos_resources = []
+        self._published_dos_units = set()
         if dos_impl is not None:
             dos_impl.update_dos_list_head()
         self._dos_impl = None
