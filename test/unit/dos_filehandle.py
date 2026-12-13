@@ -46,6 +46,29 @@ def dos_filehandle_alloc_test():
     assert alloc.is_all_free()
 
 
+class _TtyFile(_DummyFile):
+    def isatty(self):
+        return True
+
+
+def dos_filehandle_alloc_interactive_flag_test():
+    # fh_Port is the Boolean fh_Interactive (dos/dosextens.h): DOSTRUE for an
+    # interactive handle, 0 otherwise.  SAS/C's getch() reads it (#216).
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    tty = FileHandle(_TtyFile(), "*", "console", need_close=False)
+    tty.alloc_fh(alloc)
+    assert tty.is_interactive()
+    assert tty.struct.fh_Port.aptr == 0xFFFFFFFF
+    plain = FileHandle(_DummyFile(), "SYS:test", "/tmp/test", need_close=False)
+    plain.alloc_fh(alloc)
+    assert not plain.is_interactive()
+    assert plain.struct.fh_Port.aptr == 0
+    tty.free_fh(alloc)
+    plain.free_fh(alloc)
+    assert alloc.is_all_free()
+
+
 def dos_filehandle_alloc_no_handler_test():
     mem = MockMemory()
     alloc = MemoryAlloc(mem)

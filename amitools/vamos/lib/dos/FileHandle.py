@@ -6,6 +6,7 @@ from amitools.vamos.handler.base import (
     REC_EXCLUSIVE_IMMED,
 )
 from amitools.vamos.libstructs import FileHandleStruct
+from .Error import DOSTRUE
 
 
 class FileHandle:
@@ -96,6 +97,12 @@ class FileHandle:
         fh.fh_Args.val = self.b_addr
         # fh_Type is the packet port of the handler owning this file
         fh.fh_Type.aptr = self._handler_port()
+        # fh_Port is "misnamed by tradition" (dos/dosextens.h): it is the
+        # Boolean fh_Interactive, DOSTRUE for an interactive handle.  Code
+        # that talks to the handler directly reads it: SAS/C's getch() only
+        # sends its ACTION_SCREEN_MODE packet when it is set, but waits for
+        # the reply either way, so a missing flag hangs the program.
+        fh.fh_Port.aptr = DOSTRUE if self.interactive else 0
         # buffer handling: set fh_End != 0 so the 'endcli' faked-EOF check in
         # getc() only triggers when the shell explicitly clears it
         fh.fh_End.val = 1
