@@ -102,10 +102,10 @@ SUPPORTED_COMMANDS = (
 )
 
 
-# commands that touch the disk surface. On a valid floppy unit with no disk
-# inserted they fail with "no disk" (TDERR_NOT_SPECIFIED); the control
-# commands (TD_CHANGENUM, TD_CHANGESTATE, TD_PROTSTATUS, TD_MOTOR, ...) still
-# answer so change-polling software keeps working.
+# commands that need a disk inserted. On a valid floppy unit with no disk they
+# fail with "no disk" (TDERR_NOT_SPECIFIED); the control commands (TD_CHANGENUM,
+# TD_CHANGESTATE, TD_PROTSTATUS, TD_MOTOR, ...) still answer so change-polling
+# software keeps working.
 _NEEDS_DISK = frozenset(
     (
         CMD_READ,
