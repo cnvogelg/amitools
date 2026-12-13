@@ -172,6 +172,31 @@ disk-change counter, which ``TD_CHANGENUM`` reports.
 Called without an argument, both list the units, one ``DF<unit>:<image>`` line
 each (``<empty>`` for an empty drive).
 
+``vamos attach`` and ``vamos detach`` do the same for the ``scsi.device`` hard
+disks, at the block-device level:
+
+.. code-block:: text
+
+    1.SYS:> vamos attach /host/path/to/work.hdf
+    1.SYS:> vamos detach 0
+
+``vamos attach <image>?<options>`` opens a disk image and adds it as a new
+``scsi.device`` unit. The image takes the same ``IMAGE?key=val`` spec as
+``--disk`` (``?rw``/``?ro``, ``?part=``, ``?name=``, ``?bs=``, ...); the unit is
+auto-assigned from the lowest free number unless ``?unit=N`` pins it. An RDB
+image publishes its partitions as DOS devices, a raw image a single whole-disk
+device. ``scsi.device`` always exists (unless ``--no-scsi-device`` is given), so
+``attach`` works even on a cold start with no ``--disk``.
+
+``vamos detach <unit|name>[:?force]`` removes the unit and un-publishes its DOS
+devices, so a guest that still holds one loses the device. The argument is the
+scsi unit (``N`` or ``scsiN``) or a DOS device name the unit published (``DH0``).
+When the unit is in use (an open lock or file on one of its volumes) a warning
+is printed; ``?force`` silences it.
+
+Called without an argument, both list the scsi units, one
+``scsi<unit>:<image> (<names>)`` line each.
+
 The second is ``Execute``: it runs a shell script (a file with the ``s``
 protection bit, named directly or through ``execute``) on shells that have no
 built-in ``Execute`` of their own, such as the AmigaOS 2.x-3.1.4 shells. The

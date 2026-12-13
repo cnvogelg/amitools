@@ -11,7 +11,12 @@ from types import SimpleNamespace
 
 import pytest
 
+import amitools.fs.DosType as DosType
+from amitools.fs.FSString import FSString
 from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs.blkdev.DiskGeometry import DiskGeometry
+from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
+from amitools.fs.rdb.RDisk import RDisk
 from amitools.vamos.disk import DiskControlError, DiskController, DiskSession
 from amitools.vamos.handler import build_handler_manager
 from amitools.vamos.lib.dos.DosList import DosList
@@ -276,5 +281,142 @@ def disk_control_num_floppy_drives_zero_test(tmp_path):
             ctrl.insert("df0:" + str(adf))
         with pytest.raises(DiskControlError):
             ctrl.eject("df0")
+    finally:
+        session.close()
+
+
+# ----- runtime scsi attach/detach -----
+
+
+def _make_rdb_named(path, name):
+    raw = RawBlockDevice(str(path), read_only=False, block_bytes=512)
+    raw.create(320)
+    rdisk = RDisk(raw)
+    rdisk.create(DiskGeometry(10, 1, 32), rdb_cyls=1)
+    rdisk.add_partition(FSString(name), (1, 9), dos_type=DosType.DOS3)
+    raw.flush()
+    rdisk.close()
+    raw.close()
+
+
+def disk_control_scsi_attach_publishes_node_test(env, tmp_path):
+    image = tmp_path / "disk.hdf"
+    _make_rdb_named(image, "DH0")
+    assert env.ctrl.attach(str(image)) == 0
+    assert env.ctrl.list_scsi_units() == [(0, ("DH0",), str(image))]
+    entry = env.dos_list.get_device_by_name("DH0")
+    assert entry is not None
+    startup = FileSysStartupMsgStruct(env.mem, entry.struct.dol_Startup.val << 2)
+    assert startup.fssm_Device.str == "scsi.device"
+    assert startup.fssm_Unit.val == 0
+
+
+def disk_control_scsi_attach_auto_units_test(env, tmp_path):
+    first = tmp_path / "a.hdf"
+    second = tmp_path / "b.hdf"
+    _make_rdb_named(first, "DH0")
+    _make_rdb_named(second, "DH1")
+    assert env.ctrl.attach(str(first)) == 0
+    assert env.ctrl.attach(str(second)) == 1
+    assert [unit for unit, _, _ in env.ctrl.list_scsi_units()] == [0, 1]
+
+
+def disk_control_scsi_attach_pinned_unit_test(env, tmp_path):
+    image = tmp_path / "disk.hdf"
+    _make_rdb_named(image, "DH0")
+    assert env.ctrl.attach(str(image) + "?unit=2") == 2
+    assert [unit for unit, _, _ in env.ctrl.list_scsi_units()] == [2]
+
+
+def disk_control_scsi_detach_by_unit_test(env, tmp_path):
+    image = tmp_path / "disk.hdf"
+    _make_rdb_named(image, "DH0")
+    env.ctrl.attach(str(image))
+    assert env.ctrl.detach("0") == []
+    assert env.ctrl.list_scsi_units() == []
+    assert env.dos_list.get_device_by_name("DH0") is None
+
+
+def disk_control_scsi_detach_by_dos_name_test(env, tmp_path):
+    image = tmp_path / "disk.hdf"
+    _make_rdb_named(image, "DH0")
+    env.ctrl.attach(str(image))
+    # both the scsiN form and the published DOS name resolve to the unit
+    assert env.ctrl.detach("DH0:") == []
+    assert env.dos_list.get_device_by_name("DH0") is None
+
+
+def disk_control_scsi_detach_unknown_test(env):
+    with pytest.raises(DiskControlError):
+        env.ctrl.detach("0")
+    with pytest.raises(DiskControlError):
+        env.ctrl.detach("NOPE")
+
+
+def disk_control_scsi_attach_missing_image_test(env, tmp_path):
+    with pytest.raises(DiskControlError):
+        env.ctrl.attach(str(tmp_path / "ghost.hdf"))
+    assert env.ctrl.list_scsi_units() == []
+
+
+def disk_control_scsi_attach_rollback_on_duplicate_name_test(env, tmp_path):
+    first = tmp_path / "a.hdf"
+    second = tmp_path / "b.hdf"
+    _make_rdb_named(first, "DH0")
+    _make_rdb_named(second, "DH0")
+    env.ctrl.attach(str(first))
+    # a second unit with the same explicit partition name cannot be published
+    with pytest.raises(DiskControlError):
+        env.ctrl.attach(str(second))
+    # the failed attach left no half-attached unit behind
+    assert [unit for unit, _, _ in env.ctrl.list_scsi_units()] == [0]
+    assert env.dos_list.get_device_by_name("DH0") is not None
+
+
+def disk_control_scsi_detach_in_use_warning_test(env, tmp_path):
+    image = tmp_path / "disk.hdf"
+    _make_rdb_named(image, "DH0")
+    env.ctrl.attach(str(image))
+    env.inject_lock("DH0:sub")
+    warnings = env.ctrl.detach("0")
+    assert warnings and "in use" in warnings[0]
+    assert env.ctrl.list_scsi_units() == []
+    assert env.dos_list.get_device_by_name("DH0") is None
+
+
+def disk_control_scsi_detach_force_suppresses_warning_test(env, tmp_path):
+    image = tmp_path / "disk.hdf"
+    _make_rdb_named(image, "DH0")
+    env.ctrl.attach(str(image))
+    env.inject_lock("DH0:sub")
+    assert env.ctrl.detach("0", force=True) == []
+    assert env.ctrl.list_scsi_units() == []
+
+
+def disk_control_scsi_no_dos_impl_test(tmp_path):
+    image = tmp_path / "disk.hdf"
+    _make_rdb_named(image, "DH0")
+    session = DiskSession()
+    ctrl = DiskController(session)
+    try:
+        # without a live dos_impl the attach still registers the unit, it just
+        # does not publish a DOS node
+        assert ctrl.attach(str(image)) == 0
+        assert session.has_scsi_unit(0)
+        assert ctrl.detach("0") == []
+    finally:
+        session.close()
+
+
+def disk_control_scsi_disabled_test(tmp_path):
+    image = tmp_path / "disk.hdf"
+    _make_rdb_named(image, "DH0")
+    session = DiskSession(scsi_device=False)
+    ctrl = DiskController(session)
+    try:
+        with pytest.raises(DiskControlError, match="disabled"):
+            ctrl.attach(str(image))
+        with pytest.raises(DiskControlError, match="disabled"):
+            ctrl.detach("0")
     finally:
         session.close()

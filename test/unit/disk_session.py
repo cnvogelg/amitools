@@ -669,3 +669,176 @@ def test_disk_session_from_config_num_floppy_drives():
         assert session.num_floppy_drives == 4
     finally:
         session.close()
+
+
+# ----- runtime scsi attach/detach -----
+
+
+def _make_rdb_named(path, name):
+    raw = RawBlockDevice(str(path), read_only=False, block_bytes=512)
+    raw.create(320)
+    rdisk = RDisk(raw)
+    rdisk.create(DiskGeometry(10, 1, 32), rdb_cyls=1)
+    rdisk.add_partition(FSString(name), (1, 9), dos_type=DosType.DOS3)
+    raw.flush()
+    rdisk.close()
+    raw.close()
+
+
+class _FakeLibMgr:
+    def __init__(self):
+        self.impls = {}
+
+    def add_impl_cls(self, name, impl_cls):
+        self.impls[name] = impl_cls
+
+    def remove_impl_cls(self, name):
+        self.impls.pop(name, None)
+
+
+class _FakeSLM:
+    def __init__(self):
+        self.lib_mgr = _FakeLibMgr()
+
+
+def disk_session_scsi_device_default_test():
+    session = DiskSession()
+    try:
+        assert session.scsi_device is True
+    finally:
+        session.close()
+
+
+def disk_session_installs_scsi_device_always_test():
+    # scsi.device is installed even with no units, so attach works cold
+    session = DiskSession()
+    try:
+        slm = _FakeSLM()
+        session.install_devices(slm)
+        assert "scsi.device" in slm.lib_mgr.impls
+        assert "trackdisk.device" in slm.lib_mgr.impls
+    finally:
+        session.close()
+
+
+def disk_session_no_scsi_device_removes_it_test():
+    session = DiskSession(scsi_device=False)
+    try:
+        slm = _FakeSLM()
+        session.install_devices(slm)
+        assert "scsi.device" not in slm.lib_mgr.impls
+        assert "trackdisk.device" in slm.lib_mgr.impls
+    finally:
+        session.close()
+
+
+def disk_session_attach_detach_disk_test(tmp_path):
+    first = tmp_path / "a.hdf"
+    second = tmp_path / "b.hdf"
+    _make_rdb_named(first, "DH0")
+    _make_rdb_named(second, "DH1")
+    session = DiskSession()
+    try:
+        assert session.scsi_units() == ()
+        assert session.has_scsi_unit(0) is False
+
+        assert session.attach_disk(first) == 0
+        assert session.has_scsi_unit(0) is True
+        assert session.get_backend(0, "scsi.device").image == first
+        assert session.attach_disk(second) == 1
+        assert session.scsi_units() == (0, 1)
+
+        session.detach_disk(0)
+        assert session.has_scsi_unit(0) is False
+        assert session.get_backend(0, "scsi.device") is None
+        assert session.scsi_units() == (1,)
+    finally:
+        session.close()
+
+
+def disk_session_attach_pinned_unit_test(tmp_path):
+    first = tmp_path / "a.hdf"
+    second = tmp_path / "b.hdf"
+    _make_rdb_named(first, "DH0")
+    _make_rdb_named(second, "DH1")
+    session = DiskSession()
+    try:
+        assert session.attach_disk(str(first) + "?unit=2") == 2
+        # the pinned unit is reserved, so the next auto unit is 0
+        assert session.attach_disk(second) == 0
+        with pytest.raises(ValueError, match="already configured"):
+            session.attach_disk(str(first) + "?unit=2")
+    finally:
+        session.close()
+
+
+def disk_session_attach_disabled_test(tmp_path):
+    first = tmp_path / "a.hdf"
+    _make_rdb_named(first, "DH0")
+    session = DiskSession(scsi_device=False)
+    try:
+        with pytest.raises(ValueError, match="disabled"):
+            session.attach_disk(first)
+    finally:
+        session.close()
+
+
+def disk_session_detach_unknown_unit_test():
+    session = DiskSession()
+    try:
+        with pytest.raises(ValueError, match="no disk"):
+            session.detach_disk(0)
+    finally:
+        session.close()
+
+
+def disk_session_remove_dos_unit_test(tmp_path):
+    first = tmp_path / "a.hdf"
+    second = tmp_path / "b.hdf"
+    _make_rdb_named(first, "DH0")
+    _make_rdb_named(second, "DH1")
+    dos, dos_list = _dos_impl()
+    session = DiskSession()
+    try:
+        session.attach_disk(first)
+        session.attach_disk(second)
+        session.add_dos_unit(dos, 0, "scsi.device")
+        session.add_dos_unit(dos, 1, "scsi.device")
+        assert session.dos_unit_names(0, "scsi.device") == ("DH0",)
+        assert session.dos_unit_names(1, "scsi.device") == ("DH1",)
+        assert session.find_scsi_unit_by_dos_name("DH1") == 1
+        assert session.find_scsi_unit_by_dos_name("dh0:") == 0
+        assert session.find_scsi_unit_by_dos_name("nope") is None
+
+        # removing one unit's node leaves the other intact
+        session.remove_dos_unit(dos, 0, "scsi.device")
+        assert dos_list.get_device_by_name("DH0") is None
+        assert dos_list.get_device_by_name("DH1") is not None
+        assert session.dos_unit_names(0, "scsi.device") == ()
+        # removing an already-removed unit is a no-op
+        session.remove_dos_unit(dos, 0, "scsi.device")
+    finally:
+        session.close()
+
+
+def test_disk_session_scsi_device_invalid():
+    with pytest.raises(ValueError):
+        DiskSession(scsi_device="yes")
+
+
+def test_disk_session_from_config_scsi_device():
+    session = DiskSession.from_config({"scsi_device": False})
+    try:
+        assert session.scsi_device is False
+    finally:
+        session.close()
+    session = DiskSession.from_config(None)
+    try:
+        assert session.scsi_device is True
+    finally:
+        session.close()
+
+
+def test_disk_session_from_config_disks_need_scsi_device():
+    with pytest.raises(ValueError, match="scsi.device"):
+        DiskSession.from_config({"disks": ["a.hdf"], "scsi_device": False})
