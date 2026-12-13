@@ -15,7 +15,9 @@ class ShellMode(ProcessModeBase):
     from ``command.shell_from`` (default ``S:Vamos-Startup``); a host path is
     mapped to an Amiga path.  Positional arguments form the command line that
     is fed to the shell after the startup file.  With ``command.shell_exit``
-    the shell exits once that input is exhausted instead of going interactive.
+    the shell exits once that input is exhausted instead of going interactive;
+    ``-X``/``--shell-exit`` selects this mode by itself, because an exit flag
+    only makes sense for a shell.
     """
 
     def __init__(self):

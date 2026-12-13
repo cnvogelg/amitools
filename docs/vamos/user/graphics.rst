@@ -6,7 +6,8 @@ SDL display backend
 
 The optional SDL backend provides host-backed Intuition windows, indexed
 bitmap planes, text, lines, filled rectangles, regions, refresh clipping
-and IDCMP messages. Install the Python bindings with::
+and IDCMP messages. It is not the default; select it with
+``-g sdl`` (short for ``--display-backend sdl``). Install the Python bindings with::
 
     pip install 'amitools[vamos,graphics]'
 
@@ -95,8 +96,8 @@ of an application's asynchronous startup.
 Null display backend
 --------------------
 
-Select the null backend for a fully headless run that needs no SDL and writes
-nothing::
+The default backend is the null backend: a fully headless run that needs no SDL
+and writes nothing. Select it explicitly with::
 
     vamos --display-backend null myprog
 
@@ -105,6 +106,8 @@ frame, so it opens no host window, starts no native event thread and creates
 no files. Use it for CI and for scripted runs that only need the guest to
 execute. It is noninteractive: it reports no events and never requests window
 closure, so programs that wait for input still need the usual runtime limits.
+Because it is the default, the SDL ``graphics`` extra is only needed when a run
+actually asks for ``--display-backend sdl``.
 
 Display and scheduler integration
 ---------------------------------

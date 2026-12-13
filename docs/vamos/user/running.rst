@@ -76,14 +76,15 @@ the startup file and before it goes interactive:
     vamos -x dir work:
     vamos -x --shell-from wb:s/startup-sequence echo hello
 
-Add ``--shell-exit`` to exit once that input has been read instead of staying
-interactive, for example to run a startup script as a batch job. The startup
-file then also serves as the shell's standard input:
+Add ``-X``/``--shell-exit`` to exit once that input has been read instead of
+staying interactive, for example to run a startup script as a batch job. The
+startup file then also serves as the shell's standard input. ``-X`` implies
+``-x``, so it is enough on its own:
 
 .. code-block:: text
 
-    vamos -x --shell-from wb:s/startup-sequence --shell-exit
-    vamos -x --shell-exit dir work:
+    vamos -X --shell-from wb:s/startup-sequence
+    vamos -X dir work:
 
 A program running under the shell can open a *new* shell with
 ``SystemTagList(NULL, SYS_UserShell, ...)`` -- this is what ``C:NewCLI`` and
@@ -100,6 +101,17 @@ the rest of the line as a process of its own and returns ``0`` at once. Run's
 redirection (``Run >NIL: <NIL: prog``) or the ``Execute()`` handles become the
 process's input and output, and ``[CLI n]`` is printed there. BBS doors such as
 Operation: Elimination start their server this way.
+
+A program can also ask for a shell with ``SystemTagList(cmd, SYS_UserShell)``.
+vamos runs ``cmd`` through the user shell seglist as its own process, so the
+command gets the full shell semantics -- redirection and the shell's built-ins
+-- and the call returns the command's return code (the shell's ``RC``), not the
+shell process's own exit status. A plain ``proc`` run has no user shell (mount
+``L:shell-seg`` to provide one), so it warns and falls back to an ordinary
+process, and a tool that passes ``SYS_UserShell`` only to get a parsed command
+line, such as the SAS/C ``smake`` recipes, keeps working. Only the shell's own
+``Run``/``Execute`` built-ins run a command through the *current* shell (they
+pass no command string).
 
 Interactive console
 ~~~~~~~~~~~~~~~~~~~

@@ -35,12 +35,11 @@ class VamosTask:
         mode = BaseMode("task", task_gen)
         if args is None:
             args = []
-        # pytask tests exercise exec/dos: use the null display backend so no
-        # host window (and no native event thread) is opened. Explicit CLI args
-        # still take precedence.
+        # pytask tests exercise exec/dos; the default null display backend opens
+        # no host window (and no native event thread). Explicit CLI args still
+        # take precedence.
         exit_codes = main(
             args=args,
-            cfg_dict={"display": {"backend": "null"}},
             mode=mode,
             single_return_code=False,
         )

@@ -25,7 +25,8 @@ Amiga projects, including AmigaOS itself.
 
 Because vamos emulates the API and not the hardware, it cannot run programs that
 access the custom chips directly. A subset of graphics and Intuition APIs is
-available through SDL windows or offline PNG output; see :doc:`user/graphics`.
+available through SDL windows or offline PNG output (the default backend is
+headless and needs no SDL); see :doc:`user/graphics`.
 Programs requiring chipset emulation or unsupported GUI APIs need a full machine
 emulator such as FS-UAE or WinUAE. Remember:
 vamos is an API-level emulator and will never be a full Amiga system emulator.

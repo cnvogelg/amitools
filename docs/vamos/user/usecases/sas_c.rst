@@ -361,6 +361,27 @@ Run it from ``work:`` (the current directory):
 ``smake`` finds ``sc`` and ``slink`` through the ``sc:c`` command path, so the
 recipes name the tools without a path.
 
+``smake`` runs each recipe with ``SystemTagList(cmd, SYS_UserShell)``, i.e. it
+asks for the command to be run through a shell.  vamos starts a fresh shell
+process for the recipe, so it can use shell syntax (redirection, ``>>``) and
+the shell's built-ins, and ``smake`` sees the recipe's return code (the shell's
+``RC``) instead of the shell process's own exit status.  The plain
+``proc`` mode above has no user shell at all, so vamos warns (the warning is
+hidden by ``-q``) and falls back to an ordinary process; that is fine for the
+simple commands here.
+
+Running ``smake`` under a real shell with ``-x`` lets the shell handle the
+request and silences the warning.  ``-X`` implies ``-x``, so it is enough on its
+own for a batch build:
+
+.. code-block:: text
+
+    > vamos -c sas_c.vamosrc -X --shell-bin <your-shell-seg> smake
+
+A shell only runs a hostfs command whose host mode has the execute bit set
+(``fib_Protection``), so ``chmod +x`` the tools in ``sc/c`` (at least ``smake``)
+before running it under ``-x``; ``proc`` mode does not apply that check.
+
 Building a shared library with slink
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

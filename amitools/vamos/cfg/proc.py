@@ -47,7 +47,8 @@ class ProcessParser(Parser):
                         "-X",
                         "--shell-exit",
                         action="store_true",
-                        help="exit the shell after reading the --shell-from file",
+                        help="exit the shell after reading the --shell-from file; "
+                        "implies -x",
                     ),
                     "pure_ami_path": Argument(
                         "-P",

@@ -20,7 +20,7 @@ class DisplayParser(Parser):
             {
                 "display": {
                     "scale": "1",
-                    "backend": Value(str, "sdl", enum=("sdl", "png", "null")),
+                    "backend": Value(str, "null", enum=("sdl", "png", "null")),
                     "output": "vamos-frames",
                     "aspect": Value(str, "square", enum=("square", "4:3")),
                 }
@@ -28,7 +28,9 @@ class DisplayParser(Parser):
             {
                 "display": {
                     "backend": Argument(
-                        "--display-backend", help="display backend: sdl, png or null"
+                        "-g",
+                        "--display-backend",
+                        help="display backend: null (default), sdl or png",
                     ),
                     "output": Argument("--display-output", help="PNG output directory"),
                     "scale": Argument(

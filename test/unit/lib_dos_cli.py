@@ -1366,7 +1366,9 @@ def lib_dos_cli_system_tag_list_redir_test(monkeypatch):
             pass
 
     monkeypatch.setattr(Cli, "BinProcess", FakeProcess)
-    monkeypatch.setattr(Cli, "run_sub_process", lambda sched, runner, proc: 0)
+    monkeypatch.setattr(
+        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
+    )
 
     # '<in >out' opens both files, passes them to the process and closes them
     assert Cli.system_tag_list(dos, ctx, "type foo <in.txt >out.txt", None) == 0
@@ -1444,6 +1446,7 @@ class _FakeShellProcess:
         shell_from=None,
         shell_exit=False,
         cmd_stream_fh=None,
+        load_error=True,
     ):
         self.ok = True
         _FakeShellProcess.captured = dict(
@@ -1462,6 +1465,9 @@ class _FakeShellProcess:
     def get_sched_task(self):
         return "SHELL_TASK"
 
+    def get_local_vars(self):
+        return None
+
     def free(self):
         pass
 
@@ -1470,12 +1476,14 @@ def lib_dos_cli_user_shell_sync_test(monkeypatch):
     mem = MockMemory()
     alloc = MemoryAlloc(mem)
     ctx = _user_shell_ctx()
-    dos = SimpleNamespace(file_mgr=_RedirFileMgr())
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr(), local_vars={})
     calls = []
 
     monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
     monkeypatch.setattr(
-        Cli, "run_sub_process", lambda sched, runner, proc: calls.append(proc) or 7
+        Cli,
+        "run_sub_process",
+        lambda sched, runner, proc, on_exit=None: calls.append(proc) or 7,
     )
 
     # a command string runs through the shell, which then exits
@@ -1509,10 +1517,12 @@ def lib_dos_cli_user_shell_cmd_stream_test(monkeypatch):
     fm = _RedirFileMgr()
     fm.by_b[0x44] = "CMDSTREAM"
     fm.by_b[0x55] = "OUT"
-    dos = SimpleNamespace(file_mgr=fm)
+    dos = SimpleNamespace(file_mgr=fm, local_vars={})
 
     monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
-    monkeypatch.setattr(Cli, "run_sub_process", lambda sched, runner, proc: 0)
+    monkeypatch.setattr(
+        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
+    )
 
     name = alloc.alloc_cstr("CONSOLE:")
     tag_list = TagList.alloc(
@@ -1562,7 +1572,9 @@ def lib_dos_cli_user_shell_flag_zero_test(monkeypatch):
 
     monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
     monkeypatch.setattr(Cli, "BinProcess", _FakeBinProcess)
-    monkeypatch.setattr(Cli, "run_sub_process", lambda sched, runner, proc: 0)
+    monkeypatch.setattr(
+        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
+    )
 
     # SYS_UserShell=0 is not a user shell request: the normal binary path runs
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 0))
@@ -1571,31 +1583,179 @@ def lib_dos_cli_user_shell_flag_zero_test(monkeypatch):
     tag_list.free()
 
 
+def lib_dos_cli_user_shell_missing_fallback_test(monkeypatch):
+    # a plain program that passes SYS_UserShell only to get shell semantics
+    # (e.g. SAS/C smake running its recipes) must still run its command when no
+    # user shell seglist is configured: the request falls back to the ordinary
+    # binary path. A new interactive shell (no command) cannot fall back.
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr())
+    built = {"shell": False, "bin": False}
+
+    class _FailingShellProcess:
+        def __init__(self, *a, **k):
+            built["shell"] = True
+            self.ok = False
+
+    class _FakeBinProcess:
+        def __init__(self, *a, **k):
+            built["bin"] = True
+            self.ok = True
+
+    monkeypatch.setattr(Cli, "ShellProcess", _FailingShellProcess)
+    monkeypatch.setattr(Cli, "BinProcess", _FakeBinProcess)
+    monkeypatch.setattr(
+        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
+    )
+
+    # a command runs as an ordinary process when the shell cannot be opened
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
+    assert Cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 0
+    assert built == {"shell": True, "bin": True}
+    tag_list.free()
+
+    # an interactive new shell (NULL command) has no fallback: RETURN_ERROR
+    built.update(shell=False, bin=False)
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
+    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 10
+    assert built == {"shell": True, "bin": False}
+    tag_list.free()
+
+
 def lib_dos_cli_user_shell_native_run_test(monkeypatch):
-    # the shell's Run/Execute built-ins call SystemTagList with SYS_UserShell
-    # and a hand-crafted SYS_Input handle (no NewCLI tags). Those must run
-    # through the *current* shell, not open a new shell process: the new-shell
-    # predicate must be False even though SYS_UserShell is set.
+    # the shell's Run/Execute built-ins call SystemTagList with SYS_UserShell,
+    # a NULL command and a hand-crafted SYS_Input handle (no NewCLI tags).
+    # Those must run through the *current* shell, not open a new shell process:
+    # the new-shell predicate must be False even though SYS_UserShell is set.
     mem = MockMemory()
     alloc = MemoryAlloc(mem)
     ctx = _user_shell_ctx()
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Input, 0x99))
     # a plain (non-shell) caller always gets a new shell
     assert Cli._user_shell_requested(tag_list) is True
-    assert Cli._new_shell_launch(ctx, tag_list) is True
+    assert Cli._new_shell_launch(ctx, None, tag_list) is True
     # a native shell caller with only a SYS_Input handle runs through the
     # current shell instead
     ctx.process = SimpleNamespace(is_native_shell=lambda: True)
-    assert Cli._new_shell_launch(ctx, tag_list) is False
+    assert Cli._new_shell_launch(ctx, None, tag_list) is False
+    # ... but a command string marks a *program* the shell runs inline (the
+    # RunCommand overload keeps is_native_shell() true): that gets a real shell
+    assert Cli._new_shell_launch(ctx, "dir work:", tag_list) is True
     tag_list.free()
 
     # any NewCLI/NewShell tag makes a native shell open a new shell process
     for tag in (DosTag.SYS_Asynch, DosTag.SYS_CmdStream, DosTag.SYS_InName):
         tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (tag, 1))
-        assert Cli._new_shell_launch(ctx, tag_list) is True
+        assert Cli._new_shell_launch(ctx, None, tag_list) is True
         tag_list.free()
     # no tag list is never a user-shell request
-    assert Cli._new_shell_launch(ctx, None) is False
+    assert Cli._new_shell_launch(ctx, None, None) is False
+
+
+def lib_dos_cli_user_shell_native_command_shell_test(monkeypatch):
+    # a *program* the shell's task runs (RunCommand overloads the shell's task,
+    # so is_native_shell() is still true) that passes SYS_UserShell with a
+    # command string is not a shell built-in: like a plain program it must get
+    # a real user shell, so the command runs with full shell semantics (built-
+    # ins, redirection, ...). That is how SAS/C smake runs a recipe.
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    ctx.mem = mem
+    ctx.process = SimpleNamespace(
+        is_native_shell=lambda: True,
+        cwd="root:",
+        cwd_lock="LOCK",
+    )
+    dos = SimpleNamespace(file_mgr=_RedirFileMgr(), local_vars={})
+    built = {"shell": False}
+
+    class _TrackingShellProcess(_FakeShellProcess):
+        def __init__(self, *a, **k):
+            built["shell"] = True
+            super().__init__(*a, **k)
+
+    monkeypatch.setattr(Cli, "ShellProcess", _TrackingShellProcess)
+    monkeypatch.setattr(
+        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 7
+    )
+
+    tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
+    assert Cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 7
+    assert built["shell"] is True
+    assert _FakeShellProcess.captured["arg_str"] == "dir work:"
+    tag_list.free()
+
+
+def lib_dos_cli_user_shell_return_code_test(monkeypatch):
+    # _run_user_shell reports the command's return code, which a user shell
+    # stores in its RC variable -- *not* the shell process's own exit code
+    # (the 3.9 shell leaves its endcli status, e.g. 132/3972).  The shell keeps
+    # its variables in its own table (proc._local_vars), which is read here.
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem)
+    ctx = _user_shell_ctx()
+    ctx.mem = mem
+    proc = SimpleNamespace(_local_vars={})
+    node = SimpleNamespace(lv_Value=SimpleNamespace(aptr=0))
+    # no RC variable: fall back to the shell's own exit code
+    assert Cli._shell_rc(ctx, proc, 3972) == 3972
+    # an RC variable holds the command's code as a string
+    value = alloc.alloc_cstr("10")
+    node.lv_Value.aptr = value.addr
+    proc._local_vars[("rc", 0)] = node
+    assert Cli._shell_rc(ctx, proc, 3972) == 10
+    # a non-numeric RC is ignored
+    alloc.free_cstr(value)
+    value = alloc.alloc_cstr("nope")
+    node.lv_Value.aptr = value.addr
+    assert Cli._shell_rc(ctx, proc, 3972) == 3972
+    alloc.free_cstr(value)
+
+
+def lib_dos_cli_run_sub_process_on_exit_test():
+    # run_sub_process calls on_exit(proc, ret_code) just before freeing the
+    # process and reports the value it returns: a shell reads its RC variable
+    # and releases its variable table there.
+    events = []
+
+    class _Scheduler:
+        cur_task = "CUR"
+
+        def get_running_task(self):
+            return None
+
+        def _report_event(self, *args):
+            events.append(args)
+
+    class _Proc:
+        def __init__(self):
+            self.freed = False
+
+        def get_sched_task(self):
+            return SimpleNamespace(get_code=lambda: "CODE")
+
+        def free(self):
+            self.freed = True
+
+    proc = _Proc()
+    seen = []
+
+    def on_exit(p, ret_code):
+        seen.append((p, ret_code))
+        return 42
+
+    rc = Cli.run_sub_process(
+        _Scheduler(),
+        lambda code: SimpleNamespace(regs={REG_D0: 5}),
+        proc,
+        on_exit=on_exit,
+    )
+    assert rc == 42
+    assert seen == [(proc, 5)]
+    assert proc.freed is True
 
 
 def lib_dos_cli_user_shell_native_newcli_test(monkeypatch):

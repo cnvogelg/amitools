@@ -52,13 +52,18 @@ class ProcessBase(DosProcess):
         stack_size=4096,
         cwd=None,
         cwd_lock=None,
+        load_error=True,
     ):
         """bin_file  Amiga path to binary for process
         arg_str   Shell-style parameter string with trailing newline
+        load_error  log a missing binary at error level; a caller that
+                    handles the miss itself (e.g. the SYS_UserShell fallback)
+                    passes False to keep the log quiet
         """
         self.ctx = ctx
         self.bin_file = bin_file
         self.arg_str = arg_str
+        self.load_error = load_error
         # CLI process table slot (FindCliProc/MaxCli), set once the process is
         # fully built; None while it is still being set up or if it failed
         self.cli_num = None
@@ -171,7 +176,10 @@ class ProcessBase(DosProcess):
                 self.bin_seg_list = baddr
                 break
         if ami_path is None:
-            log_proc.error("failed loading binary: %s", ami_bin_file)
+            if self.load_error:
+                log_proc.error("failed loading binary: %s", ami_bin_file)
+            else:
+                log_proc.info("binary not found: %s", ami_bin_file)
             return False
 
         self.bin_seg_info = self.ctx.seg_loader.get_info(self.bin_seg_list)
@@ -510,6 +518,7 @@ class ShellProcess(ProcessBase):
         shell_from=SHELL_FROM_DEFAULT,
         shell_exit=False,
         cmd_stream_fh=None,
+        load_error=True,
     ):
         # set before super().__init__(): it builds the CLI and calls
         # _setup_cli_input, which reads these
@@ -531,6 +540,7 @@ class ShellProcess(ProcessBase):
             stack_size=stack_size,
             cwd=cwd,
             cwd_lock=cwd_lock,
+            load_error=load_error,
         )
 
     def _setup_entry(self):
