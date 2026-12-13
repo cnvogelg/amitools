@@ -289,3 +289,166 @@ class VolumeController(_PathController):
                     result.append(assign.get_name())
                     break
         return result
+
+
+class AssignController(_PathController):
+    """Add and remove assigns at run time."""
+
+    # ----- assign -----
+
+    def assign(self, spec):
+        """Add or replace an assign from a ``-a`` style spec.
+
+        The spec is ``name:path[+path]?options``. A ``+``-joined multi-assign
+        may be created from scratch (not only appended to an existing one).
+        An existing assign of the same name is replaced. Returns the new DOS
+        list entry. Raises :class:`PathControlError` on failure.
+        """
+        parsed = self._parse_spec(spec)
+        name = parsed.get_name()
+        self._validate_new_name(name)
+        paths = list(parsed.get_src_list())
+        cfg = parsed.get_cfg()
+        assign_mgr = self.path_mgr.get_assign_mgr()
+        if parsed.get_append() and assign_mgr.is_assign(name):
+            existing = assign_mgr.get_assign(name)
+            paths = list(existing.get_assigns()) + paths
+            if not cfg:
+                cfg = existing.get_cfg()
+        self._validate_paths(paths)
+        dos_impl = self._dos_impl()
+        if dos_impl is None:
+            raise PathControlError("assign: DOS is not available yet")
+        entry = dos_impl.dos_list.set_assign_paths(name, paths, cfg)
+        if entry is None:
+            raise PathControlError("can't assign '%s': name is in use" % name)
+        dos_impl.update_dos_list_head()
+        # a non-host volume cannot create its ?create assign dirs during path
+        # setup; create the ones that now resolve
+        self.handler_mgr.create_deferred_assign_dirs()
+        log_path.info("assign '%s': %r", name, paths)
+        return entry
+
+    def _parse_spec(self, spec):
+        if isinstance(spec, Spec):
+            return spec
+        try:
+            return Spec.parse(spec)
+        except ValueError as e:
+            raise PathControlError("invalid assign spec '%s': %s" % (spec, e)) from e
+
+    def _validate_new_name(self, name):
+        if not self._is_valid_name(name):
+            raise PathControlError("invalid assign name '%s'" % name)
+        if self.path_mgr.get_vol_mgr().is_volume(name):
+            raise PathControlError("'%s' is already a volume" % name)
+        if self.handler_mgr.get_handler(name) is not None:
+            raise PathControlError("'%s' is already a device" % name)
+
+    def _validate_paths(self, paths):
+        if not paths:
+            raise PathControlError("assign has no path")
+        assign_mgr = self.path_mgr.get_assign_mgr()
+        vol_mgr = self.path_mgr.get_vol_mgr()
+        for path in paths:
+            for volpath in assign_mgr.resolve_assigns(str(path), as_list=True):
+                split = assign_mgr._split_volume_remainder(str(volpath))
+                if split is None:
+                    raise PathControlError(
+                        "assign path '%s' is not absolute" % path
+                    )
+                vol_name = split[0]
+                if (
+                    vol_mgr.get_volume(vol_name) is None
+                    and self.handler_mgr.get_handler(vol_name) is None
+                ):
+                    raise PathControlError(
+                        "assign path '%s': unknown volume '%s'" % (path, vol_name)
+                    )
+
+    # ----- unassign -----
+
+    def unassign(self, name, allow_auto=False):
+        """Remove an assign.
+
+        Refuses while the current directory or an open lock/file lies inside
+        the assigned path(s). An auto-assign (a startup ``c:``/``s:``/...)
+        is only removed with ``allow_auto`` (``?auto``). Raises
+        :class:`PathControlError` on failure.
+        """
+        name = self._clean_name(name)
+        assign_mgr = self.path_mgr.get_assign_mgr()
+        if not assign_mgr.is_assign(name):
+            raise PathControlError("unknown assign '%s'" % name)
+        if not allow_auto and self._is_auto_assign(name):
+            raise PathControlError(
+                "'%s' is an auto-assign (use '?auto')" % name
+            )
+        dos_impl = self._dos_impl()
+        if dos_impl is None:
+            raise PathControlError("unassign: DOS is not available yet")
+        targets = self._target_volpaths(assign_mgr.get_assign(name).get_assigns())
+
+        cwd = self._current_cwd()
+        if cwd is not None and self._is_under(self._volpaths(cwd), targets):
+            raise PathControlError(
+                "can't unassign '%s': current dir '%s' is inside it" % (name, cwd)
+            )
+        use = self._find_open_under(dos_impl, targets)
+        if use is not None:
+            raise PathControlError(
+                "can't unassign '%s': %s is inside it" % (name, use)
+            )
+
+        dos_impl.dos_list.remove_assign(name)
+        dos_impl.update_dos_list_head()
+        log_path.info("unassigned '%s'", name)
+        return True
+
+    def _is_auto_assign(self, name):
+        auto = {a.lower() for a in (getattr(self.path_mgr, "auto_assigns", None) or [])}
+        auto.add("sys")
+        return name.lower() in auto
+
+    def _volpaths(self, ami_path):
+        assign_mgr = self.path_mgr.get_assign_mgr()
+        return [str(p) for p in assign_mgr.resolve_assigns(str(ami_path), as_list=True)]
+
+    def _target_volpaths(self, assign_paths):
+        result = []
+        for path in assign_paths:
+            result += self._volpaths(path)
+        return result
+
+    @staticmethod
+    def _is_under(cand_paths, target_paths):
+        for cand in cand_paths:
+            for target in target_paths:
+                if AssignController._path_prefix(target, cand):
+                    return True
+        return False
+
+    @staticmethod
+    def _path_prefix(base, path):
+        b = base.lower()
+        p = path.lower()
+        if b == p:
+            return True
+        if b.endswith(":") or b.endswith("/"):
+            return p.startswith(b)
+        return p.startswith(b + "/")
+
+    def _find_open_under(self, dos_impl, targets):
+        """a description of an open lock/file inside the targets, or None"""
+        skip = self._dos_list_locks(dos_impl)
+        lock_mgr = dos_impl.lock_mgr
+        for lock_key in lock_mgr.lock_key_map.values():
+            for lock in lock_key.locks_by_baddr.values():
+                if id(lock) in skip:
+                    continue
+                if self._is_under(self._volpaths(lock.ami_path), targets):
+                    return "lock '%s'" % lock.ami_path
+        for fh in dos_impl.file_mgr.files_by_b_addr.values():
+            if self._is_under(self._volpaths(fh.ami_path), targets):
+                return "file '%s'" % fh.ami_path
+        return None

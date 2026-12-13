@@ -204,16 +204,17 @@ class AssignManager(object):
         log_path.info("delete assign: %s", a)
         return True
 
-    def set_assign(self, name, paths):
+    def set_assign(self, name, paths, cfg=None):
         """install/replace an assign with the given source paths
 
         Used by dos.library runtime assign calls (AssignLate, AssignPath,
         AssignAdd, RemAssignList). Unlike :meth:`add_assign` this accepts a
         replacement after setup and a path whose volume is not mounted yet
-        (late binding assigns may refer to such a path). Returns the Assign.
+        (late binding assigns may refer to such a path). ``cfg`` is the assign
+        config (``?create``, ...). Returns the Assign.
         """
         self.del_assign(name)
-        assign = Assign(name, list(paths))
+        assign = Assign(name, list(paths), cfg)
         if not assign.setup(self):
             log_path.warning(
                 "assign '%s': setup incomplete, keeping it for later access", name

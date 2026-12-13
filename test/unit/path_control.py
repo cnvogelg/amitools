@@ -19,7 +19,11 @@ from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc
 from amitools.vamos.path import VamosPathManager
 from amitools.vamos.path.assign import Assign
-from amitools.vamos.path.control import PathControlError, VolumeController
+from amitools.vamos.path.control import (
+    AssignController,
+    PathControlError,
+    VolumeController,
+)
 
 LDF_DEVICES = 1 << 2
 LDF_VOLUMES = 1 << 3
@@ -33,10 +37,20 @@ class _Harness:
         self.path_mgr = VamosPathManager(
             vols_base_dir=str(tmp_path), auto_volumes=[], auto_assigns=[]
         )
+        # keep the harness deterministic: no auto root:/ram volumes/assigns
+        self.path_mgr.auto_volumes = []
+        self.path_mgr.auto_assigns = []
         base = tmp_path / "base"
         base.mkdir()
+        data = tmp_path / "data"
+        data.mkdir()
         self.base = base
+        self.data = data
         self.path_mgr.get_vol_mgr().add_volume("base:" + str(base))
+        self.path_mgr.get_vol_mgr().add_volume("data:" + str(data))
+        # point the default env at a real volume (no auto root:/ram here)
+        self.path_mgr.get_default_env().set_cwd("base:")
+        self.path_mgr.get_default_env().set_cmd_paths(["base:"])
         assert self.path_mgr.setup()
         self.handler_mgr = build_handler_manager(self.path_mgr)
         self.dos_list = DosList(
@@ -68,6 +82,12 @@ class _Harness:
         )
         self.dos_ctx = SimpleNamespace(process=None)
         self.ctrl = VolumeController(
+            self.path_mgr,
+            self.handler_mgr,
+            get_dos_impl=lambda: self.dos_impl,
+            get_dos_ctx=lambda: self.dos_ctx,
+        )
+        self.assign_ctrl = AssignController(
             self.path_mgr,
             self.handler_mgr,
             get_dos_impl=lambda: self.dos_impl,
@@ -259,3 +279,113 @@ def path_control_mount_assign_name_test(env):
     env.path_mgr.get_assign_mgr().add_assign("inc:base:")
     with pytest.raises(PathControlError):
         env.ctrl.mount("inc:?handler=ram")
+
+
+# ----- AssignController -----
+
+
+def path_control_assign_create_remove_test(env):
+    (env.base / "inc").mkdir()
+    env.assign_ctrl.assign("inc:base:inc")
+    assert env.path_mgr.get_assign_mgr().is_assign("inc")
+    assert env.handler_mgr.resolve("inc:")[0][1] == "inc"
+    assert env.dos_list.get_entry_by_name("inc") is not None
+
+    env.assign_ctrl.unassign("inc")
+    assert not env.path_mgr.get_assign_mgr().is_assign("inc")
+    assert env.dos_list.get_entry_by_name("inc") is None
+    assert env.handler_mgr.resolve("inc:") == []
+
+
+def path_control_assign_replace_test(env):
+    (env.base / "a").mkdir()
+    (env.data / "b").mkdir()
+    env.assign_ctrl.assign("x:base:a")
+    env.assign_ctrl.assign("x:data:b")
+    assert env.path_mgr.get_assign_mgr().get_assign("x").get_assigns() == ["data:b"]
+    assert env.handler_mgr.resolve("x:")[0][1] == "b"
+
+
+def path_control_assign_multi_from_scratch_test(env):
+    (env.base / "a").mkdir()
+    (env.data / "b").mkdir()
+    env.assign_ctrl.assign("both:base:a+data:b")
+    assert env.path_mgr.get_assign_mgr().get_assign("both").get_assigns() == [
+        "base:a",
+        "data:b",
+    ]
+    # a path under the assign resolves to both targets
+    assert env.path_mgr.volpaths("both:f") == ["base:a/f", "data:b/f"]
+
+
+def path_control_assign_append_test(env):
+    (env.base / "a").mkdir()
+    (env.data / "b").mkdir()
+    env.assign_ctrl.assign("both:base:a")
+    env.assign_ctrl.assign("both:+data:b")
+    assert env.path_mgr.get_assign_mgr().get_assign("both").get_assigns() == [
+        "base:a",
+        "data:b",
+    ]
+    # an append with no existing assign creates it from scratch
+    env.assign_ctrl.assign("other:+base:a")
+    assert env.path_mgr.get_assign_mgr().get_assign("other").get_assigns() == ["base:a"]
+
+
+def path_control_assign_create_dir_test(env):
+    env.assign_ctrl.assign("inc:base:newdir?create")
+    assert (env.base / "newdir").is_dir()
+    # the ?create config survives the DOS list round trip
+    assert env.path_mgr.get_assign_mgr().get_assign("inc").get_cfg() == {"create": True}
+
+
+def path_control_assign_name_conflict_test(env):
+    with pytest.raises(PathControlError):
+        env.assign_ctrl.assign("base:data:")
+    with pytest.raises(PathControlError):
+        env.assign_ctrl.assign("nil:base:")
+
+
+def path_control_assign_unknown_volume_test(env):
+    with pytest.raises(PathControlError):
+        env.assign_ctrl.assign("inc:ghost:dir")
+    assert not env.path_mgr.get_assign_mgr().is_assign("inc")
+
+
+def path_control_assign_bad_spec_test(env):
+    with pytest.raises(PathControlError):
+        env.assign_ctrl.assign("no-colon")
+
+
+def path_control_unassign_unknown_test(env):
+    with pytest.raises(PathControlError):
+        env.assign_ctrl.unassign("nope")
+
+
+def path_control_unassign_auto_test(env):
+    # sys: is a startup auto-assign: only removable with ?auto
+    assert env.path_mgr.get_assign_mgr().is_assign("sys")
+    with pytest.raises(PathControlError):
+        env.assign_ctrl.unassign("sys")
+    env.assign_ctrl.unassign("sys", allow_auto=True)
+    assert not env.path_mgr.get_assign_mgr().is_assign("sys")
+
+
+def path_control_unassign_cwd_test(env):
+    (env.base / "inc").mkdir()
+    env.assign_ctrl.assign("inc:base:inc")
+    env.set_cwd_lock("inc:")
+    with pytest.raises(PathControlError):
+        env.assign_ctrl.unassign("inc")
+    assert env.path_mgr.get_assign_mgr().is_assign("inc")
+
+
+def path_control_unassign_lock_test(env):
+    (env.base / "inc").mkdir()
+    (env.base / "inc" / "sub").mkdir()
+    env.assign_ctrl.assign("inc:base:inc")
+    lock = env.lock_mgr.create_lock(None, "inc:sub", False)
+    with pytest.raises(PathControlError):
+        env.assign_ctrl.unassign("inc")
+    env.lock_mgr.release_lock(lock)
+    env.assign_ctrl.unassign("inc")

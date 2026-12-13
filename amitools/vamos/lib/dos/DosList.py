@@ -66,6 +66,8 @@ class DosListEntry:
         self.locks = []
         self.alist = []
         self.assigns = []
+        # the assign config (``?create``, ...) carried through to assign_mgr
+        self.cfg = {}
         self.exclusive = False
         self.inhibited = False
         self.unit = None
@@ -502,14 +504,15 @@ class DosList:
         paths = list(entry.assigns)
         if not paths:
             paths = [str(lock.ami_path) for lock in entry.locks]
-        self.assign_mgr.set_assign(entry.name, paths)
+        self.assign_mgr.set_assign(entry.name, paths, entry.cfg)
 
-    def set_assign_paths(self, name, paths):
-        """create/conver an assign pointing at the given Amiga paths.
+    def set_assign_paths(self, name, paths, cfg=None):
+        """create/convert an assign pointing at the given Amiga paths.
 
         AssignLate()/AssignPath() delegate here. An existing assign is
         replaced; a volume/device of the same name is left alone and None is
-        returned.
+        returned. ``cfg`` is the assign config (``?create``, ...) preserved
+        on the assign entry and mirrored into the path manager.
         """
         entry = self.get_entry_by_name(name)
         if entry is not None and not self.is_assign_entry(entry):
@@ -517,6 +520,7 @@ class DosList:
         if entry is not None:
             self.remove_assign(name)
         entry = self.add_assign(name, list(paths), append=False)
+        entry.cfg = dict(cfg) if cfg else {}
         entry.locks = []
         _struct_write(entry.struct, "dol_List", 0)
         for path in paths:
