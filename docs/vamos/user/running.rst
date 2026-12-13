@@ -26,6 +26,10 @@ vamos option list with a double dash (``--``) first:
 
     vamos -V myvol:~ -- ami_bin -my-amiga-option
 
+On Linux the kernel can run an Amiga program without the ``vamos`` prefix at
+all, by registering the executable format with ``binfmt_misc``; see
+:doc:`binfmt`.
+
 Program search path
 -------------------
 

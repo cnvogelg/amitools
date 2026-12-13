@@ -12,6 +12,7 @@ profile a run.
     config
     options
     running
+    binfmt
     hostfs_metadata
     commands
     usecases

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### global
+
+* Added a "Direct execution with binfmt_misc" chapter to the vamos user manual that explains how to run Amiga programs directly on Linux through the kernel's `binfmt_misc` (the `HUNK_HEADER` magic), covering the one-shot registration, the persistent `/etc/binfmt.d/` setup for systemd and OpenRC, the flags and the troubleshooting; added `contrib/binfmt` with `install.sh`/`uninstall.sh` helpers and a `binfmt.d` template
+
 ### vamos
 
 * `SystemTagList()`/`Execute()` from a program outside a shell now understand `Run`, which is a shell built-in with no file in `C:`: when no `Run` command is on the command path, the rest of the line is started as a background CLI process with Run's redirection or the `Execute()` handles as its input and output, `[CLI n]` is printed there, and the call returns 0 at once. The redirection handles are closed when the process ends. The Operation: Elimination BBS door starts its server with `Run >NIL: <NIL: OPELIM:Master` and failed with "Could not launch server" (issue #216)

@@ -1,0 +1,18 @@
+# binfmt_misc entry for Amiga HUNK executables.
+#
+# Template: replace @VAMOS@ with the absolute path to the vamos executable
+# (see `install.sh`, which does this for you) and install the result as
+# /etc/binfmt.d/vamos.conf.
+#
+#   systemd:  sudo systemctl restart systemd-binfmt.service
+#   OpenRC:   sudo rc-service binfmt restart
+#
+# or register it directly for the current boot:
+#
+#   printf '%s\n' "$(sed 's|@VAMOS@|/path/to/vamos|' vamos-binfmt.conf.in)" \
+#       | sudo tee /proc/sys/fs/binfmt_misc/register
+#
+# The magic is the Amiga HUNK_HEADER long word $000003F3 at offset 0. No flags
+# are used: in particular 'P' must not be set, or vamos receives a stray
+# argv[0] argument. See docs/vamos/user/binfmt.rst.
+:Amiga:M::\x00\x00\x03\xf3::@VAMOS@:
