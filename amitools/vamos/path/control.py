@@ -110,6 +110,24 @@ class _PathController:
 class VolumeController(_PathController):
     """Mount and unmount volumes at run time."""
 
+    # ----- listing -----
+
+    def list_volumes(self):
+        """Return ``(name, source)`` for every mounted volume.
+
+        ``source`` is the host path of a host-backed volume, otherwise the
+        handler type (``ram``, ``nil``, ...). Sorted by name for a stable
+        listing.
+        """
+        result = []
+        for volume in self.path_mgr.get_vol_mgr().get_all_volumes():
+            source = volume.get_path()
+            if source is None:
+                source = volume.get_cfg().get("handler", "hostfs")
+            result.append((volume.get_name(), source))
+        result.sort(key=lambda item: item[0].lower())
+        return result
+
     # ----- mount -----
 
     def mount(self, spec):
@@ -293,6 +311,16 @@ class VolumeController(_PathController):
 
 class AssignController(_PathController):
     """Add and remove assigns at run time."""
+
+    # ----- listing -----
+
+    def list_assigns(self):
+        """Return ``(name, [paths])`` for every assign, sorted by name."""
+        result = []
+        for assign in self.path_mgr.get_assign_mgr().assigns:
+            result.append((assign.get_name(), list(assign.get_assigns())))
+        result.sort(key=lambda item: item[0].lower())
+        return result
 
     # ----- assign -----
 
