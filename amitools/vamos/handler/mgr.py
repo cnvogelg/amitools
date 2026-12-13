@@ -111,7 +111,7 @@ class HandlerManager:
                 port_mgr, mem, "%s handler" % name, decoder
             )
             log_handler.info(
-                "attach dispatcher '%s': port=%06x", name, handler.dispatcher.port
+                "attach dispatcher '%s': port=%08x", name, handler.dispatcher.port
             )
 
     def detach_dispatchers(self):

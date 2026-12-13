@@ -25,7 +25,7 @@ class DeviceMixin(FuncBaseMixin):
     def CreateIORequest(self, ctx, port: MsgPort, size):
         # label alloc
         pc = self.get_callee_pc(ctx)
-        name = "CreateIORequest(%06x)" % pc
+        name = "CreateIORequest(%08x)" % pc
         mb = self.alloc.alloc_memory(size, label=name)
         ctx.mem.w_block(mb.addr, b"\x00" * size)
         io = IORequestStruct(ctx.mem, mb.addr)
@@ -34,7 +34,7 @@ class DeviceMixin(FuncBaseMixin):
         io.flags.val = 0
         io.error.val = 0
         log_exec.info(
-            "CreateIORequest: (%s,%s,%s) -> 0x%06x %d bytes"
+            "CreateIORequest: (%s,%s,%s) -> 0x%08x %d bytes"
             % (mb, port.addr if port else 0, size, mb.addr, size)
         )
         return mb.addr
@@ -42,11 +42,11 @@ class DeviceMixin(FuncBaseMixin):
     def DeleteIORequest(self, ctx, iorequest):
         mb = self.alloc.get_memory(iorequest)
         if mb is not None:
-            log_exec.info("DeleteIOREquest: 0x%06x -> %s" % (iorequest, mb))
+            log_exec.info("DeleteIOREquest: 0x%08x -> %s" % (iorequest, mb))
             self.alloc.free_memory(mb)
         else:
             raise VamosInternalError(
-                "DeleteIORequest: Unknown IORequest to delete: ptr=%06x" % iorequest
+                "DeleteIORequest: Unknown IORequest to delete: ptr=%08x" % iorequest
             )
 
     def OpenDevice(self, ctx, dev_name: CSTR, unit, io_request, flags):
@@ -88,7 +88,7 @@ class DeviceMixin(FuncBaseMixin):
                     return io.error.val
             io.error.val = 0
             log_exec.info(
-                "OpenDevice: '%s' unit %d flags %d -> %06x", name, unit, flags, addr
+                "OpenDevice: '%s' unit %d flags %d -> %08x", name, unit, flags, addr
             )
             return 0
 
@@ -97,7 +97,7 @@ class DeviceMixin(FuncBaseMixin):
             io = IORequestStruct(ctx.mem, io_request)
             dev_addr = io.device.aptr
             if dev_addr != 0:
-                log_exec.info("CloseDevice: %06x", dev_addr)
+                log_exec.info("CloseDevice: %08x", dev_addr)
                 vlib = self.lib_mgr.get_vlib_by_addr(dev_addr)
                 impl = vlib.get_impl() if vlib is not None else None
                 close_dev = getattr(impl, "close_dev", None)
@@ -114,7 +114,7 @@ class DeviceMixin(FuncBaseMixin):
         vlib = self.lib_mgr.get_vlib_by_addr(dev_addr)
         if vlib is None:
             log_exec.warning(
-                "DoIO: missing device for io=0x%06x dev=0x%06x",
+                "DoIO: missing device for io=0x%08x dev=0x%08x",
                 io_request,
                 dev_addr,
             )
@@ -128,12 +128,12 @@ class DeviceMixin(FuncBaseMixin):
             if flags & 1:
                 mem.w8(io_request + self._io_node_type_off, NodeType.NT_REPLYMSG)
             return mem.r8s(io_request + self._io_error_off)
-        log_exec.warning("DoIO: device impl missing BeginIO for dev=0x%06x", dev_addr)
+        log_exec.warning("DoIO: device impl missing BeginIO for dev=0x%08x", dev_addr)
         return -1
 
     def DoIO(self, ctx, io_request):
         res = self._dispatch_begin_io(ctx, io_request)
-        log_exec.info("DoIO(io=0x%06x) -> %d", io_request, res)
+        log_exec.info("DoIO(io=0x%08x) -> %d", io_request, res)
         return res
 
     def AbortIO(self, ctx, io_request):
@@ -144,19 +144,19 @@ class DeviceMixin(FuncBaseMixin):
         abort_io = getattr(impl, "AbortIO", None)
         if abort_io is None:
             log_exec.warning(
-                "AbortIO: missing device for io=0x%06x dev=0x%06x",
+                "AbortIO: missing device for io=0x%08x dev=0x%08x",
                 io_request,
                 dev_addr,
             )
             return -1
         result = abort_io(ctx, io_request)
         result = 0 if result is None else result
-        log_exec.info("AbortIO(io=0x%06x) -> %d", io_request, result)
+        log_exec.info("AbortIO(io=0x%08x) -> %d", io_request, result)
         return result
 
     def SendIO(self, ctx, io_request):
         res = self._dispatch_begin_io(ctx, io_request)
-        log_exec.info("SendIO(io=0x%06x) -> %d", io_request, res)
+        log_exec.info("SendIO(io=0x%08x) -> %d", io_request, res)
         mem = ctx.mem
         if not (mem.r8(io_request + self._io_flags_off) & 1):
             log_exec.info("SendIO: IO held (IOF_QUICK cleared), no reply queued")
@@ -165,7 +165,7 @@ class DeviceMixin(FuncBaseMixin):
         if reply_port != 0:
             if not self.port_mgr.has_port(reply_port):
                 self.port_mgr.register_port(reply_port)
-                log_exec.info("SendIO: auto-registered reply_port=0x%06x", reply_port)
+                log_exec.info("SendIO: auto-registered reply_port=0x%08x", reply_port)
             self.port_mgr.put_msg(reply_port, io_request)
             try:
                 list_addr = reply_port + self._msg_port_list_off
@@ -185,15 +185,15 @@ class DeviceMixin(FuncBaseMixin):
                         self.signal(sig_task, 1 << sigbit)
             except Exception:
                 pass
-            log_exec.info("SendIO: queued reply to port 0x%06x", reply_port)
+            log_exec.info("SendIO: queued reply to port 0x%08x", reply_port)
         return res
 
     def CheckIO(self, ctx, io_request):
-        log_exec.info("CheckIO(io=0x%06x)", io_request)
+        log_exec.info("CheckIO(io=0x%08x)", io_request)
         return io_request if (ctx.mem.r8(io_request + self._io_flags_off) & 1) else 0
 
     def WaitIO(self, ctx, io_request):
-        log_exec.info("WaitIO(io=0x%06x)", io_request)
+        log_exec.info("WaitIO(io=0x%08x)", io_request)
         mem = ctx.mem
         reply_port = mem.r32(io_request + self._io_reply_port_off)
         if reply_port != 0 and self.port_mgr.has_port(reply_port):

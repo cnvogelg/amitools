@@ -250,7 +250,7 @@ class ProcessBase(DosProcess):
             self.bcpl_entry = bcpl.get_start()
             self.prog_start = bcpl.call_in_addr
             log_proc.info(
-                "BCPL process: start=%06x gv=%06x", self.bcpl_entry, bcpl.gv_base
+                "BCPL process: start=%08x gv=%08x", self.bcpl_entry, bcpl.gv_base
             )
 
     def unload_binary(self):

@@ -297,7 +297,7 @@ You can have more info during runtime by enabling logging channels with the
     19:18:10.843       exec:   INFO:  SetSignals: new_signals=00000000 signal_mask=00003000 old_signals=00000000
     19:18:10.845        dos:   INFO:  open dos.library V39
     ...
-    19:18:10.846        dos:   INFO:  Write([FH:''(ami='*',sys='',nc=False)@fe0058=B@3f8016], 00ffa0, 29) -> 29
+    19:18:10.846        dos:   INFO:  Write([FH:''(ami='*',sys='',nc=False)@00fe0058=B@003f8016], 0000ffa0, 29) -> 29
     ...
 
 Now you see what library calls occurred and how they were handled by vamos.
@@ -314,9 +314,9 @@ very slow, so enable it only for debugging:
 .. code-block:: text
 
     > ./vamos -t -T -l mem:info a68k
-    19:23:36.033        mem:   INFO:  R(2): 00f7c6: 4e70        TRAP  [@00f5bc +00020a exec.library] -306 [51]
-    19:23:36.035        mem:   INFO:  R(4): 00fa0c: 0000f4d8  Struct  [@00f5bc +000450 exec.library] ExecLibrary+276 = ThisTask(Task*)+0
-    19:23:36.035        mem:   INFO:  R(4): 00f570: 00000000  Struct  [@00f4d8 +000098 ThisTask] Process+152 = pr_CurrentDir(BPTR)+0
+    19:23:36.033        mem:   INFO:  R(2): 0000f7c6: 4e70        TRAP  [@0000f5bc +0000020a exec.library] -306 [51]
+    19:23:36.035        mem:   INFO:  R(4): 0000fa0c: 0000f4d8  Struct  [@0000f5bc +00000450 exec.library] ExecLibrary+276 = ThisTask(Task*)+0
+    19:23:36.035        mem:   INFO:  R(4): 0000f570: 00000000  Struct  [@0000f4d8 +00000098 ThisTask] Process+152 = pr_CurrentDir(BPTR)+0
     ...
 
 Now you can see every trapped library call and even access to in-memory
@@ -329,9 +329,9 @@ memory is logged:
 .. code-block:: text
 
     > ./vamos -t -T -l mem:debug a68k
-    19:26:47.022        mem:  DEBUG:  R(4): 000000: 00001ff8          [@000000 +000000 zero_page]
-    19:26:47.022        mem:  DEBUG:  R(2): 002004: 48e7              [@002004 +000000 a68k:0:code]
-    19:26:47.023        mem:  DEBUG:  W(4): 001ff4: 00fc0000          [@001000 +000ff4 stack]
+    19:26:47.022        mem:  DEBUG:  R(4): 00000000: 00001ff8          [@00000000 +00000000 zero_page]
+    19:26:47.022        mem:  DEBUG:  R(2): 00002004: 48e7              [@00002004 +00000000 a68k:0:code]
+    19:26:47.023        mem:  DEBUG:  W(4): 00001ff4: 00fc0000          [@00001000 +00000ff4 stack]
     ...
 
 This output is very useful to see all code fetches and have a look at what code

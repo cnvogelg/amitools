@@ -49,7 +49,7 @@ class MinNode(MinNodeStruct, NodeBase):
     """wrap an Exec MinNode in memory an allow to operate on its values."""
 
     def __str__(self):
-        return "[MinNode:@%06x,p=%06x,s=%06x]" % (
+        return "[MinNode:@%08x,p=%08x,s=%08x]" % (
             self.addr,
             self.pred.aptr,
             self.succ.aptr,
@@ -61,7 +61,7 @@ class Node(NodeStruct, NodeBase):
     """wrap an Exec Node in memory an allow to operate on its values."""
 
     def __str__(self):
-        return "[Node:@%06x,p=%06x,s=%06x,%s,%d,%s]" % (
+        return "[Node:@%08x,p=%08x,s=%08x,%s,%d,%s]" % (
             self.addr,
             self.pred.aptr,
             self.succ.aptr,

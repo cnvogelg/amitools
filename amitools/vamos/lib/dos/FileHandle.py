@@ -58,7 +58,7 @@ class FileHandle:
         return mem.addr if mem is not None else 0
 
     def __repr__(self):
-        return "[FH:'%s'(ami='%s',nc=%s,af=%s,int=%s)@%06x=B@%06x]" % (
+        return "[FH:'%s'(ami='%s',nc=%s,af=%s,int=%s)@%08x=B@%08x]" % (
             self.name,
             self.ami_path,
             self.need_close,
@@ -69,7 +69,7 @@ class FileHandle:
         )
 
     def __str__(self):
-        return "[FH:'%s'@%06x=B@%06x]" % (self.name, self._mem_addr(), self.b_addr)
+        return "[FH:'%s'@%08x=B@%08x]" % (self.name, self._mem_addr(), self.b_addr)
 
     def close(self):
         """ACTION_END: close the file via the handler"""

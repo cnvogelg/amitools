@@ -90,7 +90,7 @@ def free_mem(dos, addr):
         dos.alloc.free_memory(mem)
         del dos.mem_allocs[addr]
     else:
-        raise VamosInternalError(f"Invalid DOS free mem: {addr:06x}")
+        raise VamosInternalError(f"Invalid DOS free mem: {addr:08x}")
 
 
 def create_child_process(dos, ctx, name, **kw_args):

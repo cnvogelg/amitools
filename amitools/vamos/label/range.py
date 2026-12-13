@@ -8,7 +8,7 @@ class LabelRange:
         self.prev = None
 
     def __str__(self):
-        return "<@%06x +%06x %06x> [%s]" % (
+        return "<@%08x +%08x %08x> [%s]" % (
             self.addr,
             self.size,
             self.addr + self.size,

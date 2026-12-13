@@ -16,9 +16,9 @@ class ALibInfo(object):
         info = []
         for base_addr in self.base_addrs:
             num = self.base_addrs[base_addr]
-            info.append("%06x: %d" % (base_addr, num))
+            info.append("%08x: %d" % (base_addr, num))
         txt = ",".join(info)
-        return "['%s':load=@%06x,seglist=%06x,addrs=%s]" % (
+        return "['%s':load=@%08x,seglist=%08x,addrs=%s]" % (
             self.name,
             self.load_addr,
             self.seglist_baddr,
@@ -110,23 +110,23 @@ class ALibManager(object):
         return left_libs
 
     def expunge_lib(self, load_addr, run_sp=None):
-        log_libmgr.info("[native] +expunge_lib: load=@%06x", load_addr)
+        log_libmgr.info("[native] +expunge_lib: load=@%08x", load_addr)
         info = self.is_load_addr(load_addr)
         if not info:
-            raise ValueError("expunge_lib: invalid lib_load=%06x" % load_addr)
+            raise ValueError("expunge_lib: invalid lib_load=%08x" % load_addr)
         seglist = self.funcs.rem_library(load_addr, self.segloader, run_sp)
         self._rem_info(load_addr, info, seglist, False)
-        log_libmgr.info("[native] -expunge_lib: seglist=%06x, info=%s", seglist, info)
+        log_libmgr.info("[native] -expunge_lib: seglist=%08x, info=%s", seglist, info)
         return seglist
 
     def close_lib(self, base_addr, run_sp=None):
-        log_libmgr.info("[native] +close_lib: base=@%06x", base_addr)
+        log_libmgr.info("[native] +close_lib: base=@%08x", base_addr)
         info = self.is_base_addr(base_addr)
         if not info:
-            raise ValueError("close_lib: invalid lib_base=%06x" % base_addr)
+            raise ValueError("close_lib: invalid lib_base=%08x" % base_addr)
         seglist = self.funcs.close_library(base_addr, self.segloader, run_sp)
         self._rem_info(base_addr, info, seglist, True)
-        log_libmgr.info("[native] -close_lib: seglist=%06x, info=%s", seglist, info)
+        log_libmgr.info("[native] -close_lib: seglist=%08x, info=%s", seglist, info)
         return seglist
 
     def open_lib(self, lib_name, cwd_lock=None, run_sp=None, progdir_lock=None):
@@ -151,7 +151,7 @@ class ALibManager(object):
             if load_addr == 0:
                 log_libmgr.info("[native] -open_lib: load failed!")
                 return 0
-            log_libmgr.info("loaded: @%06x  seglist: @%06x", load_addr, seglist_baddr)
+            log_libmgr.info("loaded: @%08x  seglist: @%08x", load_addr, seglist_baddr)
             info = self.segloader.get_info(seglist_baddr)
             log_libmgr.info("loaded: %s", info)
             # try to load associated fd (if available)
@@ -164,7 +164,7 @@ class ALibManager(object):
             load_addr = lib_info.get_load_addr()
             loaded = False
         # got lib: open lib... may return new base!
-        log_libmgr.debug("[native] call open lib: load_addr=%06x", load_addr)
+        log_libmgr.debug("[native] call open lib: load_addr=%08x", load_addr)
         lib_base = self.funcs.open_library(load_addr, run_sp)
         # save base addr
         if lib_base > 0:
@@ -173,7 +173,7 @@ class ALibManager(object):
             # remove lib info again
             self.lib_infos.remove(lib_info)
         log_libmgr.info(
-            "[native] -open_lib: load_addr=@%06x, lib_base=@%06x, %s",
+            "[native] -open_lib: load_addr=@%08x, lib_base=@%08x, %s",
             load_addr,
             lib_base,
             lib_info,

@@ -6,7 +6,7 @@ class NoJumpTableEntryError(ValueError):
         self.addr = addr
 
     def __repr__(self):
-        return "NoJumpTableEntryError(addr=%06x)" % self.addr
+        return "NoJumpTableEntryError(addr=%08x)" % self.addr
 
 
 class LibJumpTableEntry(object):
@@ -21,7 +21,7 @@ class LibJumpTableEntry(object):
                 self.name = func.get_name()
 
     def __str__(self):
-        return "#%03d  (%-04d)  %-20s  %06x" % (
+        return "#%03d  (%-04d)  %-20s  %08x" % (
             self.idx,
             self.lvo,
             self.name,

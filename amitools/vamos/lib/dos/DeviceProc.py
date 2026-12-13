@@ -109,7 +109,7 @@ def _lookup_device_proc(dos, ctx, name, last_devproc):
         addr = _new_devproc(dos, ctx, name, port, lock, flags, devnode)
 
     log_dos.info(
-        "GetDeviceProc: name='%s' devproc=%06x -> volume=%s devproc=%06x",
+        "GetDeviceProc: name='%s' devproc=%08x -> volume=%s devproc=%08x",
         name,
         last_devproc,
         volume,
@@ -155,7 +155,7 @@ def _enumerate_devproc(dos, ctx, last_devproc):
     else:
         addr = _new_devproc(dos, ctx, entry.name, port, lock, dev_flags, entry.mem.addr)
     log_dos.info(
-        "GetDeviceProc('*'): devproc=%06x -> device=%s", last_devproc, entry.name
+        "GetDeviceProc('*'): devproc=%08x -> device=%s", last_devproc, entry.name
     )
     dos.setioerr(ctx, NO_ERROR)
     return addr
@@ -203,7 +203,7 @@ def free_device_proc(dos, ctx, addr):
     devproc = DevProcStruct(ctx.mem, addr)
     _release_devproc_lock(dos, devproc)
     dos._free_mem(addr)
-    log_dos.info("FreeDeviceProc: devproc=%06x", addr)
+    log_dos.info("FreeDeviceProc: devproc=%08x", addr)
 
 
 def device_proc(dos, ctx, dev_name):
@@ -239,7 +239,7 @@ def device_proc(dos, ctx, dev_name):
     lock_bptr = lock.b_addr if lock is not None else 0
     dos.setioerr(ctx, lock_bptr)
     log_dos.info(
-        "DeviceProc('%s') -> port %06x lock %06x",
+        "DeviceProc('%s') -> port %08x lock %08x",
         dev_name,
         dispatcher.port,
         lock_bptr,

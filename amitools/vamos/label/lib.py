@@ -13,7 +13,7 @@ class LabelLib(LabelStruct):
         LabelStruct.__init__(self, name, begin_addr, struct, size=size, offset=neg_size)
 
     def __str__(self):
-        return "%s base=%06x -%d+%d" % (
+        return "%s base=%08x -%d+%d" % (
             LabelStruct.__str__(self),
             self.base_addr,
             self.neg_size,

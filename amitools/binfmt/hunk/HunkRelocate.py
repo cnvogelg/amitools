@@ -56,7 +56,7 @@ class HunkRelocate:
                 data.value = main_hunk["data"]
 
             if self.verbose:
-                print("#%02d @ %06x" % (hunk_no, addr[hunk_no]))
+                print("#%02d @ %08x" % (hunk_no, addr[hunk_no]))
 
             # find relocation hunks
             for hunk in segment[1:]:
@@ -90,7 +90,7 @@ class HunkRelocate:
         self.write_long(data, offset, addr)
         if self.verbose:
             print(
-                "#%02d + %06x: %06x (delta) + %06x (hunk_addr) -> %06x"
+                "#%02d + %08x: %08x (delta) + %08x (hunk_addr) -> %08x"
                 % (hunk_no, offset, delta, hunk_addr, addr)
             )
 

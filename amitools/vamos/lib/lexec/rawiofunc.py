@@ -18,7 +18,7 @@ class RawIOMixin:
             ctx, fmtString, dataStream, putProc, putData
         )
         log_exec.info(
-            "RawDoFmt: fmtString=%s -> %s (known=%s, dataStream=%06x)"
+            "RawDoFmt: fmtString=%s -> %s (known=%s, dataStream=%08x)"
             % (fmt, resultstr, known, dataStream)
         )
         return dataStream

@@ -43,12 +43,12 @@ class SoftIntFunc:
         mem = self.ctx.mem
         # exec marks a queued interrupt NT_SOFTINT and ignores it until served
         if mem.r8(intr_addr + _LN_TYPE) == NodeType.NT_SOFTINT:
-            log_exec.debug("Cause(%06x): already pending", intr_addr)
+            log_exec.debug("Cause(%08x): already pending", intr_addr)
             return
         mem.w8(intr_addr + _LN_TYPE, NodeType.NT_SOFTINT)
         self._enqueue(intr_addr)
         if self._serving:
-            log_exec.debug("Cause(%06x): queued behind running interrupt", intr_addr)
+            log_exec.debug("Cause(%08x): queued behind running interrupt", intr_addr)
             return
         self._serving = True
         try:
@@ -81,9 +81,9 @@ class SoftIntFunc:
         code = mem.r32(intr_addr + _IS_CODE)
         data = mem.r32(intr_addr + _IS_DATA)
         if code == 0:
-            log_exec.warning("Cause(%06x): is_Code is NULL", intr_addr)
+            log_exec.warning("Cause(%08x): is_Code is NULL", intr_addr)
             return
-        log_exec.info("Cause(%06x): code=%06x data=%06x", intr_addr, code, data)
+        log_exec.info("Cause(%08x): code=%08x data=%08x", intr_addr, code, data)
         set_regs = {REG_A1: data, REG_A5: code, REG_A6: self.exec_base_addr}
         result = self.ctx.runner(Code(code, set_regs=set_regs), name="SoftInt")
         if result.mach_error:

@@ -10,7 +10,7 @@ class NestedCPURunError(VamosError):
 
     def __str__(self):
         tname = self.error.__class__.__name__
-        return "Nested CPU Run Failed: pc=%06x: %s: %s" % (self.pc, tname, self.error)
+        return "Nested CPU Run Failed: pc=%08x: %s: %s" % (self.pc, tname, self.error)
 
 
 class OutOfAmigaMemoryError(VamosError):

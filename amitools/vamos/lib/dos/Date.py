@@ -252,7 +252,7 @@ def str_to_date_ptr(dos, ctx, date_time_ptr):
 def compare_dates_values(dos, ctx, date1, date2):
     """CompareDates(): compare two DateStamp BPTRs"""
     result = compare_dates(date1, date2, ctx.mem)
-    log_dos.info("CompareDates(%06x, %06x) -> %d", date1, date2, result)
+    log_dos.info("CompareDates(%08x, %08x) -> %d", date1, date2, result)
     return result
 
 
@@ -260,7 +260,7 @@ def date_stamp(dos, ctx, ds_ptr):
     ds = DateStampStruct(ctx.mem, ds_ptr)
     t = time.time()
     at = sys_to_ami_time(t)
-    log_dos.info("DateStamp: ptr=%06x sys_time=%d time=%s", ds_ptr, t, at)
+    log_dos.info("DateStamp: ptr=%08x sys_time=%d time=%s", ds_ptr, t, at)
     ds.ds_Days.val = at.tday
     ds.ds_Minute.val = at.tmin
     ds.ds_Tick.val = at.tick
@@ -281,8 +281,8 @@ def _date_to_str(ctx, dt):
     at = AmiTime(ds_day, ds_min, ds_tick)
     st = at.to_sys_time()
     log_dos.info(
-        "DateToStr: ptr=%06x format=%x flags=%x day_ptr=%06x "
-        "date_ptr=%06x time_ptr=%06x %s => sys_time=%d",
+        "DateToStr: ptr=%08x format=%x flags=%x day_ptr=%08x "
+        "date_ptr=%08x time_ptr=%08x %s => sys_time=%d",
         dt_ptr,
         format,
         flags,

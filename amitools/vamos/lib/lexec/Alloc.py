@@ -11,7 +11,7 @@ class MemChunk:
         self.bytes = mc_bytes
 
     def __str__(self):
-        return "[MC(%06x+%06x=%06x):next=%06x]" % (
+        return "[MC(%08x+%08x=%08x):next=%08x]" % (
             self.addr,
             self.bytes,
             self.addr + self.bytes,
@@ -48,7 +48,7 @@ class MemHdr:
         self.total = None  # total bytes managed by header
 
     def __str__(self):
-        return "[MH@%06x:(%06x+%06x=%06x):free=%06x,MC=%06x]" % (
+        return "[MH@%08x:(%08x+%08x=%08x):free=%08x,MC=%08x]" % (
             self.addr,
             self.lower,
             self.total,
@@ -107,7 +107,7 @@ def allocate(ctx, mh_addr, num_bytes, check=False):
     if ex != 0:
         num_bytes += 8 - ex
 
-    log_exec.debug("ALLOC: mh_addr=%06x, num_bytes=%d", mh_addr, num_bytes)
+    log_exec.debug("ALLOC: mh_addr=%08x, num_bytes=%d", mh_addr, num_bytes)
 
     # read mem header
     mh = MemHdr()
@@ -176,7 +176,7 @@ def deallocate(ctx, mh_addr, blk_addr, num_bytes, check=False):
         num_bytes += 8 - ex
 
     log_exec.debug(
-        "DEALLOC: mh_addr=%06x, blk_addr=%06x, num_bytes=%d",
+        "DEALLOC: mh_addr=%08x, blk_addr=%08x, num_bytes=%d",
         mh_addr,
         blk_addr,
         num_bytes,

@@ -45,7 +45,7 @@ class SemaphoreManager:
 
     def register_semaphore(self, addr):
         if not self.has_semaphore(addr):
-            name = "Semaphore@%06x" % addr
+            name = "Semaphore@%08x" % addr
             semaphore = Semaphore(name, self, addr=addr)
             self.semaphores[addr] = semaphore
             return semaphore
@@ -58,7 +58,7 @@ class SemaphoreManager:
             del self.semaphores_by_name[semaphore.name]
             del self.semaphores[addr]
         else:
-            raise VamosInternalError("Invalid Semaphore remove: %06x" % addr)
+            raise VamosInternalError("Invalid Semaphore remove: %08x" % addr)
 
 
 class Semaphore:
@@ -72,4 +72,4 @@ class Semaphore:
         self.mem = mem
 
     def __str__(self):
-        return "<Semaphore:name=%s,addr=%06x>" % (self.name, self.addr)
+        return "<Semaphore:name=%s,addr=%08x>" % (self.name, self.addr)

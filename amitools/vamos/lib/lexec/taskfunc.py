@@ -59,14 +59,14 @@ class TaskMixin(FuncBaseMixin):
         scheduler = getattr(ctx, "scheduler", None)
         sched_task = self.find_sched_task(scheduler, task_addr)
         if sched_task is None:
-            log_exec.warning("RemTask(%06x): no scheduler task", task_addr)
+            log_exec.warning("RemTask(%08x): no scheduler task", task_addr)
             return
         if scheduler.get_running_task() is sched_task:
             # removing the current task: stop it right away
             scheduler.rem_task(sched_task)
         else:
             scheduler.terminate_task(sched_task)
-        log_exec.info("RemTask(%06x)", task_addr)
+        log_exec.info("RemTask(%08x)", task_addr)
 
     def StackSwap(self, ctx, new_stack: StackSwapStruct):
         stsw = new_stack
@@ -89,8 +89,8 @@ class TaskMixin(FuncBaseMixin):
         # we report the old stack befor callee
         old_pointer += 4
         log_exec.info(
-            "StackSwap: old(lower=%06x,upper=%06x,ptr=%06x) "
-            "new(lower=%06x,upper=%06x,ptr=%06x)"
+            "StackSwap: old(lower=%08x,upper=%08x,ptr=%08x) "
+            "new(lower=%08x,upper=%08x,ptr=%08x)"
             % (old_lower, old_upper, old_pointer, new_lower, new_upper, new_pointer)
         )
         stsw.stk_Lower.aptr = old_lower
@@ -158,7 +158,7 @@ class TaskMixin(FuncBaseMixin):
         self._added_tasks.append(mapped)
         scheduler.add_task(sched_task)
         log_exec.info(
-            "AddTask(%06x, initPC=%06x, finalPC=%06x) name=%s",
+            "AddTask(%08x, initPC=%08x, finalPC=%08x) name=%s",
             task.addr,
             init_pc,
             final_pc,

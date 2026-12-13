@@ -26,18 +26,18 @@ class PoolMixin(FuncBaseMixin):
         poolid = ctx.cpu.r_reg(REG_A0)
         size = (ctx.cpu.r_reg(REG_D0) + 7) & -8
         pc = self.get_callee_pc(ctx)
-        name = "AllocPooled(%06x)" % pc
+        name = "AllocPooled(%08x)" % pc
         if poolid in self._pools:
             pool = self._pools[poolid]
             mem = pool.AllocPooled(ctx.label_mgr, name, size)
             log_exec.info(
-                "AllocPooled: from pool 0x%x size %d -> 0x%06x"
+                "AllocPooled: from pool 0x%x size %d -> 0x%08x"
                 % (poolid, size, mem.addr)
             )
             return mem.addr
         else:
             raise VamosInternalError(
-                "AllocPooled: invalid memory pool: ptr=%06x" % poolid
+                "AllocPooled: invalid memory pool: ptr=%08x" % poolid
             )
 
     def FreePooled(self, ctx):
@@ -48,11 +48,11 @@ class PoolMixin(FuncBaseMixin):
             pool = self._pools[poolid]
             pool.FreePooled(mem_ptr, size)
             log_exec.info(
-                "FreePooled: to pool 0x%x mem 0x%06x size %d" % (poolid, mem_ptr, size)
+                "FreePooled: to pool 0x%x mem 0x%08x size %d" % (poolid, mem_ptr, size)
             )
         else:
             raise VamosInternalError(
-                "FreePooled: invalid memory pool: ptr=%06x" % poolid
+                "FreePooled: invalid memory pool: ptr=%08x" % poolid
             )
 
     def DeletePool(self, ctx):
@@ -65,5 +65,5 @@ class PoolMixin(FuncBaseMixin):
             log_exec.info("DeletePooled: pool 0x%x" % poolid)
         else:
             raise VamosInternalError(
-                "DeletePooled: invalid memory pool: ptr=%06x" % poolid
+                "DeletePooled: invalid memory pool: ptr=%08x" % poolid
             )

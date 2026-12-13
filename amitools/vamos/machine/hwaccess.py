@@ -6,7 +6,7 @@ from .error import InvalidMemoryAccessError
 
 class HWAccessError(InvalidMemoryAccessError):
     def __str__(self):
-        return "Invalid HW Access %s(%d): %06x" % (
+        return "Invalid HW Access %s(%d): %08x" % (
             self.access_type,
             2**self.width,
             self.addr,
@@ -83,13 +83,13 @@ class HWAccess:
             raise ValueError("invalid hwaccess mode: %s" % mode_str)
 
     def cia_r8(self, addr):
-        log_hw.warning("CIA read byte @%06x", addr)
+        log_hw.warning("CIA read byte @%08x", addr)
         if self.mode == self.MODE_ABORT:
             self._raise("R", 0, addr)
         return 0
 
     def cia_w8(self, addr, val):
-        log_hw.warning("CIA write byte @%06x: %02x", addr, val)
+        log_hw.warning("CIA write byte @%08x: %02x", addr, val)
         if self.mode == self.MODE_ABORT:
             self._raise("W", 0, addr)
 
@@ -97,15 +97,15 @@ class HWAccess:
         if self.mode == self.MODE_EMU and addr == 0xDFF006:
             # Synthetic beam counter: one step every 256 ns, wrapping at 16 bits.
             r = 0xFFFF & (time.time_ns() // 256)
-            log_hw.info("Custom Chip read vhposr @%06x -> %04x", addr, r)
+            log_hw.info("Custom Chip read vhposr @%08x -> %04x", addr, r)
             return r
-        log_hw.warning("Custom Chip read word @%06x", addr)
+        log_hw.warning("Custom Chip read word @%08x", addr)
         if self.mode == self.MODE_ABORT:
             self._raise("R", 1, addr)
         return 0
 
     def cc_w16(self, addr, val):
-        log_hw.warning("Custom Chip write word @%06x: %04x", addr, val)
+        log_hw.warning("Custom Chip write word @%08x: %04x", addr, val)
         if self.mode == self.MODE_ABORT:
             self._raise("W", 1, addr)
 
@@ -124,7 +124,7 @@ class HWAccess:
         if self.mode == self.MODE_ABORT:
             self._raise("W", 0, addr)
         # No custom-chip write state is currently implemented.
-        log_hw.warning("Custom Chip write byte @%06x: %02x", addr, val)
+        log_hw.warning("Custom Chip write byte @%08x: %02x", addr, val)
 
     def cc_w32(self, addr, val):
         if self.mode == self.MODE_ABORT:
@@ -137,14 +137,14 @@ class HWAccess:
             self._raise("R", width, addr)
         value = (1 << (8 << width)) - 1 if self.mode == self.MODE_EMU else 0
         log_hw.info(
-            "Absent hardware read @%06x (%d bytes): %x", addr, 1 << width, value
+            "Absent hardware read @%08x (%d bytes): %x", addr, 1 << width, value
         )
         return value
 
     def _probe_write(self, addr, width, val):
         if self.mode == self.MODE_ABORT:
             self._raise("W", width, addr)
-        log_hw.info("Absent hardware write @%06x (%d bytes): %x", addr, 1 << width, val)
+        log_hw.info("Absent hardware write @%08x (%d bytes): %x", addr, 1 << width, val)
 
     def probe_r8(self, addr):
         return self._probe_read(addr, 0)
@@ -175,11 +175,11 @@ class HWAccess:
                 # a read crossing the end of a short image wraps around
                 data = self.rom[off:] + self.rom[: end - len(self.rom)]
             value = int.from_bytes(data, "big")
-            log_hw.debug("ROM read @%06x (%d bytes): %x", addr, size, value)
+            log_hw.debug("ROM read @%08x (%d bytes): %x", addr, size, value)
             return value
         if self.mode == self.MODE_ABORT:
             self._raise("R", width, addr)
-        log_hw.info("Absent ROM read @%06x (%d bytes)", addr, 1 << width)
+        log_hw.info("Absent ROM read @%08x (%d bytes)", addr, 1 << width)
         return 0
 
     def rom_r8(self, addr):

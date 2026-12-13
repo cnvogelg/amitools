@@ -56,5 +56,5 @@ class Pool:
                     puddle.FreePooled(mem, size)
                     return
             raise VamosInternalError(
-                "FreePooled: invalid memory, not in any puddle : ptr=%06x" % mem
+                "FreePooled: invalid memory, not in any puddle : ptr=%08x" % mem
             )

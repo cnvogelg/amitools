@@ -80,7 +80,7 @@ def astructs_astruct_base_inst_test():
     # check instance
     mem = MockMemory()
     ms = MyStruct(mem, 0x10)
-    assert str(ms) == "[AStruct:My,@000010+00000c]"
+    assert str(ms) == "[AStruct:My,@00000010+0000000c]"
     # field access
     fields = ms.sfields.get_fields()
     assert len(fields) == 4
@@ -175,7 +175,7 @@ def astructs_astruct_sub_struct_inst_test():
     # check instance
     mem = MockMemory()
     ss = SubStruct(mem, 0x10)
-    assert str(ss) == "[AStruct:Sub,@000010+000020]"
+    assert str(ss) == "[AStruct:Sub,@00000010+00000020]"
     assert ss.mem is mem
     assert ss.addr == 0x10
     # get/find field

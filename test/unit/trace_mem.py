@@ -33,14 +33,14 @@ def trace_mem_rw_test(caplog):
     assert tmem.read(2, 8) == 0xCAFEBABE
     lvl = logging.INFO
     assert caplog.record_tuples == [
-        ("mem_int", lvl, "W(1): 000000: 2a                [??] "),
-        ("mem_int", lvl, "R(1): 000000: 2a                [??] "),
-        ("mem_int", lvl, "W(2): 000002: 1267              [??] "),
-        ("mem_int", lvl, "R(2): 000002: 1267              [??] "),
-        ("mem_int", lvl, "W(4): 000004: deadbeef          [??] "),
-        ("mem_int", lvl, "R(4): 000004: deadbeef          [??] "),
-        ("mem_int", lvl, "W(4): 000008: cafebabe          [??] "),
-        ("mem_int", lvl, "R(4): 000008: cafebabe          [??] "),
+        ("mem_int", lvl, "W(1): 00000000: 2a                [??] "),
+        ("mem_int", lvl, "R(1): 00000000: 2a                [??] "),
+        ("mem_int", lvl, "W(2): 00000002: 1267              [??] "),
+        ("mem_int", lvl, "R(2): 00000002: 1267              [??] "),
+        ("mem_int", lvl, "W(4): 00000004: deadbeef          [??] "),
+        ("mem_int", lvl, "R(4): 00000004: deadbeef          [??] "),
+        ("mem_int", lvl, "W(4): 00000008: cafebabe          [??] "),
+        ("mem_int", lvl, "R(4): 00000008: cafebabe          [??] "),
     ]
 
 
@@ -58,14 +58,14 @@ def trace_mem_rws_test(caplog):
     assert tmem.reads(2, 8) == -0x2AFEBABE
     lvl = logging.INFO
     assert caplog.record_tuples == [
-        ("mem_int", lvl, "W(1): 000000: -2a                [??] "),
-        ("mem_int", lvl, "R(1): 000000: -2a                [??] "),
-        ("mem_int", lvl, "W(2): 000002: -1267              [??] "),
-        ("mem_int", lvl, "R(2): 000002: -1267              [??] "),
-        ("mem_int", lvl, "W(4): 000004: -1eadbeef          [??] "),
-        ("mem_int", lvl, "R(4): 000004: -1eadbeef          [??] "),
-        ("mem_int", lvl, "W(4): 000008: -2afebabe          [??] "),
-        ("mem_int", lvl, "R(4): 000008: -2afebabe          [??] "),
+        ("mem_int", lvl, "W(1): 00000000: -2a                [??] "),
+        ("mem_int", lvl, "R(1): 00000000: -2a                [??] "),
+        ("mem_int", lvl, "W(2): 00000002: -1267              [??] "),
+        ("mem_int", lvl, "R(2): 00000002: -1267              [??] "),
+        ("mem_int", lvl, "W(4): 00000004: -1eadbeef          [??] "),
+        ("mem_int", lvl, "R(4): 00000004: -1eadbeef          [??] "),
+        ("mem_int", lvl, "W(4): 00000008: -2afebabe          [??] "),
+        ("mem_int", lvl, "R(4): 00000008: -2afebabe          [??] "),
     ]
 
 

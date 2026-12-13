@@ -15,7 +15,7 @@ class MemoryEntry:
         if self.label is not None:
             return str(self.label)
         else:
-            return "[@%06x +%06x %06x]" % (self.addr, self.size, self.addr + self.size)
+            return "[@%08x +%08x %08x]" % (self.addr, self.size, self.addr + self.size)
 
 
 class Memory(MemoryEntry):
@@ -35,7 +35,7 @@ class MemoryChunk:
 
     def __str__(self):
         end = self.addr + self.size
-        return "[@%06x +%06x %06x]" % (self.addr, self.size, end)
+        return "[@%08x +%08x %08x]" % (self.addr, self.size, end)
 
     def does_fit(self, size):
         """check if new size would fit into chunk
@@ -197,7 +197,7 @@ class MemoryAlloc:
 
     def _stat_info(self):
         num_allocs = len(self.addrs)
-        return "(free %06x #%d) (allocs #%d)" % (
+        return "(free %08x #%d) (allocs #%d)" % (
             self.free_bytes,
             self.free_entries,
             num_allocs,
@@ -213,8 +213,8 @@ class MemoryAlloc:
         if chunk is None:
             if except_on_fail:
                 self.dump_orphans()
-                log_mem_alloc.error("[alloc: NO MEMORY for %06x bytes]" % size)
-                raise VamosInternalError("[alloc: NO MEMORY for %06x bytes]" % size)
+                log_mem_alloc.error("[alloc: NO MEMORY for %08x bytes]" % size)
+                raise VamosInternalError("[alloc: NO MEMORY for %08x bytes]" % size)
             return 0
             # remove chunk from free list
             # is something left?
@@ -230,7 +230,7 @@ class MemoryAlloc:
         # erase memory
         self.mem.clear_block(addr, size, 0)
         log_mem_alloc.info(
-            "[alloc @%06x-%06x: %06x bytes] %s",
+            "[alloc @%08x-%08x: %08x bytes] %s",
             addr,
             addr + size,
             size,
@@ -247,7 +247,7 @@ class MemoryAlloc:
     def free_mem(self, addr, size):
         # first check if its a right alloc
         if addr not in self.addrs:
-            raise VamosInternalError("Invalid Free'd Memory at %06x" % addr)
+            raise VamosInternalError("Invalid Free'd Memory at %08x" % addr)
             # align size to 4 bytes
         size = (size + self.alignment - 1) & ~(self.alignment - 1)
         real_size = self.addrs[addr]
@@ -280,7 +280,7 @@ class MemoryAlloc:
         if self.change_callback is not None:
             self.change_callback()
         log_mem_alloc.info(
-            "[free  @%06x-%06x: %06x bytes] %s",
+            "[free  @%08x-%08x: %08x bytes] %s",
             addr,
             addr + size,
             size,
@@ -302,7 +302,7 @@ class MemoryAlloc:
             chunk = chunk.next
 
     def _dump_orphan(self, addr, size):
-        log_mem_alloc.warning("orphan: [@%06x +%06x %06x]" % (addr, size, addr + size))
+        log_mem_alloc.warning("orphan: [@%08x +%08x %08x]" % (addr, size, addr + size))
         if self.label_mgr:
             labels = self.label_mgr.get_intersecting_labels(addr, size)
             for lbl in labels:

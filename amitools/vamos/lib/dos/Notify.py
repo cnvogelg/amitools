@@ -42,7 +42,7 @@ def _notify(dos, ctx, notify, start):
             # an unresolved object keeps the previous no-op success
             log_dos.info("notify '%s': %s", name, e)
     verb = "StartNotify" if start else "EndNotify"
-    log_dos.info("%s(%06x, '%s'): no-op", verb, notify, name)
+    log_dos.info("%s(%08x, '%s'): no-op", verb, notify, name)
     return DOSTRUE, 0
 
 

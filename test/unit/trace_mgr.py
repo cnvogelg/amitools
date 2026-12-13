@@ -35,44 +35,44 @@ def setup_tm():
 def check_log(chn, records):
     lvl = logging.INFO
     assert records == [
-        (chn, lvl, "R(4): 000000: 00000000          [??] "),
-        (chn, lvl, "W(2): 000004: 0017              [??] "),
-        (chn, lvl, "R(4): 000100: 00000000          [@000100 +000000 range] "),
-        (chn, lvl, "W(2): 000120: 002a              [@000100 +000020 range] "),
+        (chn, lvl, "R(4): 00000000: 00000000          [??] "),
+        (chn, lvl, "W(2): 00000004: 0017              [??] "),
+        (chn, lvl, "R(4): 00000100: 00000000          [@00000100 +00000000 range] "),
+        (chn, lvl, "W(2): 00000120: 002a              [@00000100 +00000020 range] "),
         (
             chn,
             lvl,
-            "R(4): 000200: 00000000  Struct  [@000200 +000000 node] Node+0 = "
+            "R(4): 00000200: 00000000  Struct  [@00000200 +00000000 node] Node+0 = "
             "ln_Succ(Node*)+0",
         ),
         (
             chn,
             lvl,
-            "W(2): 000208: 0015      Struct  [@000200 +000008 node] Node+8 = "
+            "W(2): 00000208: 0015      Struct  [@00000200 +00000008 node] Node+8 = "
             "ln_Type(NodeType)+0",
         ),
         (
             chn,
             lvl,
-            "R(2): 000300: 0000        JUMP  [@000300 +000000 fake.library] -32  [5]+2",
+            "R(2): 00000300: 0000        JUMP  [@00000300 +00000000 fake.library] -32  [5]+2",
         ),
         (
             chn,
             lvl,
-            "R(2): 000320: 0000      Struct  [@000300 +000020 fake.library] Library+0 "
+            "R(2): 00000320: 0000      Struct  [@00000300 +00000020 fake.library] Library+0 "
             "= "
             "lib_Node.ln_Succ(Node*)+0",
         ),
         (
             chn,
             lvl,
-            "R(2): 0003dc: 0000        JUMP  [@0003ac +000030 vamostest.library] -36  "
+            "R(2): 000003dc: 0000        JUMP  [@000003ac +00000030 vamostest.library] -36  "
             "[6]  PrintString( str/a0 )",
         ),
         (
             chn,
             lvl,
-            "R(2): 000420: 0000      Struct  [@0003ac +000074 vamostest.library] "
+            "R(2): 00000420: 0000      Struct  [@000003ac +00000074 vamostest.library] "
             "Library+32 = lib_OpenCnt(UWORD)+0",
         ),
     ]
@@ -138,7 +138,7 @@ def trace_mgr_int_block_test(caplog):
     tm.trace_int_block("R", 0x100, 0x20)
     lvl = logging.INFO
     assert caplog.record_tuples == [
-        ("mem_int", lvl, "R(B): 000100: +000020           [@000100 +000000 range] ")
+        ("mem_int", lvl, "R(B): 00000100: +00000020           [@00000100 +00000000 range] ")
     ]
 
 
@@ -157,19 +157,19 @@ def trace_mgr_code_line_test(caplog):
         (
             "instr",
             lvl,
-            "@000100 +000000 range                     000100    nop                   "
+            "@00000100 +00000000 range                 00000100    nop                   "
             "",
         ),
         (
             "instr",
             lvl,
-            "@000300 +000000 fake.library(-32)         000300    nop                   "
+            "@00000300 +00000000 fake.library(-32)     00000300    nop                   "
             "",
         ),
         (
             "instr",
             lvl,
-            "@0003ac +000030 vamostest.library(-36)    0003dc    nop                   "
+            "@000003ac +00000030 vamostest.library(-36)  000003dc    nop                   "
             "; PrintString",
         ),
     ]

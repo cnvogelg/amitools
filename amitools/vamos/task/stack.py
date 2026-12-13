@@ -15,7 +15,7 @@ class Stack(object):
         self.alloc = None
 
     def __repr__(self):
-        return "Stack(lower=%06x, upper=%06x, initial_sp=%06x)" % (
+        return "Stack(lower=%08x, upper=%08x, initial_sp=%08x)" % (
             self.lower,
             self.upper,
             self.initial_sp,

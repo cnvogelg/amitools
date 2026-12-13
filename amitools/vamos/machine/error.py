@@ -23,7 +23,7 @@ class InvalidMemoryAccessError(MachineError):
         self.addr = addr
 
     def __str__(self):
-        return "Invalid Memory Access (pc=%06x, sp=%06x) %s(%d) @%06x" % (
+        return "Invalid Memory Access (pc=%08x, sp=%08x) %s(%d) @%08x" % (
             self.pc,
             self.sp,
             self.mode,
@@ -39,7 +39,7 @@ class CPUHWExceptionError(MachineError):
         self.exc_num = exc_num
 
     def __str__(self):
-        return "CPU HW (pc=%06x, sp=%06x) sr=%04x exc_num=%02x" % (
+        return "CPU HW (pc=%08x, sp=%08x) sr=%04x exc_num=%02x" % (
             self.pc,
             self.sp,
             self.sr,
@@ -89,7 +89,7 @@ class ErrorReporter:
     def _log_run_state(self, run_state):
         # get current run_state
         log_machine.error(
-            "Run: '%s': Initial PC=%06x, SP=%06x",
+            "Run: '%s': Initial PC=%08x, SP=%08x",
             run_state.name,
             run_state.pc,
             run_state.sp,
@@ -104,7 +104,7 @@ class ErrorReporter:
             else:
                 label, offset = None, 0
             if label is not None:
-                log_machine.error("@%08x -> +%06x %s", addr, offset, label)
+                log_machine.error("@%08x -> +%08x %s", addr, offset, label)
 
     def _log_cpu_state(self):
         # give CPU state dump
@@ -116,7 +116,7 @@ class ErrorReporter:
         else:
             label, offset = None, 0
         if label is not None:
-            log_machine.error("PC=%08x -> +%06x %s", pc, offset, label)
+            log_machine.error("PC=%08x -> +%08x %s", pc, offset, label)
         for d in cpu_state.dump():
             log_machine.error(d)
         # stack range dump
@@ -130,7 +130,7 @@ class ErrorReporter:
             addr = sp + x
             if addr >= 0 and addr < ram_total:
                 val = self.mem.r32(sp + x)
-                vals.append("SP%+03d=%06x" % (x, val))
+                vals.append("SP%+03d=%08x" % (x, val))
             else:
                 vals.append("SP%+03d=------" % x)
         log_machine.error(" ".join(vals[0:8]))

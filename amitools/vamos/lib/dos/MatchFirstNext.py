@@ -194,7 +194,7 @@ def match_first(dos, ctx, pat_ptr, anchor_ptr):
         dos.path_mgr, dos.lock_mgr, dos.get_current_dir(ctx), pat, anchor
     )
     log_dos.info(
-        "MatchFirst: pat='%s' anchor=%06x strlen=%d flags=%02x-> ok=%s",
+        "MatchFirst: pat='%s' anchor=%08x strlen=%d flags=%02x-> ok=%s",
         pat,
         anchor_ptr,
         mfn.str_len,
@@ -231,10 +231,10 @@ def match_first(dos, ctx, pat_ptr, anchor_ptr):
 
 
 def match_next(dos, ctx, anchor_ptr):
-    log_dos.info("MatchNext: anchor=%06x", anchor_ptr)
+    log_dos.info("MatchNext: anchor=%08x", anchor_ptr)
     # retrieve match
     if anchor_ptr not in dos.matches:
-        raise VamosInternalError("MatchNext: No matcher found for %06x" % anchor_ptr)
+        raise VamosInternalError("MatchNext: No matcher found for %08x" % anchor_ptr)
     mfn = dos.matches[anchor_ptr]
     # has matches?
     if mfn is not None:
@@ -255,14 +255,14 @@ def match_next(dos, ctx, anchor_ptr):
 
 
 def match_end(dos, ctx, anchor_ptr):
-    log_dos.info("MatchEnd: anchor=%06x ", anchor_ptr)
+    log_dos.info("MatchEnd: anchor=%08x ", anchor_ptr)
     # retrieve match
     if anchor_ptr not in dos.matches:
         # Some programs (e.g. the OS 3.2.3 Type) call MatchEnd twice for the
         # same anchor.  The first call already released the matcher and the
         # anchor is invalid afterwards, so tolerate the repeat instead of
         # aborting the whole run with an internal error.
-        log_dos.info("MatchEnd: no matcher for %06x (already ended?)", anchor_ptr)
+        log_dos.info("MatchEnd: no matcher for %08x (already ended?)", anchor_ptr)
         return
     mfn = dos.matches[anchor_ptr]
     del dos.matches[anchor_ptr]

@@ -156,7 +156,7 @@ class SegmentLoader(object):
         """unregister given seglist baddr and free seglist.
         return True if seglist was unloaded"""
         if seglist_baddr not in self.infos:
-            log_segload.error("unknown seglist at @%06x", seglist_baddr)
+            log_segload.error("unknown seglist at @%08x", seglist_baddr)
             return False
         info = self.infos[seglist_baddr]
         log_segload.info("unload seglist: %s", info)

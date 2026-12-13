@@ -64,7 +64,7 @@ class ResidentCommands:
         seg_addr = self.dos.resident[-1]
         self.entries.append((name, seg_addr, b_addr))
         log_cmd.info(
-            "resident command '%s' seg=@%06x seglist=%06x", name, seg_addr, b_addr
+            "resident command '%s' seg=@%08x seglist=%08x", name, seg_addr, b_addr
         )
         return cmd
 

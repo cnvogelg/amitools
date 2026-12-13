@@ -212,7 +212,7 @@ class SetupLibManager(object):
         self.exec_addr = self.lib_mgr.open_lib("exec.library", 0)
         self.exec_vlib = self.lib_mgr.get_vlib_by_addr(self.exec_addr)
         self.exec_impl = self.exec_vlib.get_impl()
-        log_libmgr.info("open base lib: exec: @%06x", self.exec_addr)
+        log_libmgr.info("open base lib: exec: @%08x", self.exec_addr)
         # setup exec scheduler
         self.exec_scheduler = ExecScheduler(self.scheduler, self.exec_impl.exec_lib)
         # link exec to dos
@@ -222,7 +222,7 @@ class SetupLibManager(object):
         self.dos_vlib = self.lib_mgr.get_vlib_by_addr(self.dos_addr)
         self.dos_impl = self.dos_vlib.get_impl()
         self.dos_ctx.set_dos_lib(self.dos_impl)
-        log_libmgr.info("open base lib: dos:  @%06x", self.dos_addr)
+        log_libmgr.info("open base lib: dos:  @%08x", self.dos_addr)
         # publish the standard boot devices before any user code runs so
         # libraries that probe the exec DeviceList during init see them
         self.lib_mgr.install_boot_devices()

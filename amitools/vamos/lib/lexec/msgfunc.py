@@ -200,7 +200,7 @@ class MessageMixin(FuncBaseMixin):
             if self.port_mgr.has_port(port.addr):
                 msg_addr = self.port_mgr.peek_msg(port.addr)
                 if msg_addr is not None:
-                    log_exec.info("WaitPort: peek message %06x", msg_addr)
+                    log_exec.info("WaitPort: peek message %08x", msg_addr)
                     return Message(mem, msg_addr)
             else:
                 msg_addr = list_first(mem, list_addr)

@@ -90,7 +90,7 @@ class InterruptMixin(FuncBaseMixin):
         # insert at the head: is_Node.ln_Succ = old head
         ctx.mem.w32(node, vec.iv_Node.aptr)
         vec.iv_Node.aptr = node
-        log_exec.info("AddIntServer(%d, %06x)", intNumber, node)
+        log_exec.info("AddIntServer(%d, %08x)", intNumber, node)
 
     def RemIntServer(self, ctx, intNumber, interrupt: InterruptStruct):
         if interrupt is None:
@@ -110,4 +110,4 @@ class InterruptMixin(FuncBaseMixin):
                     break
                 pred = succ
         ctx.mem.w32(target, 0)
-        log_exec.info("RemIntServer(%d, %06x)", intNumber, target)
+        log_exec.info("RemIntServer(%d, %08x)", intNumber, target)

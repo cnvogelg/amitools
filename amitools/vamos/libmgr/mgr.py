@@ -122,7 +122,7 @@ class LibManager(object):
 
         return True if lib was expunged
         """
-        log_libmgr.info("expunge_lib: @%06x", addr)
+        log_libmgr.info("expunge_lib: @%08x", addr)
         vlib = self.vlib_mgr.get_vlib_by_addr(addr)
         if vlib:
             return self.vlib_mgr.expunge_lib(vlib)
@@ -130,14 +130,14 @@ class LibManager(object):
             seglist = self.alib_mgr.expunge_lib(addr, run_sp)
             return seglist != 0
         else:
-            log_libmgr.error("expunge: unknown lib @%06x!", addr)
+            log_libmgr.error("expunge: unknown lib @%08x!", addr)
 
     def close_lib(self, addr, run_sp=None):
         """close a library
 
         return True if lib was expunged, too
         """
-        log_libmgr.info("close_lib: @%06x", addr)
+        log_libmgr.info("close_lib: @%08x", addr)
         vlib = self.vlib_mgr.get_vlib_by_addr(addr)
         if vlib:
             return self.vlib_mgr.close_lib(vlib)
@@ -145,7 +145,7 @@ class LibManager(object):
             seglist = self.alib_mgr.close_lib(addr, run_sp)
             return seglist != 0
         else:
-            log_libmgr.error("close: unknown lib @%06x!", addr)
+            log_libmgr.error("close: unknown lib @%08x!", addr)
 
     def open_lib(
         self, full_name, version=0, cwd_lock=None, run_sp=None, progdir_lock=None
@@ -184,13 +184,13 @@ class LibManager(object):
             )
             if vlib:
                 addr = vlib.get_addr()
-                log_libmgr.info("got vlib: @%06x", addr)
+                log_libmgr.info("got vlib: @%08x", addr)
 
         # try amiga lib
         if try_alib and addr == 0:
             addr = self.alib_mgr.open_lib(full_name, cwd_lock, run_sp, progdir_lock)
             if addr > 0:
-                log_libmgr.info("got alib: @%06x", addr)
+                log_libmgr.info("got alib: @%08x", addr)
 
         # got a lib? check version
         if addr > 0:

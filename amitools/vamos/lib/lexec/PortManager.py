@@ -23,7 +23,7 @@ class Port:
             self.queue = None
 
     def __str__(self):
-        return "<Port:name=%s,addr=%06x>" % (self.name, self.addr)
+        return "<Port:name=%s,addr=%08x>" % (self.name, self.addr)
 
     def put_msg(self, msg_addr):
         if self.handler:
@@ -69,12 +69,12 @@ class PortManager:
             if mem is not None:
                 self.alloc.free_struct(mem)
             else:
-                raise VamosInternalError("Free non created port: %06x" % addr)
+                raise VamosInternalError("Free non created port: %08x" % addr)
         else:
-            raise VamosInternalError("Invalid Port free mem: %06x" % addr)
+            raise VamosInternalError("Invalid Port free mem: %08x" % addr)
 
     def register_port(self, addr):
-        name = "IntPort@%06x" % addr
+        name = "IntPort@%08x" % addr
         port = Port(name, self, addr=addr)
         port.is_guest = True
         self.ports[addr] = port
@@ -91,7 +91,7 @@ class PortManager:
         if addr in self.ports:
             del self.ports[addr]
         else:
-            raise VamosInternalError("Invalid Port remove: %06x" % addr)
+            raise VamosInternalError("Invalid Port remove: %08x" % addr)
 
     def _ensure_port(self, port_addr):
         if port_addr not in self.ports:

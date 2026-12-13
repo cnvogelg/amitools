@@ -44,7 +44,7 @@ def mem_alloc_multi_region_gap_orphan_test(caplog):
     # the still-allocated low block is the only orphan; hi RAM is free
     alloc.dump_orphans()
     msgs = [r.getMessage() for r in caplog.records if "orphan" in r.getMessage()]
-    assert any("@001000" in m for m in msgs)
+    assert any("@00001000" in m for m in msgs)
     assert not any("@40000000" in m for m in msgs)
 
 

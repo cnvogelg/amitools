@@ -8,7 +8,7 @@ class LibraryMixin:
 
     def AddLibrary(self, ctx):
         lib_addr = ctx.cpu.r_reg(REG_A1)
-        log_exec.info("AddLibrary: lib=%06x", lib_addr)
+        log_exec.info("AddLibrary: lib=%08x", lib_addr)
         lf = LibFuncs(ctx.machine.get_mem(), ctx.alloc, ctx.runner)
         lf.add_library(lib_addr, exec_lib=self.exec_lib)
 
@@ -16,7 +16,7 @@ class LibraryMixin:
         lib_addr = ctx.cpu.r_reg(REG_A1)
         lf = LibFuncs(ctx.machine.get_mem(), ctx.alloc, ctx.runner)
         lib_sum = lf.sum_library(lib_addr)
-        log_exec.info("SumLibrary: lib=%06x -> sum=%08x", lib_addr, lib_sum)
+        log_exec.info("SumLibrary: lib=%08x -> sum=%08x", lib_addr, lib_sum)
 
     def SetFunction(self, ctx):
         lib_addr = ctx.cpu.r_reg(REG_A1)
@@ -25,7 +25,7 @@ class LibraryMixin:
         lf = LibFuncs(ctx.machine.get_mem(), ctx.alloc, ctx.runner)
         old_func = lf.set_function(lib_addr, lvo, new_func)
         log_exec.info(
-            "SetFunction: lib=%06x, lvo=%d, new_func=%06x -> old_func=%06x",
+            "SetFunction: lib=%08x, lvo=%d, new_func=%08x -> old_func=%08x",
             lib_addr,
             lvo,
             new_func,
@@ -37,7 +37,7 @@ class LibraryMixin:
         lib_addr = ctx.cpu.r_reg(REG_A1)
         lf = LibFuncs(ctx.machine.get_mem(), ctx.alloc, ctx.runner)
         seglist = lf.rem_library(lib_addr, ctx.seg_loader)
-        log_exec.info("RemLibrary: lib=%06x -> seglist=%06x", lib_addr, seglist)
+        log_exec.info("RemLibrary: lib=%08x -> seglist=%08x", lib_addr, seglist)
 
     def OpenLibrary(self, ctx):
         ver = ctx.cpu.r_reg(REG_D0)
@@ -52,7 +52,7 @@ class LibraryMixin:
         else:
             cwd, pd = None, None
         addr = self.lib_mgr.open_lib(name, ver, cwd_lock=cwd, progdir_lock=pd)
-        log_exec.info("OpenLibrary: '%s' V%d -> %06x", name, ver, addr)
+        log_exec.info("OpenLibrary: '%s' V%d -> %08x", name, ver, addr)
         return addr
 
     def TaggedOpenLibrary(self, ctx):
@@ -72,7 +72,7 @@ class LibraryMixin:
         if tag > 0 and tag <= len(tags):
             name = tags[tag - 1]
             addr = self.lib_mgr.open_lib(name, 0)
-            log_exec.info("TaggedOpenLibrary: %d('%s') -> %06x", tag, name, addr)
+            log_exec.info("TaggedOpenLibrary: %d('%s') -> %08x", tag, name, addr)
             return addr
         else:
             log_exec.warning("TaggedOpenLibrary: %d invalid tag -> NULL" % tag)
@@ -90,11 +90,11 @@ class LibraryMixin:
         else:
             cwd, pd = None, None
         addr = self.lib_mgr.open_lib(name, 0, cwd_lock=cwd, progdir_lock=pd)
-        log_exec.info("OldOpenLibrary: '%s' -> %06x", name, addr)
+        log_exec.info("OldOpenLibrary: '%s' -> %08x", name, addr)
         return addr
 
     def CloseLibrary(self, ctx):
         lib_addr = ctx.cpu.r_reg(REG_A1)
         if lib_addr != 0:
-            log_exec.info("CloseLibrary: %06x", lib_addr)
+            log_exec.info("CloseLibrary: %08x", lib_addr)
             self.lib_mgr.close_lib(lib_addr)

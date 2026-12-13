@@ -189,7 +189,7 @@ def put_err_str(dos, ctx, str_ptr):
 def error_report(dos, ctx, code, report_type, arg1, device):
     # a real call would build and display a system requester
     log_dos.warning(
-        "ErrorReport(code=%d, type=%d, arg1=%r, device=%06x): not implemented",
+        "ErrorReport(code=%d, type=%d, arg1=%r, device=%08x): not implemented",
         code,
         report_type,
         arg1,

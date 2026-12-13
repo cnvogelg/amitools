@@ -200,7 +200,7 @@ def create_proc(dos, ctx, name, pri, seglist, stack_size):
     # CreateProc() returns the process's pr_MsgPort, not the Process struct
     msg_port_addr = ProcessStruct(ctx.mem, proc_addr).msg_port.addr
     log_dos.info(
-        "CreateProc(%s, pri=%d) -> msg_port=%06x (proc=%06x)",
+        "CreateProc(%s, pri=%d) -> msg_port=%08x (proc=%08x)",
         name,
         pri,
         msg_port_addr,
@@ -348,7 +348,7 @@ def _new_proc_tags(ctx, tags):
         flags |= ProcessFlags.PRF_FREEARGS
 
     log_dos.info(
-        "CreateNewProc: name=%s entry=%06x stack=%d pri=%d flags=%x",
+        "CreateNewProc: name=%s entry=%08x stack=%d pri=%d flags=%x",
         name,
         entry_pc,
         stack_size,
@@ -421,7 +421,7 @@ def _resolve_child_dir(dos, explicit_bptr, parent_bptr, label):
     dup = dos.lock_mgr.dup_lock(parent_lock)
     if dup is None:
         log_dos.warning(
-            "CreateNewProc: cannot duplicate parent %s lock %06x", label, parent_bptr
+            "CreateNewProc: cannot duplicate parent %s lock %08x", label, parent_bptr
         )
         return 0, False
     return dup.b_addr, True
@@ -599,7 +599,7 @@ def _alloc_child_cli(dos, ctx, child, p, input_bptr, output_bptr):
     child.dos_cli = (cli, prompt, cmdname, cmdfile, setname)
     child.dos_cli_paths = paths
     log_dos.info(
-        "CreateNewProc: child CLI %06x prompt='%s' cmd='%s'",
+        "CreateNewProc: child CLI %08x prompt='%s' cmd='%s'",
         cli.addr,
         prompt_str,
         name_str,
@@ -760,7 +760,7 @@ def _spawn(dos, ctx, p):
     task.state.val = TaskState.TS_READY
 
     log_dos.info(
-        "CreateNewProc: created process %06x entry=%06x port=%06x flags=%x",
+        "CreateNewProc: created process %08x entry=%08x port=%08x flags=%x",
         proc.addr,
         p["entry_pc"],
         port_addr,
@@ -824,7 +824,7 @@ def _free_child_seglist(dos, ctx, bptr):
         seg_loader.unload_seglist(abs(bptr))
         return
     log_dos.info(
-        "CreateNewProc: NP_FreeSegList set but seglist %06x is not managed by DOS",
+        "CreateNewProc: NP_FreeSegList set but seglist %08x is not managed by DOS",
         bptr,
     )
 
@@ -833,7 +833,7 @@ def _call_exit_handler(dos, ctx, child, ret_code, exit_code, exit_data):
     """call the NP_ExitCode handler with the process return code"""
     runner = getattr(ctx, "runner", None)
     if runner is None:
-        log_dos.warning("CreateNewProc: no runner to call NP_ExitCode %06x", exit_code)
+        log_dos.warning("CreateNewProc: no runner to call NP_ExitCode %08x", exit_code)
         return
     code = Code(
         pc=exit_code,
@@ -845,7 +845,7 @@ def _call_exit_handler(dos, ctx, child, ret_code, exit_code, exit_data):
         get_regs=[],
     )
     log_dos.info(
-        "CreateNewProc: calling NP_ExitCode %06x(rc=%d, data=%d)",
+        "CreateNewProc: calling NP_ExitCode %08x(rc=%d, data=%d)",
         exit_code,
         ret_code,
         exit_data,
@@ -853,11 +853,11 @@ def _call_exit_handler(dos, ctx, child, ret_code, exit_code, exit_data):
     try:
         run_state = runner(code)
     except Exception as e:  # the exit handler must not break the shutdown
-        log_dos.warning("CreateNewProc: NP_ExitCode %06x failed: %s", exit_code, e)
+        log_dos.warning("CreateNewProc: NP_ExitCode %08x failed: %s", exit_code, e)
         return
     if run_state is not None and run_state.mach_error is not None:
         log_dos.warning(
-            "CreateNewProc: NP_ExitCode %06x machine error: %s",
+            "CreateNewProc: NP_ExitCode %08x machine error: %s",
             exit_code,
             run_state.mach_error,
         )
@@ -885,14 +885,14 @@ def _notify_parent_sync(ctx, parent_task, parent_addr):
         parent_task = _find_parent_task(ctx, parent_addr)
     if parent_task is None:
         log_dos.warning(
-            "CreateNewProc: NP_Synchronous parent %06x not found", parent_addr
+            "CreateNewProc: NP_Synchronous parent %08x not found", parent_addr
         )
         return
     # clear the PRF_WAITINGFORCHILD the caller set while it waits (AROS)
     if parent_addr:
         proc = ProcessStruct(ctx.mem, parent_addr)
         proc.flags.val &= ~ProcessFlags.PRF_WAITINGFORCHILD
-    log_dos.info("CreateNewProc: signalling parent %06x (SIGF_SINGLE)", parent_addr)
+    log_dos.info("CreateNewProc: signalling parent %08x (SIGF_SINGLE)", parent_addr)
     parent_task.set_signal(SIGF_SINGLE, SIGF_SINGLE)
 
 
@@ -902,10 +902,10 @@ def _notify_parent_death(ctx, parent_task, parent_addr):
         parent_task = _find_parent_task(ctx, parent_addr)
     if parent_task is None:
         log_dos.warning(
-            "CreateNewProc: NP_NotifyOnDeath parent %06x not found", parent_addr
+            "CreateNewProc: NP_NotifyOnDeath parent %08x not found", parent_addr
         )
         return
-    log_dos.info("CreateNewProc: signalling parent %06x (SIGF_CHILD)", parent_addr)
+    log_dos.info("CreateNewProc: signalling parent %08x (SIGF_CHILD)", parent_addr)
     parent_task.set_signal(SIGF_CHILD, SIGF_CHILD)
 
 
@@ -1023,7 +1023,7 @@ def child_proc_event(dos, event):
     flags = getattr(child, "dos_flags", 0)
     parent_addr = getattr(child, "dos_parent_addr", 0)
     parent_task = getattr(child, "dos_parent_task", None)
-    log_dos.info("CreateNewProc: process %06x ended", child.proc.addr)
+    log_dos.info("CreateNewProc: process %08x ended", child.proc.addr)
     child.free()
     # the redirection handles a background Run opened for its command
     for fh in getattr(child, "dos_close_fhs", ()):
@@ -1048,7 +1048,7 @@ def exit_process(dos, ctx, return_code):
     ctx.cpu.w_reg(REG_D0, code)
     exit_addr = get_exit()
     ctx.cpu.w_pc(exit_addr)
-    log_dos.info("Exit(%d): pc -> %06x", return_code, exit_addr)
+    log_dos.info("Exit(%d): pc -> %08x", return_code, exit_addr)
     return return_code
 
 
@@ -1275,7 +1275,7 @@ def _lookup_fh(dos, b_addr, warn=True):
         return dos.file_mgr.get_by_b_addr(b_addr)
     except ValueError:
         if warn:
-            log_dos.warning("ignoring unknown file handle b@%06x", b_addr)
+            log_dos.warning("ignoring unknown file handle b@%08x", b_addr)
         return None
 
 
@@ -1730,7 +1730,7 @@ def system_tag_list(dos, ctx, cmd, tag_list):
                     # whose buffer holds the command to run
                     input_cmd = _read_handle_command(ctx.mem, b_addr)
                     if input_cmd is None:
-                        log_dos.warning("ignoring unknown file handle b@%06x", b_addr)
+                        log_dos.warning("ignoring unknown file handle b@%08x", b_addr)
         if new_input is None:
             new_input = dos.file_mgr.open(None, "NIL:", "r")
         if new_input is None:
@@ -1777,7 +1777,7 @@ def system_tag_list(dos, ctx, cmd, tag_list):
         # run command
         reg_d1 = packet >> 2
         code_start = ctx.process.shell_start
-        log_dos.info("(Shell)SystemTagList: pc=%06x", code_start)
+        log_dos.info("(Shell)SystemTagList: pc=%08x", code_start)
         ret_code = run_sub_command(ctx.process, code_start, 0, 0, stack_size, reg_d1)
         log_dos.info(
             "(Shell)SystemTagList returned: cmd='%s' tags=%s: ret_code=%d",
@@ -1942,7 +1942,7 @@ def load_seg_list(dos, ctx, name, lock):
     info = ctx.seg_loader.get_info(b_addr)
     if info.has_overlay():
         b_addr = -b_addr
-    log_dos.info("LoadSeg: '%s' -> %06x", name, b_addr)
+    log_dos.info("LoadSeg: '%s' -> %08x", name, b_addr)
     dos.seg_lists[b_addr] = name
     return b_addr
 
@@ -1952,7 +1952,7 @@ def run_command(dos, ctx, b_addr, stack, args, length):
         b_addr -= 0x100000000
     if b_addr not in dos.seg_lists:
         raise VamosInternalError(
-            "Trying to run unknown LoadSeg seg_list: b_addr=%06x" % b_addr
+            "Trying to run unknown LoadSeg seg_list: b_addr=%08x" % b_addr
         )
     else:
         name = dos.seg_lists[b_addr]
@@ -1983,7 +1983,7 @@ def run_command(dos, ctx, b_addr, stack, args, length):
         fh_struct.fh_Pos.val = 0
         fh_struct.fh_End.val = length
     log_dos.info(
-        "RunCommand: seglist=%06x(%s) stack=%d args=%s",
+        "RunCommand: seglist=%08x(%s) stack=%d args=%s",
         b_addr,
         name,
         stack,
@@ -2007,7 +2007,7 @@ def run_command(dos, ctx, b_addr, stack, args, length):
             and bcpl.install_segments(info.seglist)
         ):
             bcpl_entry = bcpl.get_start()
-            log_dos.info("RunCommand: BCPL command, START=%06x", bcpl_entry)
+            log_dos.info("RunCommand: BCPL command, START=%08x", bcpl_entry)
     # the running command sees its arguments in pr_Arguments and returns
     # through pr_ReturnAddr; both are restored afterwards (RKRM)
     proc = _ami_proc(ctx)

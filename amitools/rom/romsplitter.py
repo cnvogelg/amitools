@@ -52,7 +52,7 @@ class RomSplitter:
     def print_rom(self, out, show_entries=False):
         rom = self.remus_rom
         out(
-            "rom @%06x  +%06x  sum=%08x@%08x  %s"
+            "rom @%08x  +%08x  sum=%08x@%08x  %s"
             % (rom.base_addr, rom.size, rom.chk_sum, rom.sum_off, rom.name)
         )
         if show_entries:
@@ -61,7 +61,7 @@ class RomSplitter:
 
     def print_entry(self, out, entry):
         out(
-            "    @%06x  +%06x  =%06x  (r:%5d,f:%2d,p:%2d)  sum=%08x  %s"
+            "    @%08x  +%08x  =%08x  (r:%5d,f:%2d,p:%2d)  sum=%08x  %s"
             % (
                 entry.offset,
                 entry.size,

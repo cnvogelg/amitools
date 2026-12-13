@@ -93,7 +93,7 @@ class MemoryMap(object):
         # must not overlap the low RAM region
         if base < self.ram_total:
             log_mem_map.error(
-                "hi RAM base 0x%08x overlaps low RAM (0x000000-0x%06x)!",
+                "hi RAM base 0x%08x overlaps low RAM (0x000000-0x%08x)!",
                 base,
                 self.ram_total,
             )
@@ -194,7 +194,7 @@ class MemoryMap(object):
             )
         total = sum(size for _, size in regions)
         log_mem_map.info(
-            "setup ram allocator: %d region(s) @%06x +%06x",
+            "setup ram allocator: %d region(s) @%08x +%08x",
             len(regions),
             mem_begin,
             total,

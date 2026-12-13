@@ -38,7 +38,7 @@ class HandlerDispatcher:
         except ValueError:
             pkt_name = "?"
         log_handler.info(
-            "DosPacket: msg=%06x -> pkt=%06x: reply_port=%06x type=%06x (%s)",
+            "DosPacket: msg=%08x -> pkt=%08x: reply_port=%08x type=%08x (%s)",
             msg_addr,
             dos_pkt_addr,
             reply_port_addr,

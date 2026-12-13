@@ -34,12 +34,12 @@ def new_load_seg(dos, ctx, name, tag_list):
 def internal_unload_seg(dos, ctx, seg_list, free_func):
     if free_func:
         log_dos.info(
-            "InternalUnLoadSeg(%06x): freefunc %06x is not called",
+            "InternalUnLoadSeg(%08x): freefunc %08x is not called",
             seg_list,
             free_func,
         )
     else:
-        log_dos.info("InternalUnLoadSeg(%06x)", seg_list)
+        log_dos.info("InternalUnLoadSeg(%08x)", seg_list)
     dos._unload_seg_list(ctx, seg_list)
 
 
@@ -66,7 +66,7 @@ def rem_segment(dos, ctx, seg):
         dos.dos_info_struct.di_NetHand.aptr = next_addr
     if seg in dos.resident:
         dos.resident.remove(seg)
-    log_dos.info("RemSegment(%06x)", seg)
+    log_dos.info("RemSegment(%08x)", seg)
     dos._free_mem(seg)
     return DOSTRUE, 0
 
@@ -97,11 +97,11 @@ def unload_seg_list(dos, ctx, b_addr):
         # UnLoadSeg keeps no registry and would free the chain from there;
         # freeing part of a seglist that vamos still tracks would corrupt it,
         # so report the call and leave the seglist alone.
-        log_dos.warning("UnLoadSeg: unknown seglist b_addr=%06x (ignored)", b_addr)
+        log_dos.warning("UnLoadSeg: unknown seglist b_addr=%08x (ignored)", b_addr)
     else:
         del dos.seg_lists[b_addr]
         ctx.seg_loader.unload_seglist(abs(b_addr))
-        log_dos.info("UnLoadSeg: %06x", b_addr)
+        log_dos.info("UnLoadSeg: %08x", b_addr)
 
 
 def scan_stack_token(dos, ctx, seg, default_stack):
@@ -116,7 +116,7 @@ def scan_stack_token(dos, ctx, seg, default_stack):
 def internal_load_seg(dos, ctx, fh_baddr, table_ptr, func_ptr, stack_ptr):
     # FIXME: For now, just fail
     log_dos.warning(
-        "InternalLoadSeg: fh=%06x table=%06x funcptr=%06x stack_ptr=%06x"
+        "InternalLoadSeg: fh=%08x table=%08x funcptr=%08x stack_ptr=%08x"
         " -> not implemented!",
         fh_baddr,
         table_ptr,
@@ -160,7 +160,7 @@ def add_segment(dos, ctx, name_ptr, seglist, system):
     segment.seg_Seg.aptr = seglist
     ctx.mem.w_bstr(name_addr, name)
     dos.dos_info_struct.di_NetHand.aptr = seg_addr
-    log_dos.info("AddSegment(%s,%06x) -> %06x", name, seglist, seg_addr)
+    log_dos.info("AddSegment(%s,%08x) -> %08x", name, seglist, seg_addr)
     dos.resident.append(seg_addr)
     # Adding a resident command to the registered seglists.
     b_addr = seglist >> 2

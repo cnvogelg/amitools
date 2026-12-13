@@ -236,7 +236,7 @@ class FileManager:
             return fh
         else:
             addr = b_addr << 2
-            raise ValueError("Invalid File Handle at b@%06x = %06x" % (b_addr, addr))
+            raise ValueError("Invalid File Handle at b@%08x = %08x" % (b_addr, addr))
 
     def delete(self, lock, ami_path):
         cwd = lock.ami_path if lock is not None else None

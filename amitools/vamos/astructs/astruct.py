@@ -443,7 +443,7 @@ class AmigaStruct(TypeBase):
         super().free(*args, **kw_args)
 
     def __repr__(self):
-        return "[AStruct:%s,@%06x+%06x]" % (
+        return "[AStruct:%s,@%08x+%08x]" % (
             self.sdef.get_type_name(),
             self._addr,
             self._byte_size,

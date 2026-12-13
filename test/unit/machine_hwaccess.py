@@ -25,10 +25,10 @@ def machine_hwaccess_ignore_test(caplog):
     assert mem.cpu_r16(0xDF0000) == 0
     mem.cpu_w16(0xDF0000, 0xDEAD)
     assert caplog.record_tuples == [
-        ("hw", logging.WARN, "CIA read byte @bf0000"),
-        ("hw", logging.WARN, "CIA write byte @bf0000: 2a"),
-        ("hw", logging.WARN, "Custom Chip read word @df0000"),
-        ("hw", logging.WARN, "Custom Chip write word @df0000: dead"),
+        ("hw", logging.WARN, "CIA read byte @00bf0000"),
+        ("hw", logging.WARN, "CIA write byte @00bf0000: 2a"),
+        ("hw", logging.WARN, "Custom Chip read word @00df0000"),
+        ("hw", logging.WARN, "Custom Chip write word @00df0000: dead"),
     ]
 
 
@@ -46,10 +46,10 @@ def machine_hwaccess_abort_test(caplog):
     with pytest.raises(HWAccessError):
         mem.cpu_w16(0xDF0000, 0xDEAD)
     assert caplog.record_tuples == [
-        ("hw", logging.WARN, "CIA read byte @bf0000"),
-        ("hw", logging.WARN, "CIA write byte @bf0000: 2a"),
-        ("hw", logging.WARN, "Custom Chip read word @df0000"),
-        ("hw", logging.WARN, "Custom Chip write word @df0000: dead"),
+        ("hw", logging.WARN, "CIA read byte @00bf0000"),
+        ("hw", logging.WARN, "CIA write byte @00bf0000: 2a"),
+        ("hw", logging.WARN, "Custom Chip read word @00df0000"),
+        ("hw", logging.WARN, "Custom Chip write word @00df0000: dead"),
     ]
 
 

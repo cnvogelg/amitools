@@ -74,7 +74,7 @@ class Relocate:
             data[offset : src_len + offset] = src_data
 
         if self.verbose:
-            print("#%02d @%06x +%06x" % (segment.id, addrs[segment.id], size))
+            print("#%02d @%08x +%08x" % (segment.id, addrs[segment.id], size))
 
     def _reloc_data(self, data, segment, addrs, offset=0):
         # find relocations
@@ -105,7 +105,7 @@ class Relocate:
         self._write_long(data, offset, addr)
         if self.verbose:
             print(
-                "#%02d @%06x +%06x: %06x (delta) to @%06x (#%02d) -> %06x"
+                "#%02d @%08x +%08x: %08x (delta) to @%08x (#%02d) -> %08x"
                 % (my_id, my_addr, offset, delta, to_addr, to_id, addr)
             )
 

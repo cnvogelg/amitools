@@ -182,10 +182,10 @@ class Relocate(HunkCommand):
             return False
         else:
             print("Relocate to base address", base_addr)
-            print("Bases: ", " ".join(["%06x" % (x) for x in addrs]))
-            print("Sizes: ", " ".join(["%06x" % (x) for x in sizes]))
-            print("Data:  ", " ".join(["%06x" % (len(x)) for x in datas]))
-            print("Total: ", "%06x" % (rel.get_total_size()))
+            print("Bases: ", " ".join(["%08x" % (x) for x in addrs]))
+            print("Sizes: ", " ".join(["%08x" % (x) for x in sizes]))
+            print("Data:  ", " ".join(["%08x" % (len(x)) for x in datas]))
+            print("Total: ", "%08x" % (rel.get_total_size()))
             if self.args.hexdump:
                 for d, a in zip(datas, addrs):
                     print_hex(d, base_addr=a)

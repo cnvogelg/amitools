@@ -103,7 +103,7 @@ def read_file(dos, ctx, fh_b_addr, buf_ptr, size):
         return -1
     data = fh.read(size)
     if data == -1:
-        log_dos.info("Read(%s, @%06x, %d) -> FAILED!", fh, buf_ptr, size)
+        log_dos.info("Read(%s, @%08x, %d) -> FAILED!", fh, buf_ptr, size)
         return -1
 
     got = len(data)
@@ -114,7 +114,7 @@ def read_file(dos, ctx, fh_b_addr, buf_ptr, size):
         show_data = "n/a"
 
     log_dos.info(
-        "Read(%s, @%06x, %d) -> size=%d data=%s", fh, buf_ptr, size, got, show_data
+        "Read(%s, @%08x, %d) -> size=%d data=%s", fh, buf_ptr, size, got, show_data
     )
     return got
 
@@ -126,7 +126,7 @@ def write_file(dos, ctx, fh_b_addr, buf_ptr, size):
     data = ctx.mem.r_block(buf_ptr, size)
     res = fh.write(data)
     if res == -1:
-        log_dos.info("Write(%s, %06x, %d) -> FAILED!", fh, buf_ptr, size)
+        log_dos.info("Write(%s, %08x, %d) -> FAILED!", fh, buf_ptr, size)
         return -1
 
     got = len(data)
@@ -137,7 +137,7 @@ def write_file(dos, ctx, fh_b_addr, buf_ptr, size):
         show_data = "n/a"
 
     log_dos.info(
-        "Write(%s, %06x, %d) -> size=%d data=%s", fh, buf_ptr, size, got, show_data
+        "Write(%s, %08x, %d) -> size=%d data=%s", fh, buf_ptr, size, got, show_data
     )
     return size
 
@@ -151,13 +151,13 @@ def fwrite(dos, ctx, fh_b_addr, buf_ptr, size, number):
     data = ctx.mem.r_block(buf_ptr, size * number)
     res = fh.write(data)
     if res == -1:
-        log_dos.info("FWrite(%s, %06x, %d, %d) -> FAILED!", fh, buf_ptr, size, number)
+        log_dos.info("FWrite(%s, %08x, %d, %d) -> FAILED!", fh, buf_ptr, size, number)
         return 0
 
     got = len(data) // size
     show_data = data[: Helper.MAX_SHOW_DATA]
     log_dos.info(
-        "FWrite(%s, %06x, %d, %d) -> %d  data=%s",
+        "FWrite(%s, %08x, %d, %d) -> %d  data=%s",
         fh,
         buf_ptr,
         size,
@@ -178,14 +178,14 @@ def fread(dos, ctx, fh_b_addr, buf_ptr, size, number):
 
     data = fh.read(size * number)
     if data == -1:
-        log_dos.info("FRead(%s, %06x, %d, %d) -> FAILED!", fh, buf_ptr, size, number)
+        log_dos.info("FRead(%s, %08x, %d, %d) -> FAILED!", fh, buf_ptr, size, number)
         return 0
 
     got = len(data) // size
     ctx.mem.w_block(buf_ptr, data)
     show_data = data[: Helper.MAX_SHOW_DATA]
     log_dos.info(
-        "FRead(%s, %06x, %d, %d) -> %d  data=%s",
+        "FRead(%s, %08x, %d, %d) -> %d  data=%s",
         fh,
         buf_ptr,
         size,
@@ -341,7 +341,7 @@ def set_vbuf(dos, ctx, fh_b_addr, buf_ptr, buf_type, size):
         return 0
     fh.setvbuf(buf_ptr, buf_type, size)
     log_dos.info(
-        "SetVBuf(%s, buff=%06x, type=%d, size=%d) -> ok",
+        "SetVBuf(%s, buff=%08x, type=%d, size=%d) -> ok",
         fh,
         buf_ptr,
         buf_type,
@@ -355,7 +355,7 @@ def set_vbuf(dos, ctx, fh_b_addr, buf_ptr, buf_type, size):
 
 def printf_to_handle(dos, ctx, fh, fmt, argv_ptr):
     """the printf body shared by VPrintf/VFPrintf"""
-    log_dos.info("Printf: format='%s' argv=%06x", fmt, argv_ptr)
+    log_dos.info("Printf: format='%s' argv=%08x", fmt, argv_ptr)
     if fh is None:
         log_dos.warning("Printf: no output file handle")
         return 0
@@ -373,7 +373,7 @@ def vfprintf(dos, ctx, fh_b_addr, fmt, argv_ptr):
         fh = dos.file_mgr.get_by_b_addr(fh_b_addr, True)
     except ValueError:
         fh = None
-    log_dos.info("VFPrintf: format='%s' argv=%06x", fmt, argv_ptr)
+    log_dos.info("VFPrintf: format='%s' argv=%08x", fmt, argv_ptr)
     return printf_to_handle(dos, ctx, fh, fmt, argv_ptr)
 
 
@@ -381,7 +381,7 @@ def vfwritef(dos, ctx, fh_b_addr, fmt, args_ptr):
     import ctypes
 
     fh = dos.file_mgr.get_by_b_addr(fh_b_addr, True)
-    log_dos.info("VFWritef: fh=%s format='%s' args_ptr=%06x", fh, fmt, args_ptr)
+    log_dos.info("VFWritef: fh=%s format='%s' args_ptr=%08x", fh, fmt, args_ptr)
     out = ""
     pos = 0
     state = ""
@@ -461,19 +461,19 @@ def select_output(dos, ctx, fh_b_addr):
 
 def input(dos, ctx):
     inp_bptr = ctx.process.proc.pr_CIS.aptr >> 2
-    log_dos.info("Input() -> b%06x", inp_bptr)
+    log_dos.info("Input() -> b%08x", inp_bptr)
     return inp_bptr
 
 
 def output(dos, ctx):
     out_bptr = ctx.process.proc.pr_COS.aptr >> 2
-    log_dos.info("Output() -> b%06x", out_bptr)
+    log_dos.info("Output() -> b%08x", out_bptr)
     return out_bptr
 
 
 def cli(dos, ctx):
     cli_addr = ctx.process.get_cli_struct()
-    log_dos.info("Cli() -> %06x", cli_addr)
+    log_dos.info("Cli() -> %08x", cli_addr)
     return cli_addr
 
 
@@ -487,12 +487,12 @@ def extended_cli(dos, ctx):
     from .ucli import extended_cli_addr
 
     cli_addr = extended_cli_addr(ctx)
-    log_dos.info("ExtendedCli() -> %06x", cli_addr)
+    log_dos.info("ExtendedCli() -> %08x", cli_addr)
     return cli_addr
 
 
 def is_interactive(dos, ctx, fh_b_addr):
-    log_dos.info("IsInteractive: @%06x", fh_b_addr)
+    log_dos.info("IsInteractive: @%08x", fh_b_addr)
     if fh_b_addr == 0:
         return DOSFALSE
     fh = dos.file_mgr.get_by_b_addr(fh_b_addr, False)

@@ -77,7 +77,7 @@ class TraceManager(object):
         addr = int(addr)
         info, label = self._get_mem_info(addr)
         log_mem_int.info(
-            "%s(B): %06x: +%06x   %6s  [%s] %s", mode, addr, size, text, info, addon
+            "%s(B): %08x: +%08x   %6s  [%s] %s", mode, addr, size, text, info, addon
         )
 
     def trace_code_line(self, pc):
@@ -87,7 +87,7 @@ class TraceManager(object):
             log_instr.info("%s%s:", " " * 40, sym)
         if src is not None:
             log_instr.info("%s%s", " " * 50, src)
-        log_instr.info("%-40s  %06x    %-20s  %s" % (label, pc, txt, addon))
+        log_instr.info("%-40s  %08x    %-20s  %s" % (label, pc, txt, addon))
 
     # ----- internal -----
 
@@ -103,7 +103,7 @@ class TraceManager(object):
             if isinstance(label, LabelSegment):
                 rel_addr = rel_addr - 8  # real start of code in segment
                 sym, src = self._get_segment_info(label.segment, rel_addr)
-            mem = "@%06x +%06x %s" % (label.addr, rel_addr, label.name)
+            mem = "@%08x +%08x %s" % (label.addr, rel_addr, label.name)
             if isinstance(label, LabelLib):
                 delta, fd_name = self._get_lib_short_info(addr, label)
                 mem += "(-%d)" % delta
@@ -131,7 +131,7 @@ class TraceManager(object):
         if text == "" and addon == "" and label is not None:
             text, addon = self._get_label_extra(label, mode, addr, width, value)
         log.info(
-            "%s(%d): %06x: %s  %6s  [%s] %s",
+            "%s(%d): %08x: %s  %6s  [%s] %s",
             mode,
             2**width,
             addr,
@@ -146,7 +146,7 @@ class TraceManager(object):
             return "??", None
         label = self.label_mgr.get_label(addr)
         if label is not None:
-            txt = "@%06x +%06x %s" % (label.addr, addr - label.addr, label.name)
+            txt = "@%08x +%08x %s" % (label.addr, addr - label.addr, label.name)
             return txt, label
         else:
             return "??", None

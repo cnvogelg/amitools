@@ -74,7 +74,7 @@ class DosListEntry:
         self.owns_startup = False
 
     def __str__(self):
-        return "[%s@%06x=b@%06x]" % (self.name, self.mem.addr, self.baddr)
+        return "[%s@%08x=b@%08x]" % (self.name, self.mem.addr, self.baddr)
 
 
 class DosList:

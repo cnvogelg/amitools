@@ -414,7 +414,7 @@ class BcplRuntime(object):
         code = self.cpu.r_reg(REG_D1) & 0xFFFFFFFF
         self.cpu.w_reg(REG_D0, code)
         exit_addr = self.ctx.machine.get_run_exit_addr()
-        log_bcpl.info("Exit: pc -> %06x code=%d", exit_addr, _s32(code))
+        log_bcpl.info("Exit: pc -> %08x code=%d", exit_addr, _s32(code))
         self.cpu.w_pc(exit_addr)
 
     def _findtask(self):
@@ -688,13 +688,13 @@ class BcplRuntime(object):
     def _selectinput(self):
         arg = self._arg(0)
         res = select_input(self.dos, self.ctx, arg)
-        log_bcpl.info("selectinput(%06x) -> %06x", arg, res)
+        log_bcpl.info("selectinput(%08x) -> %08x", arg, res)
         self._ret(res)
 
     def _selectoutput(self):
         arg = self._arg(0)
         res = select_output(self.dos, self.ctx, arg)
-        log_bcpl.info("selectoutput(%06x) -> %06x", arg, res)
+        log_bcpl.info("selectoutput(%08x) -> %08x", arg, res)
         self._ret(res)
 
     def _endread(self):
@@ -752,7 +752,7 @@ class BcplRuntime(object):
         length = self._sarg(1)
         fh = dos_input(self.dos, self.ctx)
         n = read_file(self.dos, self.ctx, fh, buf, length)
-        log_bcpl.info("readinput: buf=%06x len=%d -> %d", buf, length, n)
+        log_bcpl.info("readinput: buf=%08x len=%d -> %d", buf, length, n)
         self._ret(n)
 
     def _newline(self):
@@ -922,7 +922,7 @@ class BcplRuntime(object):
             length += 1
         self.mem.w8(buf, length)
         log_bcpl.info(
-            "rditem: buf=%06x maxlongs=%d -> res=%d len=%d", buf, maxlongs, res, length
+            "rditem: buf=%08x maxlongs=%d -> res=%d len=%d", buf, maxlongs, res, length
         )
         self._ret(res)
 

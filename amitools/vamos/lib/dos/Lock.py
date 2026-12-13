@@ -150,7 +150,7 @@ class Lock:
         addr = 0
         if self.mem is not None:
             addr = self.mem.addr
-        return "Lock['%s'(ami='%s',key=%s,ex=%d, vol=%d)@%06x=b@%06x]" % (
+        return "Lock['%s'(ami='%s',key=%s,ex=%d, vol=%d)@%08x=b@%08x]" % (
             self.name,
             self.ami_path,
             self.key,
@@ -164,7 +164,7 @@ class Lock:
         addr = 0
         if self.mem is not None:
             addr = self.mem.addr
-        return "Lock['%s'@%06x=b@%06x]" % (
+        return "Lock['%s'@%08x=b@%08x]" % (
             self.name,
             addr,
             self.b_addr,
@@ -380,7 +380,7 @@ def examine(dos, ctx, lock_b_addr, fib_ptr):
     fib = FileInfoBlockStruct(ctx.mem, fib_ptr)
     err = lk.examine_lock(fib)
     name = ctx.mem.r_cstr(fib.fib_FileName.addr)
-    log_dos.info("Examine: %s fib=%06x(%s) -> %s", lk, fib_ptr, name, err)
+    log_dos.info("Examine: %s fib=%08x(%s) -> %s", lk, fib_ptr, name, err)
     dos.setioerr(ctx, err)
     if err == NO_ERROR:
         return DOSTRUE
@@ -399,7 +399,7 @@ def examine_fh(dos, ctx, fh_b_addr, fib_ptr):
             dos.setioerr(ctx, e.code)
             return DOSFALSE
         fill_fib(fib, info, name=fh.name)
-        log_dos.info("ExamineFH: %s fib=%06x -> ok", fh, fib_ptr)
+        log_dos.info("ExamineFH: %s fib=%08x -> ok", fh, fib_ptr)
         dos.setioerr(ctx, 0)
         return DOSTRUE
         # handler-less fallback: examine via a temporary lock
@@ -417,7 +417,7 @@ def examine_fh(dos, ctx, fh_b_addr, fib_ptr):
 
     err = lk.examine_lock(fib)
     name = ctx.mem.r_cstr(fib.fib_FileName.addr)
-    log_dos.info("ExamineFH: %s fib=%06x(%s) -> %s", fh, fib_ptr, name, err)
+    log_dos.info("ExamineFH: %s fib=%08x(%s) -> %s", fh, fib_ptr, name, err)
     dos.setioerr(ctx, err)
 
     log_dos.info("UnLock: %s", lk)
@@ -471,10 +471,10 @@ def info(dos, ctx, lock_b_addr, info_ptr):
         info_data.id_VolumeNode.aptr = vol
         info_data.id_InUse.val = 0
         dos.setioerr(ctx, 0)
-        log_dos.info("Info: %s info=%06x -> true", lk, info_ptr)
+        log_dos.info("Info: %s info=%08x -> true", lk, info_ptr)
         return DOSTRUE
     else:
-        log_dos.info("Info: %s info=%06x -> false", lk, info_ptr)
+        log_dos.info("Info: %s info=%08x -> false", lk, info_ptr)
         return DOSFALSE
 
 
@@ -483,7 +483,7 @@ def exnext(dos, ctx, lock_b_addr, fib_ptr):
     fib = FileInfoBlockStruct(ctx.mem, fib_ptr)
     err = lk.examine_next(fib)
     name = ctx.mem.r_cstr(fib.fib_FileName.addr)
-    log_dos.info("ExNext: %s fib=%06x (%s) -> %s", lk, fib_ptr, name, err)
+    log_dos.info("ExNext: %s fib=%08x (%s) -> %s", lk, fib_ptr, name, err)
     dos.setioerr(ctx, err)
     if err == NO_ERROR:
         dos.setioerr(ctx, 0)
@@ -590,7 +590,7 @@ def exall(dos, ctx, lock_b_addr, buffer, size, data_type, control_ptr):
         if not keep_scan:
             drop_exall_scan(dos, control_ptr)
     log_dos.info(
-        "ExAll: %s buf=%06x size=%d type=%d -> entries=%d err=%d",
+        "ExAll: %s buf=%08x size=%d type=%d -> entries=%d err=%d",
         lock,
         buffer,
         size,

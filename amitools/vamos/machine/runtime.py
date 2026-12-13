@@ -248,6 +248,6 @@ class Runtime:
         for r in regs:
             v = regs[r]
             key = reg_to_str[r]
-            val = "%06x" % v
+            val = "%08x" % v
             res[key] = val
         return res

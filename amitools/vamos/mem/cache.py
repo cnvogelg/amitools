@@ -23,9 +23,9 @@ class MemoryCache(object):
 
     def _check(self, addr, size=1):
         if addr < self.start_addr:
-            raise ValueError("address %06x too small (%06x)" % (addr, self.start_addr))
+            raise ValueError("address %08x too small (%08x)" % (addr, self.start_addr))
         if (addr + size) > self.end_addr:
-            raise ValueError("address %06x too large (%06x)" % (addr, self.end_addr))
+            raise ValueError("address %08x too large (%08x)" % (addr, self.end_addr))
 
     # memory access (full range including special)
     def r8(self, addr):

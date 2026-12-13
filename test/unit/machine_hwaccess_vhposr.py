@@ -73,7 +73,7 @@ def machine_hwaccess_vhposr_log_test(machine, monkeypatch, caplog):
     HWAccess.from_mode_str(machine, "emu")
     assert machine.get_mem().cpu_r16(0xDFF006) == 0x34
     assert caplog.record_tuples == [
-        ("hw", logging.INFO, "Custom Chip read vhposr @dff006 -> 0034")
+        ("hw", logging.INFO, "Custom Chip read vhposr @00dff006 -> 0034")
     ]
 
 

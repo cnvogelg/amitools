@@ -80,7 +80,7 @@ class Segment:
         self.size = seg_list.get_size() - 8
 
     def __repr__(self):
-        return "[Segment:addr=%06x,size=%06x]" % (self.addr, self.size)
+        return "[Segment:addr=%08x,size=%08x]" % (self.addr, self.size)
 
     def get_addr(self):
         return self.addr
@@ -129,7 +129,7 @@ class SegList:
         self.addr = baddr << 2
 
     def __repr__(self):
-        return "[SegList:baddr=%06x,addr=%06x,size=%06x]" % (
+        return "[SegList:baddr=%08x,addr=%08x,size=%08x]" % (
             self.baddr,
             self.addr,
             self.get_size(),

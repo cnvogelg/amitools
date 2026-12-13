@@ -30,7 +30,7 @@ def wait_pkt(dos, ctx):
         return 0
     proc = ProcessStruct(ctx.mem, proc_addr)
     port_addr = proc.pr_MsgPort.addr
-    log_dos.info("WaitPkt: proc=%06x port=%06x", proc_addr, port_addr)
+    log_dos.info("WaitPkt: proc=%08x port=%08x", proc_addr, port_addr)
     if not ctx.exec_lib.port_mgr.has_port(port_addr):
         # A real signal port the Python port manager does not own: a native
         # (68k) handler receives its packets on its process port through the
@@ -44,7 +44,7 @@ def wait_pkt(dos, ctx):
         return msg.name.aptr
     if not ctx.exec_lib.port_mgr.has_msg(port_addr):
         raise UnsupportedFeatureError(
-            f"WaitPkt on empty message queue called: Port ({port_addr:06x})"
+            f"WaitPkt on empty message queue called: Port ({port_addr:08x})"
         )
     msg_addr = ctx.exec_lib.port_mgr.get_msg(port_addr)
     Helper.unlink_msg(dos, ctx, msg_addr)
@@ -82,7 +82,7 @@ def reply_pkt(dos, ctx, dp: DosPacket, res1, res2):
         msg_type=NodeType.NT_REPLYMSG,
     )
     log_dos.info(
-        "ReplyPkt: pkt=%06x res1=%d res2=%d -> port=%06x",
+        "ReplyPkt: pkt=%08x res1=%d res2=%d -> port=%08x",
         dp.addr,
         res1,
         res2,
@@ -111,7 +111,7 @@ def _send_pkt(ctx, dp_addr, port_addr, reply_addr):
     # vamos locates the packet through the message's ln_Name
     MessageStruct(ctx.mem, msg_addr).node.name.aptr = dp_addr
     log_dos.info(
-        "SendPkt: pkt=%06x port=%06x reply=%06x msg=%06x",
+        "SendPkt: pkt=%08x port=%08x reply=%08x msg=%08x",
         dp_addr,
         port_addr,
         reply_addr,
@@ -153,7 +153,7 @@ def do_pkt(dos, ctx, port_addr, action, arg1, arg2, arg3, arg4, arg5, arg6=0, ar
         res1 = pkt.res1.val
         res2 = pkt.res2.val
         log_dos.info(
-            "DoPkt: port=%06x action=%d args=%s -> res1=%d res2=%d (reply=%06x)",
+            "DoPkt: port=%08x action=%d args=%s -> res1=%d res2=%d (reply=%08x)",
             port_addr,
             action,
             args,
@@ -168,7 +168,7 @@ def do_pkt(dos, ctx, port_addr, action, arg1, arg2, arg3, arg4, arg5, arg6=0, ar
 
 
 def abort_pkt(dos, ctx, port_addr, pkt_addr):
-    log_dos.info("AbortPkt: port=%06x pkt=%06x -> DOSFALSE", port_addr, pkt_addr)
+    log_dos.info("AbortPkt: port=%08x pkt=%08x -> DOSFALSE", port_addr, pkt_addr)
     return DOSFALSE
 
 

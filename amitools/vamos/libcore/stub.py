@@ -162,7 +162,7 @@ class LibStubGen(object):
             # with tracing
             def stub_func(this, *args, **kwargs):
                 callee_pc = this._get_callee_pc(ctx)
-                call_info = "(%s) %4d UNKNOWN(#%d) from PC=%06x" % (
+                call_info = "(%s) %4d UNKNOWN(#%d) from PC=%08x" % (
                     stub.name,
                     bias,
                     idx,
@@ -201,7 +201,7 @@ class LibStubGen(object):
 
             def stub_func(this, *args, **kwargs):
                 callee_pc = this._get_callee_pc(ctx)
-                call_info = "(%s) %4d %s( %s ) from PC=%06x" % (
+                call_info = "(%s) %4d %s( %s ) from PC=%08x" % (
                     stub.name,
                     bias,
                     name,
@@ -365,7 +365,7 @@ class LibStubGen(object):
 
         def log_func(this, *args, **kwargs):
             callee_pc = this._get_callee_pc(ctx)
-            call_info = "(%s) %4d %s( %s ) from PC=%06x" % (
+            call_info = "(%s) %4d %s( %s ) from PC=%08x" % (
                 stub.name,
                 bias,
                 name,

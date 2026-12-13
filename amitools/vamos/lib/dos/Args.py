@@ -595,7 +595,7 @@ def read_args(dos, ctx, template_ptr, array_ptr, rdargs_ptr):
         )
         if total_bytes > 0:
             extra_ptr = dos._alloc_mem(
-                "ReadArgs(@%06x)" % dos.get_callee_pc(ctx), total_bytes
+                "ReadArgs(@%08x)" % dos.get_callee_pc(ctx), total_bytes
             )
             if extra_ptr == 0:
                 log_dos.warning("ReadArgs: no memory for extra")
@@ -627,10 +627,10 @@ def read_args(dos, ctx, template_ptr, array_ptr, rdargs_ptr):
 
 
 def free_args(dos, ctx, rdargs_ptr):
-    log_dos.info("FreeArgs: %06x", rdargs_ptr)
+    log_dos.info("FreeArgs: %08x", rdargs_ptr)
     # find rdargs
     if rdargs_ptr not in dos.rdargs:
-        raise VamosInternalError("Can't find RDArgs: %06x" % rdargs_ptr)
+        raise VamosInternalError("Can't find RDArgs: %08x" % rdargs_ptr)
     rdargs, own = dos.rdargs[rdargs_ptr]
     del dos.rdargs[rdargs_ptr]
     # clean up rdargs
@@ -644,7 +644,7 @@ def free_args(dos, ctx, rdargs_ptr):
 
 def read_item(dos, ctx, buff_ptr, maxchars, csrc_ptr):
     log_dos.info(
-        "ReadItem: buff_ptr=%06x maxchars=%d csource_ptr=%06x",
+        "ReadItem: buff_ptr=%08x maxchars=%d csource_ptr=%08x",
         buff_ptr,
         maxchars,
         csrc_ptr,

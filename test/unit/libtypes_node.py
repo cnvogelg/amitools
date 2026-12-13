@@ -70,7 +70,7 @@ def libtypes_node_str_test():
         mem, 0x42, succ=0x1234, pred=0x5678, type=NodeType.NT_DEVICE, pri=-5, name=12
     )
     assert (
-        str(node) == "[Node:@000042,p=005678,s=001234,NT_DEVICE(00000003/3),-5,"
+        str(node) == "[Node:@00000042,p=00005678,s=00001234,NT_DEVICE(00000003/3),-5,"
         "@(0000000c):'hello, world!'(13)]"
     )
 
@@ -78,7 +78,7 @@ def libtypes_node_str_test():
 def libtypes_node_str_min_test():
     mem = MockMemory()
     min_node = MinNode(mem, 0x80, succ=0x1234, pred=0x5678)
-    assert str(min_node) == "[MinNode:@000080,p=005678,s=001234]"
+    assert str(min_node) == "[MinNode:@00000080,p=00005678,s=00001234]"
 
 
 def libtypes_node_remove_test():

@@ -27,7 +27,7 @@ def new_uninit_list():
 def libtypes_list_new_test():
     lst = new_list()
     assert (
-        str(lst) == "[List:@000040,h=000044,t=000000,tp=000040,NT_DEVICE(00000003/3)]"
+        str(lst) == "[List:@00000040,h=00000044,t=00000000,tp=00000040,NT_DEVICE(00000003/3)]"
     )
     assert len(lst) == 0
     assert [a for a in lst] == []
@@ -39,7 +39,7 @@ def libtypes_list_new_test():
 
 def libtypes_list_min_new_test():
     lst = new_min_list()
-    assert str(lst) == "[MinList:@000040,h=000044,t=000000,tp=000040]"
+    assert str(lst) == "[MinList:@00000040,h=00000044,t=00000000,tp=00000040]"
     assert len(lst) == 0
     assert [a for a in lst] == []
     assert lst.get_head() is None

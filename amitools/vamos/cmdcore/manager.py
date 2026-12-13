@@ -87,7 +87,7 @@ class CommandManager:
         self.mem.w16(start + 2, op_rts)
         cmd.seglist = seglist
         self.stubs.append(cmd)
-        log_cmd.info("stub for '%s' at @%06x trap=%d", cmd.name, start, cmd.tid)
+        log_cmd.info("stub for '%s' at @%08x trap=%d", cmd.name, start, cmd.tid)
         return seglist
 
     def free_stub(self, cmd):
@@ -156,7 +156,7 @@ class CommandManager:
 
     def _run_command(self, cmd, pc):
         arg_line = self._read_arg_line()
-        log_cmd.info("run '%s' pc=@%06x args=%r", cmd.name, pc, arg_line)
+        log_cmd.info("run '%s' pc=@%08x args=%r", cmd.name, pc, arg_line)
         try:
             cmd.ensure_loaded()
         except Exception:

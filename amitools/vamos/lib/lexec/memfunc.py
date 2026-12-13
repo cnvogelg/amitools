@@ -32,12 +32,12 @@ class MemoryMixin(FuncBaseMixin):
         flags = ctx.cpu.r_reg(REG_D1)
         # label alloc
         pc = self.get_callee_pc(ctx)
-        name = "AllocMem(%06x)" % pc
+        name = "AllocMem(%08x)" % pc
         mb = self.alloc.alloc_memory(size, label=name, except_on_failure=False)
         if mb is None:
             log_exec.info("AllocMem FAILED: %s size=%d flags=%08x", name, size, flags)
             return 0
-        log_exec.info("AllocMem: %s -> 0x%06x %d bytes" % (mb, mb.addr, size))
+        log_exec.info("AllocMem: %s -> 0x%08x %d bytes" % (mb, mb.addr, size))
         return mb.addr
 
     def FreeMem(self, ctx):
@@ -48,17 +48,17 @@ class MemoryMixin(FuncBaseMixin):
             return
         mb = self.alloc.get_memory(addr)
         if mb is not None:
-            log_exec.info("FreeMem: 0x%06x %d bytes -> %s" % (addr, size, mb))
+            log_exec.info("FreeMem: 0x%08x %d bytes -> %s" % (addr, size, mb))
             self.alloc.free_memory(mb)
         else:
             raise VamosInternalError(
-                "FreeMem: Unknown memory to free: ptr=%06x size=%06x" % (addr, size)
+                "FreeMem: Unknown memory to free: ptr=%08x size=%08x" % (addr, size)
             )
 
     def AllocVec(self, ctx):
         size = ctx.cpu.r_reg(REG_D0)
         flags = ctx.cpu.r_reg(REG_D1)
-        name = "AllocVec(@%06x)" % self.get_callee_pc(ctx)
+        name = "AllocVec(@%08x)" % self.get_callee_pc(ctx)
         mb = self.alloc.alloc_memory(size, label=name, except_on_failure=False)
         if mb is None:
             log_exec.info("AllocVec FAILED: %s size=%d flags=%08x", name, size, flags)
@@ -77,7 +77,7 @@ class MemoryMixin(FuncBaseMixin):
             self.alloc.free_memory(mb)
         else:
             raise VamosInternalError(
-                "FreeVec: Unknown memory to free: ptr=%06x" % (addr)
+                "FreeVec: Unknown memory to free: ptr=%08x" % (addr)
             )
 
     def AvailMem(self, ctx):
@@ -98,7 +98,7 @@ class MemoryMixin(FuncBaseMixin):
         dest = ctx.cpu.r_reg(REG_A1)
         length = ctx.cpu.r_reg(REG_D0)
         log_exec.info(
-            "CopyMem: source=%06x dest=%06x len=%06x" % (source, dest, length)
+            "CopyMem: source=%08x dest=%08x len=%08x" % (source, dest, length)
         )
         ctx.mem.copy_block(source, dest, length)
 
@@ -107,14 +107,14 @@ class MemoryMixin(FuncBaseMixin):
         dest = ctx.cpu.r_reg(REG_A1)
         length = ctx.cpu.r_reg(REG_D0)
         log_exec.info(
-            "CopyMemQuick: source=%06x dest=%06x len=%06x" % (source, dest, length)
+            "CopyMemQuick: source=%08x dest=%08x len=%08x" % (source, dest, length)
         )
         ctx.mem.copy_block(source, dest, length)
 
     def TypeOfMem(self, ctx):
         addr = ctx.cpu.r_reg(REG_A1)
         log_exec.info(
-            "TypeOfMem: source=%06x -> %s" % (addr, self.alloc.is_valid_address(addr))
+            "TypeOfMem: source=%08x -> %s" % (addr, self.alloc.is_valid_address(addr))
         )
         if self.alloc.is_valid_address(addr):
             return AllocatorMemHeader.ATTRIBUTES
@@ -129,7 +129,7 @@ class MemoryMixin(FuncBaseMixin):
         mh_addr = ctx.cpu.r_reg(REG_A0)
         num_bytes = ctx.cpu.r_reg(REG_D0)
         blk_addr = Alloc.allocate(ctx, mh_addr, num_bytes)
-        log_exec.info("Allocate(%06x, %06x) -> %06x" % (mh_addr, num_bytes, blk_addr))
+        log_exec.info("Allocate(%08x, %08x) -> %08x" % (mh_addr, num_bytes, blk_addr))
         return blk_addr
 
     def Deallocate(self, ctx):
@@ -137,14 +137,14 @@ class MemoryMixin(FuncBaseMixin):
         blk_addr = ctx.cpu.r_reg(REG_A1)
         num_bytes = ctx.cpu.r_reg(REG_D0)
         Alloc.deallocate(ctx, mh_addr, blk_addr, num_bytes)
-        log_exec.info("Deallocate(%06x, %06x, %06x)" % (mh_addr, blk_addr, num_bytes))
+        log_exec.info("Deallocate(%08x, %08x, %08x)" % (mh_addr, blk_addr, num_bytes))
 
     # ----- fixed/entry allocations -----
 
     def AllocAbs(self, ctx, byteSize, location):
         # the host allocator cannot place a block at a fixed address
         log_exec.info(
-            "AllocAbs(size=%d, location=%06x) -> 0: no absolute alloc",
+            "AllocAbs(size=%d, location=%08x) -> 0: no absolute alloc",
             byteSize,
             location,
         )
@@ -155,7 +155,7 @@ class MemoryMixin(FuncBaseMixin):
         size = _MEMLIST_ENTRY_OFF + num * _MEMENTRY_SIZE
         pc = self.get_callee_pc(ctx)
         mb = self.alloc.alloc_memory(
-            size, label="AllocEntry(%06x)" % pc, except_on_failure=False
+            size, label="AllocEntry(%08x)" % pc, except_on_failure=False
         )
         if mb is None:
             return _ALLOCENTRY_FAILED | 1  # MEMF_PUBLIC
@@ -180,7 +180,7 @@ class MemoryMixin(FuncBaseMixin):
             )
             dst.me_Un.val = blk.addr
             dst.me_Length.val = length
-        log_exec.info("AllocEntry(%06x, %d entries) -> %06x", entry.addr, num, mb.addr)
+        log_exec.info("AllocEntry(%08x, %d entries) -> %08x", entry.addr, num, mb.addr)
         return mb.addr
 
     def FreeEntry(self, ctx, entry: MemListStruct):
@@ -189,7 +189,7 @@ class MemoryMixin(FuncBaseMixin):
         mb = self.alloc.get_memory(entry.addr)
         if mb is not None:
             self.alloc.free_memory(mb)
-        log_exec.info("FreeEntry(%06x, %d entries)", entry.addr, num)
+        log_exec.info("FreeEntry(%08x, %d entries)", entry.addr, num)
 
     def _free_entries(self, ctx, list_addr, num):
         for i in range(num):
@@ -209,7 +209,7 @@ class MemoryMixin(FuncBaseMixin):
         """register an extra MemHeader in the memory list (bookkeeping only)."""
         if base == 0 or size <= _MEMHEADER_SIZE:
             log_exec.warning(
-                "AddMemList(size=%d, base=%06x): invalid block", size, base
+                "AddMemList(size=%d, base=%08x): invalid block", size, base
             )
             return
         mh = MemHeaderStruct(ctx.mem, base)
@@ -230,7 +230,7 @@ class MemoryMixin(FuncBaseMixin):
         mh.mh_Free.val = free
         self.exec_lib.mem_list.enqueue(Node(ctx.mem, base))
         log_exec.info(
-            "AddMemList(size=%d, base=%06x, pri=%d, attrs=%08x)",
+            "AddMemList(size=%d, base=%08x, pri=%d, attrs=%08x)",
             size,
             base,
             int(pri),
@@ -239,17 +239,17 @@ class MemoryMixin(FuncBaseMixin):
 
     def AddMemHandler(self, ctx, memhand: InterruptStruct):
         self.exec_lib.mem_handlers.add_tail(Node(ctx.mem, memhand.addr))
-        log_exec.info("AddMemHandler(%06x)", memhand.addr)
+        log_exec.info("AddMemHandler(%08x)", memhand.addr)
 
     def RemMemHandler(self, ctx, memhand: InterruptStruct):
         Node(ctx.mem, memhand.addr).remove()
-        log_exec.info("RemMemHandler(%06x)", memhand.addr)
+        log_exec.info("RemMemHandler(%08x)", memhand.addr)
 
     # ----- cache control (no-ops: the host caches are coherent) -----
 
     def CacheClearE(self, ctx, address, length, caches):
         log_exec.info(
-            "CacheClearE(address=%06x, length=%d, caches=%08x) ignored",
+            "CacheClearE(address=%08x, length=%d, caches=%08x) ignored",
             address,
             length,
             caches,
@@ -268,7 +268,7 @@ class MemoryMixin(FuncBaseMixin):
 
     def CachePreDMA(self, ctx, address, length, flags):
         log_exec.info(
-            "CachePreDMA(address=%06x, length=%d, flags=%08x) ignored",
+            "CachePreDMA(address=%08x, length=%d, flags=%08x) ignored",
             address,
             length,
             flags,
@@ -277,7 +277,7 @@ class MemoryMixin(FuncBaseMixin):
 
     def CachePostDMA(self, ctx, address, length, flags):
         log_exec.info(
-            "CachePostDMA(address=%06x, length=%d, flags=%08x) ignored",
+            "CachePostDMA(address=%08x, length=%d, flags=%08x) ignored",
             address,
             length,
             flags,

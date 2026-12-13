@@ -8,7 +8,7 @@ class ListMixin:
 
     def NewMinList(self, ctx, minlist: MinList):
         minlist.new()
-        log_exec.info("NewMinList(0x%06x)", minlist.addr)
+        log_exec.info("NewMinList(0x%08x)", minlist.addr)
         return minlist.addr
 
     def AddTail(self, ctx, list: List, node: Node):

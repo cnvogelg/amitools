@@ -38,27 +38,27 @@ def _check_log(caplog):
         (
             "valid",
             logging.INFO,
-            "{ CALL: (vamostest.library)   30 PrintHello(  ) from PC=000000",
+            "{ CALL: (vamostest.library)   30 PrintHello(  ) from PC=00000000",
         ),
         ("valid", logging.INFO, "} CALL: -> d0=00000000"),
         (
             "missing",
             logging.WARN,
             "? CALL: (vamostest.library)   54 Dummy( a[d0]=00000000, "
-            "b[d1]=00000000 ) from PC=000000 -> d0=0 (default)",
+            "b[d1]=00000000 ) from PC=00000000 -> d0=0 (default)",
         ),
         (
             "valid",
             logging.INFO,
             "{ CALL: (vamostest.library)   48 Swap( a[d0]=00000000, "
-            "b[d1]=00000000 ) from PC=000000",
+            "b[d1]=00000000 ) from PC=00000000",
         ),
         ("valid", logging.INFO, "} CALL: -> d0=00000000, d1=00000000"),
         (
             "valid",
             logging.INFO,
             "{ CALL: (vamostest.library)   36 PrintString( str[a0]=00000010 ) "
-            "from PC=000000",
+            "from PC=00000000",
         ),
         ("valid", logging.INFO, "} CALL: -> d0=00000000"),
     ]
@@ -69,26 +69,26 @@ def _check_log_fake(caplog):
         (
             "missing",
             logging.WARN,
-            "? CALL: (vamostest.library)   30 PrintHello(  ) from PC=000000 "
+            "? CALL: (vamostest.library)   30 PrintHello(  ) from PC=00000000 "
             "-> d0=0 (default)",
         ),
         (
             "missing",
             logging.WARN,
             "? CALL: (vamostest.library)   54 Dummy( a[d0]=00000000, "
-            "b[d1]=00000000 ) from PC=000000 -> d0=0 (default)",
+            "b[d1]=00000000 ) from PC=00000000 -> d0=0 (default)",
         ),
         (
             "missing",
             logging.WARN,
             "? CALL: (vamostest.library)   48 Swap( a[d0]=00000000, "
-            "b[d1]=00000000 ) from PC=000000 -> d0=0 (default)",
+            "b[d1]=00000000 ) from PC=00000000 -> d0=0 (default)",
         ),
         (
             "missing",
             logging.WARN,
             "? CALL: (vamostest.library)   36 PrintString( str[a0]=00000010 ) "
-            "from PC=000000 -> d0=0 (default)",
+            "from PC=00000000 -> d0=0 (default)",
         ),
     ]
 

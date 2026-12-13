@@ -14,7 +14,7 @@ class OverlayInfo(object):
     def __str__(self):
         table = self.table.addr if self.table else 0
         hunks = self.hunk_table.addr if self.hunk_table else 0
-        return "[Overlay:fh=%06x,table=%06x,hunks=%06x]" % (
+        return "[Overlay:fh=%08x,table=%08x,hunks=%08x]" % (
             self.fobj.get_b_addr(),
             table,
             hunks,
@@ -59,7 +59,7 @@ class OverlayInfo(object):
             # position the overlay file at the first overlay node
             if fobj.seek(overlay_file_pos, 0) < 0:
                 raise ValueError(
-                    "can't seek overlay binary '%s' to %06x"
+                    "can't seek overlay binary '%s' to %08x"
                     % (ami_file, overlay_file_pos)
                 )
 

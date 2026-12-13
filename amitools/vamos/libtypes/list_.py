@@ -192,7 +192,7 @@ class MinList(MinListStruct, ListBase):
     _node_type = MinNode
 
     def __str__(self):
-        return "[MinList:@%06x,h=%06x,t=%06x,tp=%06x]" % (
+        return "[MinList:@%08x,h=%08x,t=%08x,tp=%08x]" % (
             self.addr,
             self.head.aptr,
             self.tail.aptr,
@@ -218,7 +218,7 @@ class List(ListStruct, ListBase):
         return ListIter(self, **kw_args)
 
     def __str__(self):
-        return "[List:@%06x,h=%06x,t=%06x,tp=%06x,%s]" % (
+        return "[List:@%08x,h=%08x,t=%08x,tp=%08x,%s]" % (
             self.addr,
             self.head.aptr,
             self.tail.aptr,

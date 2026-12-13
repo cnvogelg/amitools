@@ -10,18 +10,18 @@ class SemaphoreMixin:
     def InitSemaphore(self, ctx):
         addr = ctx.cpu.r_reg(REG_A0)
         self.semaphore_mgr.InitSemaphore(addr)
-        log_exec.info("InitSemaphore(%06x)" % addr)
+        log_exec.info("InitSemaphore(%08x)" % addr)
 
     def AddSemaphore(self, ctx, semaphore: SignalSemaphoreStruct):
         addr = semaphore.addr
         name = semaphore.ss_Link.ln_Name.str
         self.semaphore_mgr.AddSemaphore(addr, name)
-        log_exec.info("AddSemaphore(%06x,%s)" % (addr, name))
+        log_exec.info("AddSemaphore(%08x,%s)" % (addr, name))
 
     def RemSemaphore(self, ctx):
         addr = ctx.cpu.r_reg(REG_A1)
         self.semaphore_mgr.RemSemaphore(addr)
-        log_exec.info("RemSemaphore(%06x)" % addr)
+        log_exec.info("RemSemaphore(%08x)" % addr)
 
     def FindSemaphore(self, ctx):
         name_ptr = ctx.cpu.r_reg(REG_A1)
@@ -78,13 +78,13 @@ class SemaphoreMixin:
 
     def obtain_semaphore(self, addr):
         # nop for now: vamos does not model semaphore contention
-        log_exec.info("ObtainSemaphore(%06x) ignored" % addr)
+        log_exec.info("ObtainSemaphore(%08x) ignored" % addr)
 
     def release_semaphore(self, addr):
         # nop for now: vamos does not model semaphore contention
-        log_exec.info("ReleaseSemaphore(%06x) ignored" % addr)
+        log_exec.info("ReleaseSemaphore(%08x) ignored" % addr)
 
     def attempt_semaphore(self, addr):
         # no contention: the lock is always available
-        log_exec.info("AttemptSemaphore(%06x) -> 1" % addr)
+        log_exec.info("AttemptSemaphore(%08x) -> 1" % addr)
         return 1

@@ -504,7 +504,7 @@ class NativeHandlerManager:
         # update is picked up at run time (see dos/Process.py).
         start_regs[REG_A1] = proc.get_stack().get_lower() + 4
         log_handler.info(
-            "BCPL handler '%s': entry=%06x gv=%06x",
+            "BCPL handler '%s': entry=%08x gv=%08x",
             handler.name,
             bcpl.get_start(),
             bcpl.gv_base,

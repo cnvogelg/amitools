@@ -32,7 +32,7 @@ class InitStruct(object):
                 ptr = (ptr + 1) & ~1
                 mem = (mem + 1) & ~1
             elif size == 3:  # invalid
-                raise ValueError("invalid size field in init_struct @%06x" % ptr)
+                raise ValueError("invalid size field in init_struct @%08x" % ptr)
             # apply offset
             if typ == 2 or typ == 3:
                 mem = memory_ptr + offset

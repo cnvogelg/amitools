@@ -534,7 +534,7 @@ class DosPktHandler(PacketHandler):
         entry.abandoned = True
         entry.owned = owned
         log_dos.warning(
-            "%s: packet %06x (action %d) abandoned without a reply",
+            "%s: packet %08x (action %d) abandoned without a reply",
             self.name,
             entry.pkt_addr,
             entry.action,
@@ -546,7 +546,7 @@ class DosPktHandler(PacketHandler):
         if self._put_msg is None and not self.port_mgr.has_port(self.handler_port):
             raise HandlerError(
                 ERROR_OBJECT_NOT_FOUND,
-                "handler port %06x not found" % self.handler_port,
+                "handler port %08x not found" % self.handler_port,
             )
 
     def _post(
@@ -615,11 +615,11 @@ class DosPktHandler(PacketHandler):
             if self._pump is None:
                 raise HandlerError(
                     ERROR_NOT_IMPLEMENTED,
-                    "no packet reply on port %06x" % self.reply_port,
+                    "no packet reply on port %08x" % self.reply_port,
                 )
             if deadline is not None and time.monotonic() >= deadline:
                 raise PacketTimeout(
-                    "no reply to packet %06x within %s s"
+                    "no reply to packet %08x within %s s"
                     % (entry.pkt_addr, self.timeout)
                 )
             if self._pump() is False:
@@ -627,7 +627,7 @@ class DosPktHandler(PacketHandler):
                 if entry.replied:
                     return
                 raise PacketTimeout(
-                    "handler stopped without replying to packet %06x" % entry.pkt_addr
+                    "handler stopped without replying to packet %08x" % entry.pkt_addr
                 )
 
     def _take_replies(self):
@@ -645,7 +645,7 @@ class DosPktHandler(PacketHandler):
             entry = self._in_flight.get(pkt_addr)
             if entry is None:
                 log_dos.warning(
-                    "%s: reply %06x names no packet in flight (%06x)",
+                    "%s: reply %08x names no packet in flight (%08x)",
                     self.name,
                     msg_addr,
                     pkt_addr,
@@ -669,7 +669,7 @@ class DosPktHandler(PacketHandler):
     def _late_reply(self, entry):
         """release an abandoned packet and give back what its reply grants"""
         log_dos.info(
-            "%s: late reply to packet %06x (action %d): res1=%d res2=%d",
+            "%s: late reply to packet %08x (action %d): res1=%d res2=%d",
             self.name,
             entry.pkt_addr,
             entry.action,

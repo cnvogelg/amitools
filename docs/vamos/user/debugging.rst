@@ -66,9 +66,9 @@ trapped library calls and structure accesses; ``mem:debug`` logs *every* access:
 .. code-block:: text
 
     > ./vamos -t -T -l mem:info a68k
-    19:23:36.033  mem: INFO:  R(2): 00f7c6: 4e70   TRAP   [@00f5bc +00020a exec.library] -306 [51]
-    19:23:36.035  mem: INFO:  R(4): 00fa0c: 0000f4d8  Struct [@00f5bc +000450 exec.library] ExecLibrary+276 = ThisTask(Task*)+0
-    19:23:36.035  mem: INFO:  R(4): 00f570: 00000000  Struct [@00f4d8 +000098 ThisTask] Process+152 = pr_CurrentDir(BPTR)+0
+    19:23:36.033  mem: INFO:  R(2): 0000f7c6: 4e70   TRAP   [@0000f5bc +0000020a exec.library] -306 [51]
+    19:23:36.035  mem: INFO:  R(4): 0000fa0c: 0000f4d8  Struct [@0000f5bc +00000450 exec.library] ExecLibrary+276 = ThisTask(Task*)+0
+    19:23:36.035  mem: INFO:  R(4): 0000f570: 00000000  Struct [@0000f4d8 +00000098 ThisTask] Process+152 = pr_CurrentDir(BPTR)+0
 
 Each line labels the accessed address with its source (a library or a code
 segment) and shows symbolic names of structure fields.

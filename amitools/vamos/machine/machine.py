@@ -269,7 +269,7 @@ class Machine(object):
     def free_quick_trap(self, addr):
         off = addr - self.quick_trap_begin
         if off < 0 or off >= self.quick_trap_num or off & 1:
-            raise ValueError("invalid quick trap addr: %06x" % addr)
+            raise ValueError("invalid quick trap addr: %08x" % addr)
         m = self.mem
         opc = m.r16(addr)
         tid = opc & 0xFFF
@@ -395,7 +395,7 @@ class Machine(object):
         sp = self.cpu.r_sp()
         callee_pc = self.mem.r32(sp)
         log_machine.debug(
-            "exit code: opcode=%04x, pc=%06x, sp=%06x, callee=%06x",
+            "exit code: opcode=%04x, pc=%08x, sp=%08x, callee=%08x",
             opcode,
             pc,
             sp,
@@ -407,7 +407,7 @@ class Machine(object):
     def _invalid_mem_access(self, mode, width, addr):
         """triggered by invalid memory access"""
         log_machine.error(
-            "invalid memory access: mode=%s width=%d addr=%06x", mode, width, addr
+            "invalid memory access: mode=%s width=%d addr=%08x", mode, width, addr
         )
         pc = self.get_pc()
         sp = self.get_sp()
@@ -432,7 +432,7 @@ class Machine(object):
         # m68k Exception Triggered
         sr = self.mem.r16(sp)
         pc = self.mem.r32(sp + 2)
-        log_machine.debug("HW exception: pc=%06x sp=%06x sr=%04x", pc, sp, sr)
+        log_machine.debug("HW exception: pc=%08x sp=%08x sr=%04x", pc, sp, sr)
         cur_pc = self.get_pc()
         exc_num = (cur_pc - self.hw_exc_table) // 4
         self._handle_error(CPUHWExceptionError(pc, sp, sr, exc_num), self.hw_exc_hook)
@@ -441,7 +441,7 @@ class Machine(object):
         """a reset opcode was encountered"""
         pc = self.cpu.r_pc() - 2
         sp = self.get_sp()
-        log_machine.debug("RESET opcode: pc=%06x sp=%06x", pc, sp)
+        log_machine.debug("RESET opcode: pc=%08x sp=%08x", pc, sp)
         self._handle_error(ResetOpcodeError(pc, sp), self.reset_hook)
 
     def was_exit(self, execute_result):
@@ -454,19 +454,19 @@ class Machine(object):
         sp -= 4
         self.mem.w32(sp, self.run_exit_addr)
         self.cpu.w_sp(sp)
-        log_machine.debug("  cpu.prepare pc=%06x sp=%06x", pc, sp)
+        log_machine.debug("  cpu.prepare pc=%08x sp=%08x", pc, sp)
 
     def execute(self, max_cycles=1000):
         pc = self.cpu.r_pc()
         sp = self.cpu.r_sp()
         log_machine.debug(
-            "+ cpu.execute pc=%06x sp=%06x max_cycles=%d", pc, sp, max_cycles
+            "+ cpu.execute pc=%08x sp=%08x max_cycles=%d", pc, sp, max_cycles
         )
 
         er = self.raw_machine.execute(max_cycles)
 
         pc = self.cpu.r_pc()
         sp = self.cpu.r_sp()
-        log_machine.debug("- cpu.execute pc=%06x sp=%06x result=%r", pc, sp, er)
+        log_machine.debug("- cpu.execute pc=%08x sp=%08x result=%r", pc, sp, er)
 
         return er
