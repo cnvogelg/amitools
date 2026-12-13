@@ -13,6 +13,18 @@ class TraceMemory:
     def get_ram_size_bytes(self):
         return self.mem.get_ram_size_bytes()
 
+    def has_himem(self):
+        return self.mem.has_himem()
+
+    def get_himem_base(self):
+        return self.mem.get_himem_base()
+
+    def get_himem_size_kib(self):
+        return self.mem.get_himem_size_kib()
+
+    def get_himem_size_bytes(self):
+        return self.mem.get_himem_size_bytes()
+
     def reserve_special_range(self, num_pages=1):
         return self.mem.reserve_special_range(num_pages)
 

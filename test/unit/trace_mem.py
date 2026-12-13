@@ -1,7 +1,7 @@
 import logging
 from amitools.vamos.label import LabelLib, LabelRange, LabelStruct
 from amitools.vamos.trace import TraceManager, TraceMemory
-from amitools.vamos.machine.mock import MockMachine
+from amitools.vamos.machine.mock import MockMachine, MockMemory
 from amitools.vamos.libstructs import NodeStruct, LibraryStruct
 from amitools.vamos.log import log_mem_int
 
@@ -67,3 +67,18 @@ def trace_mem_rws_test(caplog):
         ("mem_int", lvl, "W(4): 000008: -2afebabe          [??] "),
         ("mem_int", lvl, "R(4): 000008: -2afebabe          [??] "),
     ]
+
+
+def trace_mem_himem_test():
+    machine = MockMachine()
+    tm = TraceManager(machine)
+    tmem = TraceMemory(machine.get_mem(), tm)
+    assert not tmem.has_himem()
+
+    # the wrapper forwards the hi RAM metadata of the memory it wraps
+    himem = MockMemory(himem_size_kib=64, himem_base=0x40000000)
+    tmem = TraceMemory(himem, tm)
+    assert tmem.has_himem()
+    assert tmem.get_himem_base() == 0x40000000
+    assert tmem.get_himem_size_kib() == 64
+    assert tmem.get_himem_size_bytes() == 64 * 1024

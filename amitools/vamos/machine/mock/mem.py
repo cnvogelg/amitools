@@ -4,12 +4,23 @@ import struct
 class MockMemory(object):
     """fake the machine's memory API and work on a large bytearray"""
 
-    def __init__(self, size_kib=16, fill=0, data=None, read_only=False, base_addr=0):
+    def __init__(
+        self,
+        size_kib=16,
+        fill=0,
+        data=None,
+        read_only=False,
+        base_addr=0,
+        himem_size_kib=0,
+        himem_base=0,
+    ):
         self.size_kib = size_kib
         self.size_bytes = size_kib * 1024
         self.data = bytearray(self.size_bytes)
         self.read_only = read_only
         self.base_addr = base_addr
+        self.himem_size_kib = himem_size_kib
+        self.himem_base = himem_base
         if fill != 0:
             for i in range(self.size_bytes):
                 self.data[i] = fill
@@ -25,6 +36,18 @@ class MockMemory(object):
 
     def get_ram_size_bytes(self):
         return self.size_bytes
+
+    def has_himem(self):
+        return self.himem_size_kib > 0
+
+    def get_himem_base(self):
+        return self.himem_base
+
+    def get_himem_size_kib(self):
+        return self.himem_size_kib
+
+    def get_himem_size_bytes(self):
+        return self.himem_size_kib * 1024
 
     def reserve_special_range(self, num_pages=1):
         raise NotImplementedError()
@@ -242,9 +265,11 @@ class MockMemory(object):
 
 
 class MultiMockMemory(object):
-    def __init__(self):
+    def __init__(self, himem_size_kib=0, himem_base=0):
         self.mems = []
         self.first = None
+        self.himem_size_kib = himem_size_kib
+        self.himem_base = himem_base
 
     def add(self, mem):
         self.mems.append(mem)
@@ -256,6 +281,18 @@ class MultiMockMemory(object):
 
     def get_ram_size_bytes(self):
         return self.first.get_ram_size_bytes()
+
+    def has_himem(self):
+        return self.himem_size_kib > 0
+
+    def get_himem_base(self):
+        return self.himem_base
+
+    def get_himem_size_kib(self):
+        return self.himem_size_kib
+
+    def get_himem_size_bytes(self):
+        return self.himem_size_kib * 1024
 
     def reserve_special_range(self, num_pages=1):
         raise NotImplementedError()

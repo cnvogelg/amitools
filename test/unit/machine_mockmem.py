@@ -169,6 +169,25 @@ def machine_mem_bstr_test(mem):
     assert mem.r_bstr(100 + base) == empty
 
 
+def machine_mem_himem_test():
+    # off by default
+    assert not MockMemory().has_himem()
+    assert not MultiMockMemory().has_himem()
+
+    mem = MockMemory(himem_size_kib=64, himem_base=0x40000000)
+    assert mem.has_himem()
+    assert mem.get_himem_base() == 0x40000000
+    assert mem.get_himem_size_kib() == 64
+    assert mem.get_himem_size_bytes() == 64 * 1024
+
+    mm = MultiMockMemory(himem_size_kib=32, himem_base=0x50000000)
+    mm.add(MockMemory(size_kib=16))
+    assert mm.has_himem()
+    assert mm.get_himem_base() == 0x50000000
+    assert mm.get_himem_size_kib() == 32
+    assert mm.get_himem_size_bytes() == 32 * 1024
+
+
 def machine_mem_rom_test(base):
     mem = MockMemory(read_only=True, base_addr=base)
 
