@@ -92,6 +92,15 @@ passed as ``SYS_CmdStream`` (``C:NewCLI`` uses ``S:Shell-Startup``) before it
 goes interactive, and with ``SYS_Asynch`` returns at once, so the caller keeps
 running while the new shell is in the background.
 
+A program that is not running under a shell can still start a background
+process with ``Run``, which is a shell built-in with no file in ``C:``. When
+``SystemTagList()`` or ``Execute()`` gets a ``Run`` command line and no ``Run``
+command is on the command path, vamos does what the built-in does: it starts
+the rest of the line as a process of its own and returns ``0`` at once. Run's
+redirection (``Run >NIL: <NIL: prog``) or the ``Execute()`` handles become the
+process's input and output, and ``[CLI n]`` is printed there. BBS doors such as
+Operation: Elimination start their server this way.
+
 Interactive console
 ~~~~~~~~~~~~~~~~~~~
 
