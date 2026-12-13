@@ -55,8 +55,7 @@ def machine_backend_hiram_off_test():
 
 
 def machine_backend_machine68k_off_uses_2arg_test(monkeypatch):
-    # with hi RAM off the backend keeps the pre-himem two-argument call so
-    # older machine68k releases (before 0.5.3) still work
+    # with hi RAM off the backend only passes the minimal two arguments
     import machine68k
 
     calls = []
@@ -73,6 +72,34 @@ def machine_backend_machine68k_off_uses_2arg_test(monkeypatch):
         assert len(calls[0]) == 2
     finally:
         mach.cleanup()
+
+
+def machine_backend_hiram_support_check_test():
+    import types
+
+    from amitools.vamos.machine.backend import _has_hiram_support
+
+    assert _has_hiram_support(types.SimpleNamespace(HIMEM_DEFAULT_BASE=0x01000000))
+    assert not _has_hiram_support(types.SimpleNamespace())
+
+
+def machine_backend_machine68k_rejects_no_hiram_test(monkeypatch):
+    # a machine68k without the himem API (before 0.5.3) is refused
+    from amitools.vamos.machine import backend as backend_mod
+
+    monkeypatch.setattr(backend_mod, "_has_hiram_support", lambda binding: False)
+    mach = Machine68kBackend().create_machine("68000", 1024)
+    assert mach is None
+
+
+def machine_backend_rmachine68k_rejects_no_hiram_test(monkeypatch):
+    # an rmachine68k without the himem API (before 0.2.0) is refused
+    pytest.importorskip("rmachine68k")
+    from amitools.vamos.machine import backend as backend_mod
+
+    monkeypatch.setattr(backend_mod, "_has_hiram_support", lambda binding: False)
+    back = RMachine68kBackend(host="localhost", port=1)
+    assert back.create_machine("68000", 1024) is None
 
 
 def machine_backend_hiram_test():
