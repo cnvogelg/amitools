@@ -1,14 +1,24 @@
 # Change Log
 
-## [Unreleased]
+## [0.10.2][13] (2026-12-13)
 
 ### global
 
 * Added a "Direct execution with binfmt_misc" chapter to the vamos user manual that explains how to run Amiga programs directly on Linux through the kernel's `binfmt_misc` (the `HUNK_HEADER` magic), covering the one-shot registration, the persistent `/etc/binfmt.d/` setup for systemd and OpenRC, the flags and the troubleshooting; added `contrib/binfmt` with `install.sh`/`uninstall.sh` helpers and a `binfmt.d` template
+* Split the vamos user manual's "use cases" chapter into a parent page with a toctree and moved the ARexx and VirusExecutor walkthroughs into their own sub-documents; added an Aztec C use case that covers the file layout, host setup, vamos configuration and example `cc`/`as`/`ln`/`make`/`set` runs
 
 ### icontool
 
 * `icontool` can now set or remove an icon's `DefaultTool` string with the new `--set-default-tool STRING` and `--delete-default-tool` options; the `amitools.icon` library gained `IconFile.set_default_tool()` and a settable `IconFile.default_tool`. This is the one capability the donated `infotool` had that `icontool` was missing (issue #213)
+
+### romtool
+
+* The global `-k`/`--rom-key` option is now honored: it was parsed but never used, so every ROM load assumed the default `rom.key` next to the image and an encrypted ROM whose key has another name could not be split or queried (`was not found in split database!`). The key is threaded through every load and `RomSplitter.find_rom()`, and defaults to `None` so the per-image `rom.key` fallback still applies (issue #200)
+* Old-style BCPL relocations in pre-2.0 Kickstart ROMs are supported and the 256 KiB split/build is fixed (issue #131): a BCPL relocation holds a word address (`value = A >> 2`), so a split/build round-trip now cleans it by the module word base, rebases it by `delta/4` and carries it in the amitools extension block `HUNK_AMITOOLS_BCPLRELOC32`; `build` derives the default base address from the ROM size (`fc0000` for 256 KiB, `f80000` for 512 KiB), writes the 7-word signature for a 256 KiB ROM, and records and restores the ROM-specific word at `size-0x10` (e.g. `ffc0` in Kickstart 34.5), so a rebuilt 256 KiB ROM such as 33.124 is byte-exact
+
+### rdbtool
+
+* Documented that the `bs` option is the RDB block size (512 for AmigaOS) for `create`/`open`/`resize` but the file system block size for `add`/`addimg`/`change`/`fill`: added a "Block Sizes" section and cross-referenced it from the affected commands (issue #205)
 
 ### vamos
 
@@ -32,6 +42,22 @@
 * `pr_CLI->cli_Module` now names the running program's seglist (`BinProcess`'s loaded seglist, and `RunCommand()` fills it with the command's seglist for the duration), so a command that re-runs its own module through `CreateNewProc(NP_SegList=cli_Module)`, such as `C:LoadResource`, spawns its resident helper instead of a process with `NP_SegList=0`; `UnLoadSeg()` of a seglist vamos did not book (a middle segment of the caller's own module) is reported and ignored instead of aborting
 * `exec.library`'s `FindName()` now defaults a `NULL` list to `SysBase->PortList`, as the AmigaOS and AROS implementations do, so a caller that probes an interrupt-server chain vamos leaves `NULL` (the `SetPatch` chipset check) reports "not found" instead of aborting
 * dos.library's stdout helpers (`PutStr()`/`WriteChars()`/`PrintFault()`/`VPrintf()`) now read `pr_COS` from the Amiga process struct, so a `CreateNewProc` child (which has no `ProcessBase`) writes to its inherited output and a null/stale handle is reported instead of crashing
+* the `CONSOLE:` handler now accepts the AmigaOS 3.2 (V47) shell's "medium mode": `SetMode(2)`/`ACTION_SCREEN_MODE` mode 2 succeeds, `ACTION_DISK_INFO` reports the `CON\0` disk type the shell compares against, and the console file is named `CON`, so the shell runs its own read loop; the full medium-mode console (a raw tty with a line editor that emits the TAB Report sequences) is engaged on demand the first time a reader asks for medium mode, giving the V47 shell working command history and TAB completion, while a program or shell that never uses medium mode keeps the host tty's cooked line editing; `--no-medium-mode` (`dos.medium_mode=off`) answers `SetMode(2)` as unsupported so the shell falls back to the cooked console and the reported disk type is a plain 0
+* pressing Ctrl+C, Ctrl+D, Ctrl+E or Ctrl+F on the console now raises the matching Amiga break signal (`SIGBREAKF_CTRL_C/D/E/F`) on the reading process like a real con-handler, and `dos.library CheckSignal` returns and clears it; because a raw host tty turns Ctrl+C into SIGINT and Ctrl+D into end-of-input, the console takes over interactive input and runs its own line editor in every mode while `ctrl_signals` is on (the default), disabling `ISIG`/`IXON`; `--no-ctrl-signals` keeps the old behaviour where the host tty owns the input
+* the shell now runs a script through an internal `Execute` command: the 2.x-3.1.4 shells have no built-in `Execute` and look for an external `C:Execute` to run a script (a file with the `s` protection bit, named directly or via `execute`), so an internal one opens the script and points the calling shell's `cli_CurrentInput` at it -- pushing one newline in front so the 2.x-3.1 shells' line skip does not eat the script's first line -- and the shell reads and runs the script and restores its standard input at end of file; on 3.2 the shell registers its own built-in `Execute` and shadows this one, unchanged
+* the interactive shell now leaves its prompt loop after the built-in `endcli` (`EndShell`) fakes end-of-file by clearing `fh_End` of its console input handle: `FileHandle.getc` honors the cleared flag, so every character reader (`FGetC`/`FGetS`/`ReadItem`) sees it, and `run_command` no longer restores a cleared `fh_End`
+* `WaitForChar()` and `ACTION_WAIT_CHAR` now keep their timeout in microseconds throughout the handler API (RKRM Dos): the LVO path no longer converted it to seconds before calling the handler, so the direct packet path passed the microsecond `dp_Arg1` to `select()` as seconds (a 500000 us timeout blocked for days) and the packet transport put handler seconds on the wire as microseconds; the conversion to seconds happens only in `Terminal.wait_for_char`, where `select()` needs them
+* `OpenLibrary()` now accepts a name with neither a known library extension (`.library`, `.mui`, `.mcc`, `.mcp`) nor `.device`: Manx Aztec C 5.0a's `set`/`getenv` create a bare in-memory node named `environment`, which aborted the emulation with a `ValueError`; such a name is now skipped and falls back to the library default
+
+### tests
+
+* Added per-app fixtures that run original toolchains under vamos: the freely distributable VirusExecutor 2.31 scanner (with its `xvs.library` and `reqtools.library`, committed directly), the SAS/C 6.58 compiler/assembler/linker/make/debugger (restored from the encrypted blob) and the Manx Aztec C 5.0a toolchain (downloaded from the Aztec Museum), each with tests and a use case
+* Moved the CLI command tests under `test/cli` and the ARexx fixture and tests under `test/apps`, and moved the shell-seg tests onto the committed `test/shell-seg` binary and dropped the unused `test/volumes`
+* Added a test that the console converts the 8-bit `CSI` escape introducer to the 7-bit `ESC [` form (#166)
+
+### Contributors
+
+* Stefan Reinauer
 
 ## [0.10.1][12] (2026-12-02)
 
@@ -495,3 +521,4 @@
 [10]: https://github.com/cnvogelg/amitools/releases/tag/v0.9.1
 [11]: https://github.com/cnvogelg/amitools/releases/tag/v0.10.0
 [12]: https://github.com/cnvogelg/amitools/releases/tag/v0.10.1
+[13]: https://github.com/cnvogelg/amitools/releases/tag/v0.10.2
