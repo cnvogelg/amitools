@@ -35,10 +35,10 @@ class RomSplitter:
                 self.remus_rom = rom
                 self.print_rom(out, show_entries)
 
-    def find_rom(self, rom_path):
+    def find_rom(self, rom_path, rom_key_file=None):
         """load ROM and try to find a matching dat file.
         Returns True if ROM was matched"""
-        self.rom_data = kickrom.Loader.load(rom_path)
+        self.rom_data = kickrom.Loader.load(rom_path, rom_key_file)
         # get check sum
         kh = kickrom.KickRomAccess(self.rom_data)
         if kh.is_kick_rom():

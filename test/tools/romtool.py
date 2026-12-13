@@ -251,6 +251,31 @@ def romtool_split_build_byte_exact_rom_test(toolrun, tmpdir):
     assert orig == new
 
 
+def romtool_rom_key_test(toolrun, tmpdir):
+    # the global -k/--rom-key option has to be used to decrypt ROMs
+    rom = "roms/amiga-os-310-a500.rom"
+    key = "roms/rom.key"
+    toolrun.skip_if_data_file_not_available(rom)
+    toolrun.skip_if_data_file_not_available(key)
+
+    # copy the encrypted ROM and give it a wrong neighbouring rom.key
+    enc_rom = str(tmpdir / "enc.rom")
+    with open(rom, "rb") as fh:
+        data = fh.read()
+    with open(enc_rom, "wb") as fh:
+        fh.write(data)
+    with open(str(tmpdir / "rom.key"), "wb") as fh:
+        fh.write(b"\x00" * 16)
+
+    # the wrong key makes the split database lookup fail
+    ret, _, _ = toolrun.run("romtool", "query", enc_rom)
+    assert ret == 100
+
+    # -k points at the real key -> the lookup succeeds
+    out = toolrun.run_checked("romtool", "-k", key, "query", enc_rom)
+    assert out[0].startswith("rom @f80000")
+
+
 def romtool_combine_test(toolrun, tmpdir):
     rom = "amiga-os-310-cd32.rom"
     ext = "amiga-os-310-cd32-ext.rom"

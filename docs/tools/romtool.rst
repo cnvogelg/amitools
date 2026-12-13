@@ -40,8 +40,8 @@ the sub command switch:
 
 * ``-v`` be verbose and show processing steps of the tool
 * ``-q`` be really quiet and do not print error messages
-* ``-k rom.key`` if you want to decrypt encrypted ROMs you have to specify the
-  ``rom.key`` file.
+* ``-k <rom.key>`` path to a ``rom.key`` file used to decrypt encrypted ROMs. By
+  default a file named ``rom.key`` next to the ROM image is used.
 
 *************
 Inspect a ROM

@@ -28,7 +28,7 @@ def do_list_cmd(args):
 def do_query_cmd(args):
     ri = args.rom_image
     rs = rom.RomSplitter()
-    if not rs.find_rom(ri):
+    if not rs.find_rom(ri, args.rom_key):
         print(ri, "not found in split database!")
         return 100
     else:
@@ -44,7 +44,7 @@ def do_query_cmd(args):
 def do_split_cmd(args):
     ri = args.rom_image
     rs = rom.RomSplitter()
-    rom_img = rs.find_rom(ri)
+    rom_img = rs.find_rom(ri, args.rom_key)
     if rom_img is None:
         logging.error("'%s' was not found in split database!", ri)
         return 100
@@ -227,10 +227,10 @@ def do_diff_cmd(args):
     # load ROMs
     img_a = args.image_a
     logging.info("loading ROM A from '%s'", img_a)
-    rom_a = rom.Loader.load(img_a)
+    rom_a = rom.Loader.load(img_a, args.rom_key)
     img_b = args.image_b
     logging.info("loading ROM B from '%s'", img_b)
-    rom_b = rom.Loader.load(img_b)
+    rom_b = rom.Loader.load(img_b, args.rom_key)
     # check sizes
     size_a = len(rom_a)
     size_b = len(rom_b)
@@ -257,7 +257,7 @@ def do_diff_cmd(args):
 def do_dump_cmd(args):
     img = args.image
     logging.info("loading ROM from '%s'", img)
-    rom_img = rom.Loader.load(img)
+    rom_img = rom.Loader.load(img, args.rom_key)
     base_addr = 0
     if args.rom_addr:
         base_addr = int(args.rom_addr, 16)
@@ -275,7 +275,7 @@ def do_dump_cmd(args):
 def do_copy_cmd(args):
     in_img = args.in_image
     logging.info("loading ROM from '%s'", in_img)
-    rom_img = rom.Loader.load(in_img)
+    rom_img = rom.Loader.load(in_img, args.rom_key)
     kh = rom.KickRomAccess(rom_img)
     if args.fix_checksum:
         kh.make_writable()
@@ -289,7 +289,7 @@ def do_copy_cmd(args):
 
 def do_info_cmd(args):
     img = args.image
-    rom_img = rom.Loader.load(img)
+    rom_img = rom.Loader.load(img, args.rom_key)
     kh = rom.KickRomAccess(rom_img)
     checks = [
         ("size", kh.check_size()),
@@ -320,7 +320,7 @@ def do_info_cmd(args):
 def do_patch_cmd(args):
     img = args.image
     logging.info("loading ROM from '%s'", img)
-    rom_img = rom.Loader.load(img)
+    rom_img = rom.Loader.load(img, args.rom_key)
     # is kick?
     kh = rom.KickRomAccess(rom_img)
     is_kick = kh.is_kick_rom()
@@ -370,11 +370,11 @@ def do_combine_cmd(args):
     # load kick rom
     kick_img = args.kick_rom
     logging.info("loading Kick ROM from '%s'", kick_img)
-    kick_rom = rom.Loader.load(kick_img)
+    kick_rom = rom.Loader.load(kick_img, args.rom_key)
     # load ext rom
     ext_img = args.ext_rom
     logging.info("loading Ext ROM from '%s'", ext_img)
-    ext_rom = rom.Loader.load(ext_img)
+    ext_rom = rom.Loader.load(ext_img, args.rom_key)
     # check kick
     logging.info("validating Kick ROM")
     ka = rom.KickRomAccess(kick_rom)
@@ -414,7 +414,7 @@ def do_scan_cmd(args):
     # load rom
     img = args.image
     logging.info("loading ROM from '%s'", img)
-    rom_img = rom.Loader.load(img)
+    rom_img = rom.Loader.load(img, args.rom_key)
     # scan
     base_addr = args.rom_addr
     if base_addr is not None:
@@ -739,8 +739,9 @@ def parse_args(args=None):
     parser.add_argument(
         "-k",
         "--rom-key",
-        default="rom.key",
-        help="the path of a rom.key file if you want to process crypted ROMs",
+        default=None,
+        help="the path of a rom.key file if you want to process crypted ROMs "
+        "(default: a rom.key next to the ROM image)",
     )
     add_logging_options(parser)
 
