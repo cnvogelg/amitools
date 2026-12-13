@@ -10,6 +10,10 @@ class ExecLibCtx(LibCtx):
         self.cpu_type = machine.get_cpu_type()
         self.cpu_name = machine.get_cpu_name()
         self.ram_size = self.mem.get_ram_size_bytes()
+        # ex_MaxLocMem reports every RAM region: low RAM plus optional hi RAM
+        self.max_loc_mem = self.ram_size
+        if machine.has_hiram():
+            self.max_loc_mem += machine.get_hiram_total()
         self.label_mgr = machine.get_label_mgr()
         self.seg_loader = seg_loader
         self.path_mgr = path_mgr

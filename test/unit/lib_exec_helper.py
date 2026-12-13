@@ -13,11 +13,14 @@ from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.mem import MemoryAlloc
 
 
-def make_exec_lib(mem=None):
+def make_exec_lib(mem=None, regions=None):
     """allocate an ``ExecLibrary`` (lists initialised) in mock memory."""
     if mem is None:
         mem = MockMemory()
-    alloc = MemoryAlloc(mem, addr=0x1000, alignment=8)
+    if regions is None:
+        alloc = MemoryAlloc(mem, addr=0x1000, alignment=8)
+    else:
+        alloc = MemoryAlloc(mem, regions=regions, alignment=8)
     struct = alloc.alloc_astruct(ExecLibraryStruct, label="ExecLibrary")
     el = ExecLibrary(mem, struct.addr)
     el.new()

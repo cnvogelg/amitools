@@ -87,7 +87,7 @@ class ExecLibrary(
         elif ctx.cpu_name == "68040":
             attn_flags = 127
         self.exec_lib.attn_flags.val = attn_flags
-        self.exec_lib.max_loc_mem.val = ctx.ram_size
+        self.exec_lib.max_loc_mem.val = ctx.max_loc_mem
         # Nominal PAL timing; the E-clock counter uses host monotonic time.
         self.exec_lib.VBlankFrequency.val = 50
         self.exec_lib.PowerSupplyFrequency.val = 50

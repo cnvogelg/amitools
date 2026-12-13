@@ -6,6 +6,8 @@ from amitools.vamos.libstructs import (
     MemListStruct,
     NodeType,
 )
+from amitools.vamos.machine.regs import REG_A1, REG_A7, REG_D0, REG_D1
+from amitools.vamos.machine.mock import MockMemory, MultiMockMemory
 from lib_exec_helper import ExecHost, make_exec_lib
 
 from types import SimpleNamespace
@@ -20,6 +22,16 @@ class Host(ExecHost, MemoryMixin):
 
 def _host():
     mem, alloc, el = make_exec_lib()
+    return Host(mem, alloc, el)
+
+
+def _multi_region_host():
+    mem = MultiMockMemory()
+    mem.add(MockMemory(size_kib=16, base_addr=0x1000))  # 0x1000..0x5000
+    mem.add(MockMemory(size_kib=16, base_addr=0x40000000))  # 0x40000000..
+    mem, alloc, el = make_exec_lib(
+        mem, regions=[(0x1000, 0x4000), (0x40000000, 0x4000)]
+    )
     return Host(mem, alloc, el)
 
 
@@ -109,3 +121,84 @@ def exec_cache_test():
     assert host.CachePreDMA(host.ctx, 0x2000, 0x100, 0) == 0x2000
     assert host.CachePostDMA(host.ctx, 0x2000, 0x100, 0) == 0x2000
     assert host.CacheClearE(host.ctx, 0x2000, 0x100, 3) is None
+
+
+# --- hi RAM ---
+
+
+def exec_avail_mem_hiram_test():
+    host = _multi_region_host()
+    cpu = host.ctx.cpu
+    total = host.alloc.total()
+    assert total == 0x8000  # both regions
+    cpu.w_reg(REG_D1, 0)
+    assert host.AvailMem(host.ctx) == host.alloc.available()
+    cpu.w_reg(REG_D1, 1 << 17)  # MEMF_LARGEST
+    assert host.AvailMem(host.ctx) == host.alloc.largest_chunk()
+    cpu.w_reg(REG_D1, 1 << 19)  # MEMF_TOTAL
+    assert host.AvailMem(host.ctx) == total
+    cpu.w_reg(REG_D1, 2)  # MEMF_CHIP -> none
+    assert host.AvailMem(host.ctx) == 0
+
+
+def exec_type_of_mem_hiram_test():
+    host = _multi_region_host()
+    cpu = host.ctx.cpu
+    cpu.w_reg(REG_A1, 0x2000)
+    assert host.TypeOfMem(host.ctx) == 5  # low RAM
+    cpu.w_reg(REG_A1, 0x40000000)
+    assert host.TypeOfMem(host.ctx) == 5  # hi RAM
+    cpu.w_reg(REG_A1, 0x5000)  # gap between the regions
+    assert host.TypeOfMem(host.ctx) == 0
+
+
+def exec_alloc_mem_hiram_test():
+    host = _multi_region_host()
+    cpu = host.ctx.cpu
+    # get_callee_pc() reads the return address from the stack pointer
+    cpu.w_reg(REG_A7, 0x2000)
+    # exhaust low RAM; the allocator then serves hi RAM
+    last = 0
+    while True:
+        cpu.w_reg(REG_D0, 0x100)
+        cpu.w_reg(REG_D1, 1)  # MEMF_PUBLIC
+        addr = host.AllocMem(host.ctx)
+        if addr == 0:
+            break
+        last = addr
+        if addr >= 0x40000000:
+            break
+    assert last >= 0x40000000
+    # and TypeOfMem agrees that the block is public/fast memory
+    cpu.w_reg(REG_A1, last)
+    assert host.TypeOfMem(host.ctx) == 5
+
+
+def exec_max_loc_mem_hiram_test():
+    from amitools.vamos.lib.lexec.ExecLibCtx import ExecLibCtx
+    from amitools.vamos.machine import Machine
+    from amitools.vamos.mem import MemoryAlloc
+
+    machine = Machine.from_name("68020", 1024, hiram_size=64)
+    try:
+        alloc = MemoryAlloc.for_machine(machine)
+        ctx = ExecLibCtx(machine, alloc, None, None, None, None)
+        assert ctx.ram_size == 1024 * 1024
+        # ex_MaxLocMem reports low RAM plus hi RAM
+        assert ctx.max_loc_mem == 1024 * 1024 + 64 * 1024
+    finally:
+        machine.cleanup()
+
+
+def exec_max_loc_mem_low_only_test():
+    from amitools.vamos.lib.lexec.ExecLibCtx import ExecLibCtx
+    from amitools.vamos.machine import Machine
+    from amitools.vamos.mem import MemoryAlloc
+
+    machine = Machine.from_name("68000", 1024)
+    try:
+        alloc = MemoryAlloc.for_machine(machine)
+        ctx = ExecLibCtx(machine, alloc, None, None, None, None)
+        assert ctx.max_loc_mem == 1024 * 1024
+    finally:
+        machine.cleanup()
