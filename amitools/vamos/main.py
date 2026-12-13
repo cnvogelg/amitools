@@ -14,7 +14,7 @@ from .libmgr import SetupLibManager
 from .schedule import Scheduler
 from .profiler import MainProfiler
 from .mode import ModeContext, ModeSetup, ProcArgs
-from .disk import DiskSession
+from .disk import DiskSession, DiskController
 
 RET_CODE_CONFIG_ERROR = 1000
 
@@ -241,6 +241,11 @@ def main(
             get_dos_impl=lambda: getattr(slm, "dos_impl", None),
             get_dos_ctx=lambda: slm.dos_ctx,
         )
+        # the runtime floppy controller drives the trackdisk.device units
+        disk_ctrl = DiskController(
+            disk_session,
+            get_dos_impl=lambda: getattr(slm, "dos_impl", None),
+        )
         cmd_mgr = CommandManager(
             machine,
             slm.alloc,
@@ -248,6 +253,7 @@ def main(
             proxies=slm.get_lib_proxy_mgr(),
             mount=mount_ctrl,
             assign=assign_ctrl,
+            disk=disk_ctrl,
         )
         slm.seg_loader.set_command_manager(cmd_mgr)
 
@@ -267,9 +273,12 @@ def main(
         # free the command stubs and traps while exec/dos are still alive
         slm.add_pre_shutdown_callback(lambda lib_mgr: cmd_mgr.shutdown())
 
+        # trackdisk.device is always the real device (its units exist, empty);
+        # scsi.device is only installed when --disk configured units. The real
+        # trackdisk.device is required for a runtime `vamos insert` to reach a
+        # unit that had no --floppy at startup.
+        disk_session.install_devices(slm)
         if disk_session.has_units():
-            disk_session.install_devices(slm)
-
             # publish the RDB partitions before the native handler transports
             # start, so a native volume whose mount name matches its partition
             # adopts that node instead of creating a duplicate (HANDLER.md 24c)

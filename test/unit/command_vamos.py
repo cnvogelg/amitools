@@ -3,6 +3,7 @@
 from amitools.vamos.cmdcore.version import get_amitools_version
 from amitools.vamos.command import get_command_dir
 from amitools.vamos.command.vamos import main, split_specs
+from amitools.vamos.disk import DiskControlError
 from amitools.vamos.path import PathControlError
 
 
@@ -274,3 +275,114 @@ def command_vamos_unassign_error_test():
     assert ret != 0
     assert ctx.stderr.lines == ["vamos: 'c' is an auto-assign (use '?auto')"]
 
+
+# ----- insert / eject -----
+
+
+class _FakeDiskCtrl:
+    def __init__(self):
+        self.inserted = []
+        self.ejected = []
+        self.error = None
+        self.warnings = []
+        self.units = []
+
+    def insert(self, spec):
+        if self.error is not None:
+            raise DiskControlError(self.error)
+        self.inserted.append(spec)
+        return 0
+
+    def eject(self, name, force=False):
+        if self.error is not None:
+            raise DiskControlError(self.error)
+        self.ejected.append((name, force))
+        return self.warnings
+
+    def list_units(self):
+        return self.units
+
+
+def command_vamos_insert_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    assert main(ctx, "insert df0:/host/boot.adf", "vamos") == 0
+    assert ctx.disk.inserted == ["df0:/host/boot.adf"]
+    assert ctx.stderr.lines == []
+
+
+def command_vamos_insert_quoted_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    assert main(ctx, 'insert "df0:/host/path with space.adf"', "vamos") == 0
+    assert ctx.disk.inserted == ["df0:/host/path with space.adf"]
+
+
+def command_vamos_insert_error_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.error = "can't insert into DF0: no such image"
+    ret = main(ctx, "insert df0:/nope.adf", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: can't insert into DF0: no such image"]
+
+
+def command_vamos_insert_list_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.units = [(0, "DF0", "/host/boot.adf"), (1, "DF1", None)]
+    assert main(ctx, "insert\n", "vamos") == 0
+    assert ctx.stdout.lines == ["DF0:/host/boot.adf", "DF1:<empty>"]
+
+
+def command_vamos_insert_unavailable_test():
+    ctx = _Ctx()
+    ret = main(ctx, "insert df0:/x.adf", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: insert is not available"]
+
+
+def command_vamos_eject_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    assert main(ctx, "eject df0:", "vamos") == 0
+    assert ctx.disk.ejected == [("df0", False)]
+
+
+def command_vamos_eject_force_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    assert main(ctx, "eject df0:?force", "vamos") == 0
+    assert ctx.disk.ejected == [("df0", True)]
+
+
+def command_vamos_eject_warning_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.warnings = ["eject: DF0 is in use (lock 'DF0:sub')"]
+    assert main(ctx, "eject df0:", "vamos") == 0
+    assert ctx.stderr.lines == ["vamos: eject: DF0 is in use (lock 'DF0:sub')"]
+
+
+def command_vamos_eject_error_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.error = "no disk in DF0"
+    ret = main(ctx, "eject df0:", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: no disk in DF0"]
+
+
+def command_vamos_eject_list_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.units = [(0, "DF0", None)]
+    assert main(ctx, "eject\n", "vamos") == 0
+    assert ctx.stdout.lines == ["DF0:<empty>"]
+
+
+def command_vamos_eject_unavailable_test():
+    ctx = _Ctx()
+    ret = main(ctx, "eject df0:", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: eject is not available"]

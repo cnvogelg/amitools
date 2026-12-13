@@ -13,11 +13,14 @@ from .backend import (
     open_disk_backend,
 )
 from .session import DiskSession
+from .control import DiskControlError, DiskController
 from .spec import DiskSpec
 from .locking import PartitionFileLock
 
 __all__ = [
     "BlockBackend",
+    "DiskControlError",
+    "DiskController",
     "DiskImage",
     "DiskPartition",
     "DiskSession",
