@@ -54,19 +54,22 @@ def check_log(chn, records):
         (
             chn,
             lvl,
-            "R(2): 00000300: 0000        JUMP  [@00000300 +00000000 fake.library] -32  [5]+2",
+            "R(2): 00000300: 0000        JUMP  [@00000300 +00000000 fake.library] -32 "
+            " [5]+2",
         ),
         (
             chn,
             lvl,
-            "R(2): 00000320: 0000      Struct  [@00000300 +00000020 fake.library] Library+0 "
+            "R(2): 00000320: 0000      Struct  [@00000300 +00000020 fake.library]"
+            " Library+0 "
             "= "
             "lib_Node.ln_Succ(Node*)+0",
         ),
         (
             chn,
             lvl,
-            "R(2): 000003dc: 0000        JUMP  [@000003ac +00000030 vamostest.library] -36  "
+            "R(2): 000003dc: 0000        JUMP  [@000003ac +00000030 vamostest.library]"
+            " -36  "
             "[6]  PrintString( str/a0 )",
         ),
         (
@@ -138,7 +141,11 @@ def trace_mgr_int_block_test(caplog):
     tm.trace_int_block("R", 0x100, 0x20)
     lvl = logging.INFO
     assert caplog.record_tuples == [
-        ("mem_int", lvl, "R(B): 00000100: +00000020           [@00000100 +00000000 range] ")
+        (
+            "mem_int",
+            lvl,
+            "R(B): 00000100: +00000020           [@00000100 +00000000 range] ",
+        )
     ]
 
 
@@ -157,19 +164,20 @@ def trace_mgr_code_line_test(caplog):
         (
             "instr",
             lvl,
-            "@00000100 +00000000 range                 00000100    nop                   "
-            "",
+            "@00000100 +00000000 range                 00000100    nop                 "
+            "  ",
         ),
         (
             "instr",
             lvl,
-            "@00000300 +00000000 fake.library(-32)     00000300    nop                   "
-            "",
+            "@00000300 +00000000 fake.library(-32)     00000300    nop                 "
+            "  ",
         ),
         (
             "instr",
             lvl,
-            "@000003ac +00000030 vamostest.library(-36)  000003dc    nop                   "
+            "@000003ac +00000030 vamostest.library(-36)  000003dc    nop               "
+            "    "
             "; PrintString",
         ),
     ]
