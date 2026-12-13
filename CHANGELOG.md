@@ -4,6 +4,7 @@
 
 ### vamos
 
+* intuition sends `IDCMP_INTUITICKS`: about ten times a second the active window gets a tick if it asked for one, and no new tick until the last one is replied, as in Intuition; ticks run in the display-independent event loop of an interactive backend (SDL), not in a headless or PNG run. For this vamos now tracks the active window: `WFLG_ACTIVATE`, the `WA_Activate` tag (which `OpenWindowTagList()` used to ignore), `ActivateWindow()` and a click into a window activate it, `WFLG_WINDOWACTIVE` follows it, and `IDCMP_ACTIVEWINDOW`/`IDCMP_INACTIVEWINDOW` are sent to windows that ask for them. Every IntuiMessage now carries the system time in `Seconds`/`Micros`
 * added an optional 32-bit high RAM ("hi RAM") block, exposing machine68k's himem region: the `machine` section gains `hiram_size` (KiB, default 0) and `hiram_base` (default `0x40000000`) with the `--hiram-size`/`--hiram-base` switches and a combined `-m KIB+HIKIB` notation; the block requires a 68020 or later, is published as a second Fast RAM `MemHeader` (`"vamos hi RAM"`) so the guest allocates low RAM first, reports the combined total in `ex_MaxLocMem`, and is rejected with a clear error when it is misaligned, overlaps low RAM or a fixed hardware range, or exceeds 1 GiB
 * vamos now requires `machine68k >= 0.5.3`, the release that added the hi RAM block: the machine backend checks for the himem API and refuses to start with an older binding (rather than silently ignoring a configured hi RAM block), and the remote backend likewise requires `rmachine68k >= 0.2.0`
 
