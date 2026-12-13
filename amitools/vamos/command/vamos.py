@@ -1,11 +1,11 @@
 """The internal ``vamos`` command.
 
 Controls and inspects a running vamos from the Amiga shell: it mounts and
-unmounts volumes, adds/removes assigns and inserts/ejects floppy images at run
-time, next to the original ``version`` subcommand. The heavy lifting lives in
-:mod:`amitools.vamos.path.control` and :mod:`amitools.vamos.disk.control`; the
-controllers are exposed on the command context as ``ctx.mount`` / ``ctx.assign``
-/ ``ctx.disk``.
+unmounts volumes, adds/removes assigns, inserts/ejects floppy images and
+attaches/detaches disk images at run time, next to the original ``version``
+subcommand. The heavy lifting lives in :mod:`amitools.vamos.path.control` and
+:mod:`amitools.vamos.disk.control`; the controllers are exposed on the command
+context as ``ctx.mount`` / ``ctx.assign`` / ``ctx.disk``.
 """
 
 from amitools.vamos.cmdcore.version import get_amitools_version
@@ -23,6 +23,8 @@ USAGE = [
     "  unassign <name>[:?auto]        remove an assign",
     "  insert <unit>:<image>?<opts>   insert a floppy image (list when none)",
     "  eject <unit>[:?force]          eject a floppy (list when no unit)",
+    "  attach <image>?<opts>          attach a disk image (list when no spec)",
+    "  detach <unit|name>[:?force]    detach a disk image (list when no arg)",
 ]
 
 
@@ -196,6 +198,49 @@ def _list_units(ctx, ctrl):
     return 0
 
 
+def _attach(ctx, args):
+    ctrl = getattr(ctx, "disk", None)
+    if ctrl is None:
+        ctx.stderr.writeln("vamos: attach is not available")
+        return 1
+    if not args:
+        return _list_scsi_units(ctx, ctrl)
+    spec = " ".join(args)
+    try:
+        ctrl.attach(spec)
+    except DiskControlError as e:
+        ctx.stderr.writeln("vamos: %s" % e)
+        return 1
+    return 0
+
+
+def _detach(ctx, args):
+    ctrl = getattr(ctx, "disk", None)
+    if ctrl is None:
+        ctx.stderr.writeln("vamos: detach is not available")
+        return 1
+    if not args:
+        return _list_scsi_units(ctx, ctrl)
+    name, force = _parse_name_opt(args[0], "force")
+    try:
+        warnings = ctrl.detach(name, force=force)
+    except DiskControlError as e:
+        ctx.stderr.writeln("vamos: %s" % e)
+        return 1
+    for warning in warnings:
+        ctx.stderr.writeln("vamos: %s" % warning)
+    return 0
+
+
+def _list_scsi_units(ctx, ctrl):
+    for unit, names, image in ctrl.list_scsi_units():
+        line = "scsi%d:%s" % (unit, image if image else "<empty>")
+        if names:
+            line += " (%s)" % ",".join(names)
+        ctx.stdout.writeln(line)
+    return 0
+
+
 #: subcommand name -> handler(ctx, args) -> exit code
 SUBCOMMANDS = {
     "version": _version,
@@ -207,6 +252,8 @@ SUBCOMMANDS = {
     "unassign": _unassign,
     "insert": _insert,
     "eject": _eject,
+    "attach": _attach,
+    "detach": _detach,
 }
 
 

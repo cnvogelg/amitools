@@ -283,9 +283,12 @@ class _FakeDiskCtrl:
     def __init__(self):
         self.inserted = []
         self.ejected = []
+        self.attached = []
+        self.detached = []
         self.error = None
         self.warnings = []
         self.units = []
+        self.scsi_units = []
 
     def insert(self, spec):
         if self.error is not None:
@@ -301,6 +304,21 @@ class _FakeDiskCtrl:
 
     def list_units(self):
         return self.units
+
+    def attach(self, spec):
+        if self.error is not None:
+            raise DiskControlError(self.error)
+        self.attached.append(spec)
+        return 0
+
+    def detach(self, name, force=False):
+        if self.error is not None:
+            raise DiskControlError(self.error)
+        self.detached.append((name, force))
+        return self.warnings
+
+    def list_scsi_units(self):
+        return self.scsi_units
 
 
 def command_vamos_insert_test():
@@ -386,3 +404,93 @@ def command_vamos_eject_unavailable_test():
     ret = main(ctx, "eject df0:", "vamos")
     assert ret != 0
     assert ctx.stderr.lines == ["vamos: eject is not available"]
+
+
+# ----- attach / detach -----
+
+
+def command_vamos_attach_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    assert main(ctx, "attach /host/work.hdf?rw", "vamos") == 0
+    assert ctx.disk.attached == ["/host/work.hdf?rw"]
+    assert ctx.stderr.lines == []
+
+
+def command_vamos_attach_quoted_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    assert main(ctx, 'attach "/host/path with space/work.hdf"', "vamos") == 0
+    assert ctx.disk.attached == ["/host/path with space/work.hdf"]
+
+
+def command_vamos_attach_error_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.error = "can't attach '/nope.hdf': no such image"
+    ret = main(ctx, "attach /nope.hdf", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: can't attach '/nope.hdf': no such image"]
+
+
+def command_vamos_attach_list_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.scsi_units = [(0, ("DH0",), "/host/work.hdf"), (1, (), None)]
+    assert main(ctx, "attach\n", "vamos") == 0
+    assert ctx.stdout.lines == ["scsi0:/host/work.hdf (DH0)", "scsi1:<empty>"]
+
+
+def command_vamos_attach_unavailable_test():
+    ctx = _Ctx()
+    ret = main(ctx, "attach /host/work.hdf", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: attach is not available"]
+
+
+def command_vamos_detach_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    assert main(ctx, "detach 0", "vamos") == 0
+    assert ctx.disk.detached == [("0", False)]
+
+
+def command_vamos_detach_force_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    assert main(ctx, "detach DH0:?force", "vamos") == 0
+    assert ctx.disk.detached == [("DH0", True)]
+
+
+def command_vamos_detach_warning_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.warnings = ["detach: scsi.device unit 0 is in use (lock 'DH0:sub')"]
+    assert main(ctx, "detach 0", "vamos") == 0
+    assert ctx.stderr.lines == [
+        "vamos: detach: scsi.device unit 0 is in use (lock 'DH0:sub')"
+    ]
+
+
+def command_vamos_detach_error_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.error = "no disk in scsi.device unit 0"
+    ret = main(ctx, "detach 0", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: no disk in scsi.device unit 0"]
+
+
+def command_vamos_detach_list_test():
+    ctx = _Ctx()
+    ctx.disk = _FakeDiskCtrl()
+    ctx.disk.scsi_units = [(0, ("DH0",), "/host/work.hdf")]
+    assert main(ctx, "detach\n", "vamos") == 0
+    assert ctx.stdout.lines == ["scsi0:/host/work.hdf (DH0)"]
+
+
+def command_vamos_detach_unavailable_test():
+    ctx = _Ctx()
+    ret = main(ctx, "detach 0", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: detach is not available"]
