@@ -34,3 +34,13 @@ def lib_reg_get_all_names_test():
     all_names = lr.get_all_names()
     assert "dos.library" in all_names
     assert "exec.library" in all_names
+
+
+def lib_reg_remove_impl_test():
+    lr = get_reg()
+    lr.remove_lib_impl("dos.library")
+    assert lr.get_lib_impl("dos.library") is None
+    assert not lr.has_name("dos.library")
+    # exec is untouched, and removing an unknown name is a no-op
+    assert lr.get_lib_impl("exec.library") is ExecLibrary
+    lr.remove_lib_impl("does.not.exist")

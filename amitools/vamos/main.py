@@ -99,7 +99,11 @@ def main(
 
     # A disk session is a separate resource from host-directory volumes.
     # It stays empty unless at least one --disk option was supplied.
-    disk_session = DiskSession.from_config(mp.get_disk_dict())
+    try:
+        disk_session = DiskSession.from_config(mp.get_disk_dict())
+    except ValueError as exc:
+        log_main.error("disk setup failed: %s", exc)
+        return error_code
 
     # setup main profiler
     main_profiler = MainProfiler()

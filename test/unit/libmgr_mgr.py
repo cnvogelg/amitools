@@ -1,4 +1,5 @@
 import logging
+import pytest
 from amitools.vamos.log import log_libmgr, log_exec
 from amitools.vamos.libcore import LibCtx
 from amitools.vamos.libmgr import LibManager, LibMgrCfg, LibCfg
@@ -347,3 +348,30 @@ def libmgr_mgr_open_alib_libsc_mode_off_test(buildlibsc):
     lib_file = buildlibsc.make_lib("testsc")
     lib_name = "testsc.library"
     open_alib(lib_file, lib_name, ok=False, mode=LibCfg.CREATE_MODE_OFF)
+
+
+def libmgr_mgr_remove_impl_cls_test():
+    machine, alloc, mgr, sp, cfg = setup()
+    mgr.bootstrap_exec()
+    # dropping a registered impl makes the lib unavailable
+    mgr.remove_impl_cls("vamostest.library")
+    assert mgr.open_lib("vamostest.library") == 0
+    # removing an unknown impl is a no-op
+    mgr.remove_impl_cls("does.not.exist")
+    left = mgr.shutdown()
+    assert left == 0
+    assert alloc.is_all_free()
+
+
+def libmgr_mgr_remove_impl_cls_loaded_test():
+    machine, alloc, mgr, sp, cfg = setup()
+    mgr.bootstrap_exec()
+    base = mgr.open_lib("vamostest.library")
+    assert base > 0
+    # a loaded vlib keeps its impl, so it cannot be dropped anymore
+    with pytest.raises(RuntimeError):
+        mgr.remove_impl_cls("vamostest.library")
+    mgr.close_lib(base)
+    left = mgr.shutdown()
+    assert left == 0
+    assert alloc.is_all_free()

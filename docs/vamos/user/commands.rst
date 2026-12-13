@@ -148,8 +148,8 @@ assign`` lists the assigns, one ``NAME:path`` line per path, like the AmigaDOS
 ``Assign`` command.
 
 ``vamos insert`` and ``vamos eject`` drive the ``trackdisk.device`` units
-(``DF0:``..``DF3:``) at run time, at the block-device level rather than the
-volume level of ``mount`` / ``unmount``:
+(``DF0:``..``DF3:`` by default; see ``--num-floppy-drives``) at run time, at the
+block-device level rather than the volume level of ``mount`` / ``unmount``:
 
 .. code-block:: text
 
@@ -157,11 +157,11 @@ volume level of ``mount`` / ``unmount``:
     1.SYS:> vamos eject df0:
 
 ``vamos insert <unit>:<image>?<options>`` puts an ADF/ADZ/HDF image into a
-trackdisk unit. The unit is ``dfN`` or a bare ``N`` (``0``..``3``); the image
-takes the same ``?rw`` / ``?ro`` / ``?name=`` options as ``--floppy``. Every
-unit always exists, empty by default, so ``insert`` works even on a cold start
-with no ``--floppy``. The unit's ``DF<unit>:`` device node is published on the
-first insert.
+trackdisk unit. The unit is ``dfN`` or a bare ``N`` (``0`` up to the configured
+drive count minus one); the image takes the same ``?rw`` / ``?ro`` / ``?name=``
+options as ``--floppy``. Every unit always exists, empty by default, so
+``insert`` works even on a cold start with no ``--floppy``. The unit's
+``DF<unit>:`` device node is published on the first insert.
 
 ``vamos eject <unit>[:?force]`` removes the disk. Like the button on a real
 drive it always succeeds; if a guest still holds the disk, its next access

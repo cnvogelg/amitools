@@ -238,7 +238,22 @@ Floppies
     is configured, so a run with no ``--floppy`` still has empty ``DF0:``..
     ``DF3:`` drives to insert into; I/O on an empty drive reports the "no disk"
     error (``TDERR_NotSpecified``) and each insert/eject advances the unit's
-    ``TD_CHANGENUM`` counter.
+    ``TD_CHANGENUM`` counter. The number of drives is controlled by
+    ``--num-floppy-drives``.
+
+Floppy drives
+-------------
+
+``--num-floppy-drives N``
+    Set how many ``trackdisk.device`` floppy drives exist, ``0`` to ``4``
+    (default ``4``): ``DF0:`` up to ``DF<N-1>:``. ``--num-floppy-drives 0``
+    removes ``trackdisk.device`` entirely, so ``OpenDevice("trackdisk.device")``
+    fails and no ``DFx:`` unit exists. A ``--floppy`` image or ``vamos insert``
+    unit outside the configured range is an error.
+
+    .. code-block:: text
+
+        vamos --num-floppy-drives 2 -F wb.adf myprog
 
 Program and process
 -------------------
