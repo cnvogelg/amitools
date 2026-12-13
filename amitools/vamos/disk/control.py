@@ -1,11 +1,12 @@
 """Runtime floppy insert/eject control.
 
-:class:`DiskController` drives the ``trackdisk.device`` units (``DF0``..``DF3``)
-while vamos is running: ``insert`` swaps the image in a unit and ``eject``
-removes it, each advancing the unit's disk-change counter. The unit's DOS
-device node is published on the first insert, so a unit that had no ``--floppy``
-entry at startup still gets its ``DF<unit>:`` node. It is driven by the
-built-in ``vamos`` command and exposed on the command context as ``ctx.disk``.
+:class:`DiskController` drives the ``trackdisk.device`` units (``DF0`` and up,
+one per configured drive) while vamos is running: ``insert`` swaps the image in
+a unit and ``eject`` removes it, each advancing the unit's disk-change counter.
+The unit's DOS device node is published on the first insert, so a unit that had
+no ``--floppy`` entry at startup still gets its ``DF<unit>:`` node. It is driven
+by the built-in ``vamos`` command and exposed on the command context as
+``ctx.disk``.
 
 The live ``dos_impl`` only exists once the base libraries are open, so the
 controller resolves it lazily through the ``get_dos_impl`` callable passed by
@@ -15,7 +16,6 @@ controller resolves it lazily through the ``get_dos_impl`` callable passed by
 from amitools.vamos.log import log_disk
 
 from .backend import FLOPPY_DEVICE
-from .session import MAX_FLOPPY_UNIT
 
 
 class DiskControlError(Exception):
@@ -54,10 +54,10 @@ class DiskController:
     def insert(self, spec):
         """Insert an image into a trackdisk unit from a ``dfN:image`` spec.
 
-        The unit name is ``dfN``/``N`` (``0``..``3``); the image is the host
-        path, with the same ``?opts`` (``?rw``/``?ro``/``?name=``) a ``--floppy``
-        value accepts. Returns the unit number. Raises :class:`DiskControlError`
-        on failure, leaving the current disk in place.
+        The unit name is ``dfN``/``N`` (``0``..``num_floppy_drives-1``); the image
+        is the host path, with the same ``?opts`` (``?rw``/``?ro``/``?name=``) a
+        ``--floppy`` value accepts. Returns the unit number. Raises
+        :class:`DiskControlError` on failure, leaving the current disk in place.
         """
         unit, image = self._parse_unit_image(spec)
         try:
@@ -138,21 +138,19 @@ class DiskController:
 
     # ----- spec parsing -----
 
-    @staticmethod
-    def _parse_unit_image(spec):
+    def _parse_unit_image(self, spec):
         """split ``dfN:image`` into ``(unit, image)``"""
         text = str(spec)
         pos = text.find(":")
         if pos <= 0:
             raise DiskControlError("expected <unit>:<image>, got '%s'" % text)
-        unit = DiskController._parse_unit(text[:pos])
+        unit = self._parse_unit(text[:pos])
         image = text[pos + 1 :]
         if not image:
             raise DiskControlError("no image given for DF%d" % unit)
         return unit, image
 
-    @staticmethod
-    def _parse_unit(name):
+    def _parse_unit(self, name):
         """parse a unit name (``dfN``/``N``, optional trailing colon)"""
         text = str(name).strip()
         if text.endswith(":"):
@@ -163,10 +161,8 @@ class DiskController:
             unit = int(text)
         except ValueError:
             raise DiskControlError("invalid floppy unit '%s'" % name) from None
-        if unit < 0 or unit > MAX_FLOPPY_UNIT:
-            raise DiskControlError(
-                "floppy unit %d out of range (0..%d)" % (unit, MAX_FLOPPY_UNIT)
-            )
+        if unit < 0 or unit > self.session.max_floppy_unit():
+            raise DiskControlError(self.session.floppy_unit_error(unit))
         return unit
 
 

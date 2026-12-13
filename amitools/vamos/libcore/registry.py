@@ -5,6 +5,10 @@ class LibRegistry:
     def add_lib_impl(self, name, impl):
         self.impls[name] = impl
 
+    def remove_lib_impl(self, name):
+        """drop a registered library implementation (a no-op if absent)"""
+        self.impls.pop(name, None)
+
     def get_lib_impl(self, name):
         """search a library by name and return its class"""
         if name in self.impls:

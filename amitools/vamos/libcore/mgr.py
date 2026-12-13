@@ -82,6 +82,18 @@ class VLibManager(object):
             )
         self.lib_reg.add_lib_impl(name, impl_cls)
 
+    def remove_impl_cls(self, name):
+        """drop a registered impl so the lib is no longer available
+
+        Like :meth:`add_impl_cls` this only affects libs that have not been
+        loaded yet: a vlib already made keeps its impl until expunged.
+        """
+        if name in self.name_vlib:
+            raise RuntimeError(
+                "can't remove an impl for '%s': it is already loaded" % name
+            )
+        self.lib_reg.remove_lib_impl(name)
+
     def add_ctx(self, name, ctx):
         self.ctx_map[name] = ctx
         self._add_ctx_extra_attr(ctx)

@@ -38,6 +38,10 @@ class LibManager(object):
         """allow to add vlib impl classes"""
         self.vlib_mgr.add_impl_cls(name, impl_cls)
 
+    def remove_impl_cls(self, name):
+        """drop a vlib impl class so the lib is no longer available"""
+        self.vlib_mgr.remove_impl_cls(name)
+
     def get_vlib_by_addr(self, addr):
         """return associated vlib for a base lib address"""
         return self.vlib_mgr.get_vlib_by_addr(addr)

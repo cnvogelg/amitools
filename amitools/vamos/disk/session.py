@@ -9,7 +9,8 @@ from .spec import DiskSpec
 
 # the real Amiga has four floppy drives (DF0..DF3)
 MAX_FLOPPY_UNIT = 3
-FLOPPY_UNITS = tuple(range(MAX_FLOPPY_UNIT + 1))
+# the largest number of trackdisk drives that can be configured (DF0..DF3)
+MAX_FLOPPY_DRIVES = MAX_FLOPPY_UNIT + 1
 
 
 @dataclass
@@ -52,8 +53,8 @@ class _TrackdiskBackendProvider:
 
     Unlike a hard disk, a floppy drive exists whether or not it holds a disk,
     so ``get_backend(unit)`` returns an :class:`EmptyFloppy` for a valid but
-    empty unit and ``None`` only for a unit outside ``0..3``. The disk-change
-    counter is kept in the session so it survives a backend swap.
+    empty unit and ``None`` only for a unit outside the configured drives. The
+    disk-change counter is kept in the session so it survives a backend swap.
     """
 
     def __init__(self, session):
@@ -97,11 +98,13 @@ class DiskSession:
         debug=False,
         acknowledge_read_only_writes=False,
         acknowledge_unsupported_commands=False,
+        num_floppy_drives=MAX_FLOPPY_DRIVES,
     ):
         self.default_read_only = read_only
         self.debug = debug
         self.acknowledge_read_only_writes = acknowledge_read_only_writes
         self.acknowledge_unsupported_commands = acknowledge_unsupported_commands
+        self.num_floppy_drives = self._check_num_floppy_drives(num_floppy_drives)
         # keyed by (device, unit): each device has its own unit namespace
         self._units = {}
         # per-unit disk-change counter and the shared empty-drive backends
@@ -119,17 +122,52 @@ class DiskSession:
     @classmethod
     def from_config(cls, cfg, *, debug=False):
         if cfg is None:
-            disks, floppies = [], []
+            disks, floppies, num_floppy_drives = [], [], MAX_FLOPPY_DRIVES
         elif isinstance(cfg, dict):
             disks = cfg.get("disks") or []
             floppies = cfg.get("floppies") or []
+            num_floppy_drives = cfg.get("num_floppy_drives")
+            if num_floppy_drives is None:
+                num_floppy_drives = MAX_FLOPPY_DRIVES
         else:
             disks = getattr(cfg, "disks", None) or []
             floppies = getattr(cfg, "floppies", None) or []
-        session = cls(disks, read_only=True, debug=debug)
+            num_floppy_drives = getattr(cfg, "num_floppy_drives", None)
+            if num_floppy_drives is None:
+                num_floppy_drives = MAX_FLOPPY_DRIVES
+        session = cls(
+            disks,
+            read_only=True,
+            debug=debug,
+            num_floppy_drives=num_floppy_drives,
+        )
         for image in floppies:
             session.add_floppy(image)
         return session
+
+    @staticmethod
+    def _check_num_floppy_drives(num):
+        """validate the configured trackdisk drive count (``0..4``)"""
+        if isinstance(num, bool) or not isinstance(num, int):
+            raise ValueError(
+                "num_floppy_drives must be a number (0..%d)" % MAX_FLOPPY_DRIVES
+            )
+        if num < 0 or num > MAX_FLOPPY_DRIVES:
+            raise ValueError(
+                "num_floppy_drives %d out of range (0..%d)" % (num, MAX_FLOPPY_DRIVES)
+            )
+        return num
+
+    def max_floppy_unit(self):
+        """the highest usable trackdisk unit (``-1`` when no drives exist)"""
+        return self.num_floppy_drives - 1
+
+    def floppy_unit_error(self, unit):
+        """a user-facing message for a unit outside the configured drives"""
+        max_unit = self.max_floppy_unit()
+        if max_unit < 0:
+            return "no floppy drives configured"
+        return "floppy unit %d out of range (0..%d)" % (unit, max_unit)
 
     def _next_unit(self, device):
         unit = 0
@@ -140,10 +178,8 @@ class DiskSession:
     def _check_unit(self, device, unit):
         if unit < 0:
             raise ValueError("disk unit must not be negative")
-        if device == FLOPPY_DEVICE and unit > MAX_FLOPPY_UNIT:
-            raise ValueError(
-                "floppy unit %d out of range (0..%d)" % (unit, MAX_FLOPPY_UNIT)
-            )
+        if device == FLOPPY_DEVICE and unit > self.max_floppy_unit():
+            raise ValueError(self.floppy_unit_error(unit))
         if (device, unit) in self._units:
             raise ValueError("%s unit %d is already configured" % (device, unit))
 
@@ -211,8 +247,8 @@ class DiskSession:
     # ----- runtime floppy insert/eject -----
 
     def floppy_units(self):
-        """every valid trackdisk unit (``DF0``..``DF3``), present or not"""
-        return FLOPPY_UNITS
+        """every usable trackdisk unit (``DF0``..``DF<n-1>``), present or not"""
+        return tuple(range(self.num_floppy_drives))
 
     def has_floppy(self, unit):
         """is a disk inserted in the trackdisk unit?"""
@@ -232,11 +268,12 @@ class DiskSession:
     def get_trackdisk_backend(self, unit):
         """the backend of a floppy unit: the inserted disk or an empty drive
 
-        Returns ``None`` only for a unit outside ``0..3``; a valid but empty
-        unit yields a shared :class:`~amitools.vamos.disk.backend.EmptyFloppy`
-        so opening the unit succeeds and I/O reports "no disk".
+        Returns ``None`` only for a unit outside the configured drives
+        (``0..num_floppy_drives-1``); a valid but empty unit yields a shared
+        :class:`~amitools.vamos.disk.backend.EmptyFloppy` so opening the unit
+        succeeds and I/O reports "no disk".
         """
-        if unit < 0 or unit > MAX_FLOPPY_UNIT:
+        if unit < 0 or unit > self.max_floppy_unit():
             return None
         disk_unit = self._units.get((FLOPPY_DEVICE, unit))
         if disk_unit is not None:
@@ -298,14 +335,11 @@ class DiskSession:
         self._remove_floppy(unit)
         self.bump_change_num(unit)
 
-    @staticmethod
-    def _check_floppy_unit(unit):
+    def _check_floppy_unit(self, unit):
         if not isinstance(unit, int) or isinstance(unit, bool):
-            raise ValueError("floppy unit must be a number (0..%d)" % MAX_FLOPPY_UNIT)
-        if unit < 0 or unit > MAX_FLOPPY_UNIT:
-            raise ValueError(
-                "floppy unit %d out of range (0..%d)" % (unit, MAX_FLOPPY_UNIT)
-            )
+            raise ValueError("floppy unit must be a number")
+        if unit < 0 or unit > self.max_floppy_unit():
+            raise ValueError(self.floppy_unit_error(unit))
 
     def _remove_floppy(self, unit):
         disk_unit = self._units.pop((FLOPPY_DEVICE, unit), None)
@@ -357,9 +391,12 @@ class DiskSession:
         """Register this session's block devices with an initialized manager.
 
         ``scsi.device`` is only installed when it has units; ``trackdisk.device``
-        is always installed as the real floppy device, because its units exist
-        (empty) whether or not a disk is inserted and a runtime ``insert`` has
-        to reach it.
+        is installed as the real floppy device whenever at least one drive is
+        configured, because its units exist (empty) whether or not a disk is
+        inserted and a runtime ``insert`` has to reach it. With
+        ``num_floppy_drives == 0`` no trackdisk device is installed at all: the
+        default stub is removed so ``OpenDevice("trackdisk.device")`` fails and
+        no ``DFx:`` unit exists.
         """
         from amitools.vamos.lib.ScsiDevice import ScsiDevice
         from amitools.vamos.lib.TrackdiskDevice import TrackdiskDevice
@@ -377,13 +414,17 @@ class DiskSession:
                     acknowledge_unsupported_commands=self.acknowledge_unsupported_commands,
                 ),
             )
-        setup_lib_manager.lib_mgr.add_impl_cls(
-            FLOPPY_DEVICE,
-            lambda: TrackdiskDevice(
-                self.provider(FLOPPY_DEVICE),
-                debug=self.debug,
-            ),
-        )
+        if self.num_floppy_drives > 0:
+            setup_lib_manager.lib_mgr.add_impl_cls(
+                FLOPPY_DEVICE,
+                lambda: TrackdiskDevice(
+                    self.provider(FLOPPY_DEVICE),
+                    debug=self.debug,
+                ),
+            )
+        else:
+            # drop the default stub so the device is entirely absent
+            setup_lib_manager.lib_mgr.remove_impl_cls(FLOPPY_DEVICE)
         self._installed = True
 
     def _alloc_dos_env(self, alloc, source):

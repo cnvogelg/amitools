@@ -529,3 +529,49 @@ def command_internal_floppy_insert_cold_start_test(vrun, tmp_path):
     assert any("change=1" in line for line in stdout)
     assert stdout[-1].endswith("PROCESS 1 ENDING")
     assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_floppy_num_drives_zero_test(vrun, tmp_path):
+    """--num-floppy-drives 0 removes trackdisk.device entirely"""
+    from amitools.fs.DosType import DOS3
+
+    b = tmp_path / "b.adf"
+    _make_floppy(b, DOS3)
+    (tmp_path / "probe.py").write_text(FLOPPY_PROBE)
+
+    script = "probe\nvamos insert df0:%s\nendcli\n" % b
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        script,
+        resident_dir=str(tmp_path),
+        extra_vargs=["--num-floppy-drives", "0"],
+    )
+    # OpenDevice("trackdisk.device") fails: there is no device at all
+    assert any("open=fail" in line for line in stdout)
+    # and there is no DF0: unit to insert into
+    assert any("no floppy drives configured" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_floppy_num_drives_reduced_test(vrun, tmp_path):
+    """--num-floppy-drives 1 leaves only DF0:"""
+    from amitools.fs.DosType import DOS3
+
+    b = tmp_path / "b.adf"
+    _make_floppy(b, DOS3)
+    (tmp_path / "probe.py").write_text(FLOPPY_PROBE)
+
+    script = "vamos insert df1:%s\nvamos insert df0:%s\nprobe\nendcli\n" % (b, b)
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        script,
+        resident_dir=str(tmp_path),
+        extra_vargs=["--num-floppy-drives", "1"],
+    )
+    # DF1 does not exist when only one drive is configured ...
+    assert any("out of range (0..0)" in line for line in stdout)
+    # ... but DF0 does and the inserted disk is served
+    assert any("read=444f5303" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE

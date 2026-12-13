@@ -600,3 +600,72 @@ def disk_image_windows_lock_does_not_overlap_data_test(
     second.close()
     assert locks == {}
     assert image_path.stat().st_size == image_size
+
+
+def disk_session_num_floppy_drives_default_test():
+    session = DiskSession()
+    try:
+        assert session.num_floppy_drives == 4
+        assert session.floppy_units() == (0, 1, 2, 3)
+    finally:
+        session.close()
+
+
+def disk_session_num_floppy_drives_reduces_units_test(tmp_path):
+    adf = tmp_path / "floppy.adf"
+    _make_adf(adf)
+    session = DiskSession(num_floppy_drives=2)
+    try:
+        assert session.floppy_units() == (0, 1)
+        assert session.get_trackdisk_backend(1) is not None
+        # DF2 is outside the configured drives
+        assert session.get_trackdisk_backend(2) is None
+        assert session.get_backend(2, "trackdisk.device") is None
+        with pytest.raises(ValueError, match="out of range"):
+            session.insert_floppy(2, adf)
+        with pytest.raises(ValueError, match="out of range"):
+            session.add_floppy(str(adf) + "?unit=2")
+        # the configured units still work
+        assert session.insert_floppy(1, adf) == 1
+    finally:
+        session.close()
+
+
+def disk_session_num_floppy_drives_zero_test(tmp_path):
+    adf = tmp_path / "floppy.adf"
+    _make_adf(adf)
+    session = DiskSession(num_floppy_drives=0)
+    try:
+        assert session.num_floppy_drives == 0
+        assert session.floppy_units() == ()
+        assert session.get_trackdisk_backend(0) is None
+        with pytest.raises(ValueError, match="no floppy drives"):
+            session.add_floppy(adf)
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("num", [-1, 5, True, "2"])
+def test_disk_session_num_floppy_drives_invalid(num):
+    with pytest.raises(ValueError):
+        DiskSession(num_floppy_drives=num)
+
+
+def test_disk_session_from_config_num_floppy_drives():
+    session = DiskSession.from_config({"num_floppy_drives": 2})
+    try:
+        assert session.num_floppy_drives == 2
+        assert session.floppy_units() == (0, 1)
+    finally:
+        session.close()
+    # a missing key keeps the default of four drives
+    session = DiskSession.from_config({"disks": [], "floppies": []})
+    try:
+        assert session.num_floppy_drives == 4
+    finally:
+        session.close()
+    session = DiskSession.from_config(None)
+    try:
+        assert session.num_floppy_drives == 4
+    finally:
+        session.close()

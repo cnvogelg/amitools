@@ -245,3 +245,36 @@ def disk_control_no_dos_impl_test(tmp_path):
         assert ctrl.eject("df0") == []
     finally:
         session.close()
+
+
+def disk_control_num_floppy_drives_limits_units_test(tmp_path):
+    adf = tmp_path / "boot.adf"
+    _make_adf(adf)
+    session = DiskSession(num_floppy_drives=2)
+    ctrl = DiskController(session)
+    try:
+        assert ctrl.list_units() == [(0, "DF0", None), (1, "DF1", None)]
+        # DF2/DF3 do not exist when only two drives are configured
+        with pytest.raises(DiskControlError):
+            ctrl.insert("df2:" + str(adf))
+        with pytest.raises(DiskControlError):
+            ctrl.eject("df3")
+        # the configured drives still work
+        assert ctrl.insert("df1:" + str(adf)) == 1
+    finally:
+        session.close()
+
+
+def disk_control_num_floppy_drives_zero_test(tmp_path):
+    adf = tmp_path / "boot.adf"
+    _make_adf(adf)
+    session = DiskSession(num_floppy_drives=0)
+    ctrl = DiskController(session)
+    try:
+        assert ctrl.list_units() == []
+        with pytest.raises(DiskControlError):
+            ctrl.insert("df0:" + str(adf))
+        with pytest.raises(DiskControlError):
+            ctrl.eject("df0")
+    finally:
+        session.close()
