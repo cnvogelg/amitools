@@ -1,8 +1,14 @@
 from amitools.vamos.log import log_machine
 
+# default base of the optional 32-bit high RAM block ("hi RAM"). Zorro III RAM
+# on real machines sits above the 24-bit space, conventionally at 0x40000000.
+DEFAULT_HIRAM_BASE = 0x40000000
+
 
 class Backend:
-    def create_machine(self, cpu_name, ram_size_kib):
+    def create_machine(
+        self, cpu_name, ram_size_kib, hiram_size_kib=0, hiram_base=DEFAULT_HIRAM_BASE
+    ):
         raise NotImplementedError("implement in derived class")
 
     @classmethod
@@ -26,15 +32,27 @@ class Backend:
 
 
 class Machine68kBackend:
-    def create_machine(self, cpu_name="68000", ram_size_kib=1024):
+    def create_machine(
+        self,
+        cpu_name="68000",
+        ram_size_kib=1024,
+        hiram_size_kib=0,
+        hiram_base=DEFAULT_HIRAM_BASE,
+    ):
         try:
             import machine68k
 
             cpu_type = machine68k.cpu_type_from_str(cpu_name)
             log_machine.info(
-                "create machine68k with cpu_type=%s ram_size=%d", cpu_type, ram_size_kib
+                "create machine68k with cpu_type=%s ram_size=%d hiram=%d@0x%08x",
+                cpu_type,
+                ram_size_kib,
+                hiram_size_kib,
+                hiram_base,
             )
-            return machine68k.Machine(cpu_type, ram_size_kib)
+            return machine68k.Machine(
+                cpu_type, ram_size_kib, hiram_size_kib, hiram_base
+            )
         except ImportError:
             log_machine.info(
                 "can't create machine68k. please install package 'machine68k' first!"
@@ -47,7 +65,13 @@ class RMachine68kBackend:
         self.host = host
         self.port = port
 
-    def create_machine(self, cpu_name="68000", ram_size_kib=1024):
+    def create_machine(
+        self,
+        cpu_name="68000",
+        ram_size_kib=1024,
+        hiram_size_kib=0,
+        hiram_base=DEFAULT_HIRAM_BASE,
+    ):
         try:
             import rmachine68k
 
@@ -65,11 +89,19 @@ class RMachine68kBackend:
                 )
                 return None
             log_machine.info(
-                "create rmachine68k with cpu_type=%s ram_size=%d",
+                "create rmachine68k with cpu_type=%s ram_size=%d hiram=%d@0x%08x",
                 cpu_name,
                 ram_size_kib,
+                hiram_size_kib,
+                hiram_base,
             )
-            return rmachine68k.create_machine(client, cpu_name, ram_size_kib)
+            return rmachine68k.create_machine(
+                client,
+                cpu_name,
+                ram_size_kib,
+                himem_size_kib=hiram_size_kib,
+                himem_base=hiram_base,
+            )
         except ImportError:
             log_machine.info(
                 "can't create rmachine68k. please install package 'rmachine68k' first!"

@@ -1,10 +1,7 @@
 import argparse
 
 from ..cfgcore import Argument, Parser, Value, ValueDict
-
-# default base of the optional 32-bit high RAM block ("hi RAM"). Zorro III RAM
-# on real machines sits above the 24-bit space, conventionally at 0x40000000.
-DEFAULT_HIRAM_BASE = 0x40000000
+from ..machine.backend import DEFAULT_HIRAM_BASE
 
 
 def parse_ram_spec(value):
@@ -34,7 +31,9 @@ class RamSizeAction(argparse.Action):
         setattr(namespace, "ram_size", low)
         if hi is not None:
             if getattr(namespace, "hiram_size", None) is not None:
-                parser.error("hi RAM size given twice (use either -m KIB+HIKIB or --hiram-size)")
+                parser.error(
+                    "hi RAM size given twice (use either -m KIB+HIKIB or --hiram-size)"
+                )
             setattr(namespace, "hiram_size", hi)
 
 
@@ -43,7 +42,9 @@ class HiramSizeAction(argparse.Action):
 
     def __call__(self, parser, namespace, value, option_string=None):
         if getattr(namespace, "hiram_size", None) is not None:
-            parser.error("hi RAM size given twice (use either -m KIB+HIKIB or --hiram-size)")
+            parser.error(
+                "hi RAM size given twice (use either -m KIB+HIKIB or --hiram-size)"
+            )
         setattr(namespace, "hiram_size", value)
 
 
@@ -148,7 +149,8 @@ class MachineParser(Parser):
                     "--hiram-base",
                     action="store",
                     type=parse_addr,
-                    help="set high RAM base address, 64 KiB aligned (default 0x40000000)",
+                    help="set high RAM base address, 64 KiB aligned"
+                    " (default 0x40000000)",
                 ),
                 "hw_exc": Argument(
                     "-e",
