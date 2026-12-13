@@ -26,12 +26,17 @@ class CommandManager:
     registry and the per-path module cache.
     """
 
-    def __init__(self, machine, alloc, runner=None, proxies=None):
+    def __init__(
+        self, machine, alloc, runner=None, proxies=None, mount=None, assign=None
+    ):
         self.machine = machine
         self.alloc = alloc
         self.runner = runner
         # optional LibProxyManager used to expose exec/dos to commands
         self.proxies = proxies
+        # optional runtime path controllers exposed as ctx.mount / ctx.assign
+        self.mount = mount
+        self.assign = assign
         self.mem = machine.get_mem()
         self.traps = machine.get_traps()
         # name -> PyCommand
@@ -127,6 +132,8 @@ class CommandManager:
             dos_lib=dos_lib,
             out_fh=out_fh,
             err_fh=err_fh,
+            mount=self.mount,
+            assign=self.assign,
         )
 
     def _get_output_handles(self, dos_lib):

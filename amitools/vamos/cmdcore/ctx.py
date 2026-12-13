@@ -76,6 +76,8 @@ class CommandContext:
         dos_lib=None,
         out_fh=None,
         err_fh=None,
+        mount=None,
+        assign=None,
     ):
         self.machine = machine
         self.mem = machine.get_mem() if machine is not None else None
@@ -84,6 +86,10 @@ class CommandContext:
         self.exec = exec_lib
         self.dos = dos_lib
         self.name = cmd.name if cmd is not None else None
+        # optional runtime path controllers (built by main), exposed to the
+        # built-in vamos command as ctx.mount / ctx.assign
+        self.mount = mount
+        self.assign = assign
         self.stdout = CommandStream(dos_lib, out_fh, alloc, sys.stdout)
         # stderr falls back to the output handle when no separate error
         # handle exists (AmigaDOS normally has a single console)

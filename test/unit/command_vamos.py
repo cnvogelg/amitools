@@ -2,7 +2,8 @@
 
 from amitools.vamos.cmdcore.version import get_amitools_version
 from amitools.vamos.command import get_command_dir
-from amitools.vamos.command.vamos import main
+from amitools.vamos.command.vamos import main, split_specs
+from amitools.vamos.path import PathControlError
 
 
 class _Stream:
@@ -17,6 +18,53 @@ class _Ctx:
     def __init__(self):
         self.stdout = _Stream()
         self.stderr = _Stream()
+
+
+class _FakeVolumeCtrl:
+    def __init__(self):
+        self.mounted = []
+        self.unmounted = []
+        self.error = None
+        self.warnings = []
+        self.volumes = []
+
+    def mount(self, spec):
+        if self.error is not None:
+            raise PathControlError(self.error)
+        self.mounted.append(spec)
+        return spec
+
+    def unmount(self, name, force=False):
+        if self.error is not None:
+            raise PathControlError(self.error)
+        self.unmounted.append((name, force))
+        return self.warnings
+
+    def list_volumes(self):
+        return self.volumes
+
+
+class _FakeAssignCtrl:
+    def __init__(self):
+        self.assigned = []
+        self.unassigned = []
+        self.error = None
+        self.assigns = []
+
+    def assign(self, spec):
+        if self.error is not None:
+            raise PathControlError(self.error)
+        self.assigned.append(spec)
+        return spec
+
+    def unassign(self, name, allow_auto=False):
+        if self.error is not None:
+            raise PathControlError(self.error)
+        self.unassigned.append((name, allow_auto))
+        return True
+
+    def list_assigns(self):
+        return self.assigns
 
 
 def command_vamos_version_test():
@@ -62,3 +110,167 @@ def command_vamos_command_dir_test():
     assert os.path.isfile(os.path.join(d, "vamos.py"))
     # the package's own __init__.py is not published as a command
     assert os.path.isfile(os.path.join(d, "__init__.py"))
+
+
+# ----- quote-aware splitting -----
+
+
+def command_vamos_split_specs_test():
+    assert split_specs("") == []
+    assert split_specs("mount work:/a\n") == ["mount", "work:/a"]
+    # a quoted path stays one argument, the quotes are stripped
+    assert split_specs('mount "spaced:/host/path with space"') == [
+        "mount",
+        "spaced:/host/path with space",
+    ]
+    # a quote in the middle keeps the rest together too
+    assert split_specs('mount spaced:"/host/path with space"') == [
+        "mount",
+        "spaced:/host/path with space",
+    ]
+    assert split_specs("unmount 'work:?force'") == ["unmount", "work:?force"]
+
+
+# ----- mount -----
+
+
+def command_vamos_mount_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    assert main(ctx, "mount work:/host/work\n", "vamos") == 0
+    assert ctx.mount.mounted == ["work:/host/work"]
+    assert ctx.stderr.lines == []
+
+
+def command_vamos_mount_quoted_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    assert main(ctx, 'mount "work:/host/path with space"', "vamos") == 0
+    assert ctx.mount.mounted == ["work:/host/path with space"]
+
+
+def command_vamos_mount_error_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    ctx.mount.error = "can't mount 'work'"
+    ret = main(ctx, "mount work:/nope", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: can't mount 'work'"]
+
+
+def command_vamos_mount_list_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    ctx.mount.volumes = [("root", "/host/root"), ("ram", "ram")]
+    assert main(ctx, "mount\n", "vamos") == 0
+    assert ctx.stdout.lines == ["root:/host/root", "ram:ram"]
+
+
+def command_vamos_mount_unavailable_test():
+    ctx = _Ctx()
+    ret = main(ctx, "mount work:/x", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: mount is not available"]
+
+
+# ----- unmount -----
+
+
+def command_vamos_unmount_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    assert main(ctx, "unmount work\n", "vamos") == 0
+    assert ctx.mount.unmounted == [("work", False)]
+
+
+def command_vamos_unmount_force_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    assert main(ctx, "unmount work:?force", "vamos") == 0
+    assert ctx.mount.unmounted == [("work", True)]
+
+
+def command_vamos_unmount_aliases_test():
+    for word in ("umount", "dismount"):
+        ctx = _Ctx()
+        ctx.mount = _FakeVolumeCtrl()
+        assert main(ctx, "%s work:" % word, "vamos") == 0
+        assert ctx.mount.unmounted == [("work", False)]
+
+
+def command_vamos_unmount_warning_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    ctx.mount.warnings = ["unmount: assign 'inc' now dangles"]
+    assert main(ctx, "unmount work:?force", "vamos") == 0
+    assert ctx.stderr.lines == ["vamos: unmount: assign 'inc' now dangles"]
+
+
+def command_vamos_unmount_error_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    ctx.mount.error = "can't unmount 'work': lock 'work:f' is still open"
+    ret = main(ctx, "unmount work", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines[0].startswith("vamos: can't unmount 'work'")
+
+
+def command_vamos_unmount_no_args_test():
+    ctx = _Ctx()
+    ctx.mount = _FakeVolumeCtrl()
+    ret = main(ctx, "unmount\n", "vamos")
+    assert ret != 0
+    assert ctx.mount.unmounted == []
+
+
+# ----- assign / unassign -----
+
+
+def command_vamos_assign_test():
+    ctx = _Ctx()
+    ctx.assign = _FakeAssignCtrl()
+    assert main(ctx, "assign inc:sys:include", "vamos") == 0
+    assert ctx.assign.assigned == ["inc:sys:include"]
+
+
+def command_vamos_assign_error_test():
+    ctx = _Ctx()
+    ctx.assign = _FakeAssignCtrl()
+    ctx.assign.error = "assign path 'ghost:dir': unknown volume 'ghost'"
+    ret = main(ctx, "assign inc:ghost:dir", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == [
+        "vamos: assign path 'ghost:dir': unknown volume 'ghost'"
+    ]
+
+
+def command_vamos_assign_list_test():
+    ctx = _Ctx()
+    ctx.assign = _FakeAssignCtrl()
+    ctx.assign.assigns = [("inc", ["sys:include"]), ("both", ["a:", "b:"])]
+    assert main(ctx, "assign\n", "vamos") == 0
+    assert ctx.stdout.lines == ["inc:sys:include", "both:a:", "both:b:"]
+
+
+def command_vamos_unassign_test():
+    ctx = _Ctx()
+    ctx.assign = _FakeAssignCtrl()
+    assert main(ctx, "unassign inc", "vamos") == 0
+    assert ctx.assign.unassigned == [("inc", False)]
+
+
+def command_vamos_unassign_auto_test():
+    ctx = _Ctx()
+    ctx.assign = _FakeAssignCtrl()
+    assert main(ctx, "unassign c:?auto", "vamos") == 0
+    assert ctx.assign.unassigned == [("c", True)]
+
+
+def command_vamos_unassign_error_test():
+    ctx = _Ctx()
+    ctx.assign = _FakeAssignCtrl()
+    ctx.assign.error = "'c' is an auto-assign (use '?auto')"
+    ret = main(ctx, "unassign c", "vamos")
+    assert ret != 0
+    assert ctx.stderr.lines == ["vamos: 'c' is an auto-assign (use '?auto')"]
+

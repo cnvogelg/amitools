@@ -1,4 +1,5 @@
 from .assign import AssignManager
+from .control import AssignController, PathControlError, VolumeController
 from .mgr import PathManager
 from .spec import Spec
 from .syspath import (
@@ -21,11 +22,13 @@ __all__ = [
     "AmiPath",
     "AmiPathEnv",
     "AmiPathError",
+    "AssignController",
     "AssignManager",
     "DiskUsage",
     "HostFileSystem",
     "LazyPath",
     "LazyPathList",
+    "PathControlError",
     "PathManager",
     "Spec",
     "SysPathError",
@@ -34,6 +37,7 @@ __all__ = [
     "SysVolume",
     "VamosPathManager",
     "Volume",
+    "VolumeController",
     "VolumeManager",
     "follow_path_no_case",
     "resolve_sys_path",

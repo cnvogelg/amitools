@@ -116,12 +116,18 @@ path. Options that accept lists can be repeated or take comma-separated values.
 
     See :doc:`../dev/handler` for the handler layer and how to write your own.
 
+    A volume can also be added while vamos is running, from the emulated shell:
+    ``vamos mount NAME:SOURCE`` uses the same spec (see :doc:`commands`).
+
 ``-a NAME:AMIGA-PATH``, ``--assign NAME:AMIGA-PATH``
     Define an Amiga assign. Use ``+`` to add paths to a multi-assign.
 
     .. code-block:: text
 
         vamos -a c:sys:c -a include:sys:include myprog
+
+    An assign can also be added or removed while vamos is running with ``vamos
+    assign`` / ``vamos unassign`` (see :doc:`commands`).
 
 ``-p PATH``, ``--path PATH``
     Set the command search path; comma-separate Amiga paths.

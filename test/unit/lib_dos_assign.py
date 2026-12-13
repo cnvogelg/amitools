@@ -69,7 +69,7 @@ class _AssignMgr:
         self.assigns = {}
         self.deleted = []
 
-    def set_assign(self, name, paths):
+    def set_assign(self, name, paths, cfg=None):
         self.assigns[name] = list(paths)
 
     def del_assign(self, name):
