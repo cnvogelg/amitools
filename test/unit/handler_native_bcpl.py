@@ -43,9 +43,7 @@ def _make_slm(tmp_path):
     scheduler = Scheduler(machine)
     path_mgr = VamosPathManager(vols_base_dir=str(tmp_path / "volumes"))
     assert path_mgr.setup()
-    slm = SetupLibManager(
-        machine, mem_map, runtime.run, scheduler, path_mgr, display_backend="null"
-    )
+    slm = SetupLibManager(machine, mem_map, runtime.run, scheduler, path_mgr)
     slm.setup()
     return machine, scheduler, slm
 

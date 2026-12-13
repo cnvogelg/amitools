@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from amitools.vamos.display import create_display
 from amitools.vamos.label import LabelManager
 from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
 from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
@@ -121,6 +122,8 @@ class WindowContext:
         self.graphics.alloc = self.alloc
         self.graphics.topaz_font = self.font.get_addr()
         self.intuition = IntuitionLibrary()
+        # this suite exercises the SDL backend; the default is now headless
+        self.display = create_display("sdl")
         self.intuition.setup_lib(self, 0)
         self.exec_lib.intuition_lib = self.intuition
         self.intuition.alloc = self.alloc

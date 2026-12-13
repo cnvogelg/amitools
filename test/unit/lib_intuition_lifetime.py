@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from amitools.vamos.label import LabelManager
+from amitools.vamos.display import create_display
 from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
 from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
 from amitools.vamos.lib.graphics import TextAttrStruct
@@ -39,6 +40,8 @@ class Context:
         )
         monkeypatch.setitem(sys.modules, "sdl2", self.sdl)
         self.lib = IntuitionLibrary()
+        # this suite exercises the SDL backend; the default is now headless
+        self.display = create_display("sdl")
         self.lib.setup_lib(self, 0)
 
     def open_graphics(self, name):

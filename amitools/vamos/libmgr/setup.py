@@ -24,7 +24,7 @@ class SetupLibManager(object):
         handler_mgr=None,
         display_scale=(1, 1),
         display_aspect="square",
-        display_backend="sdl",
+        display_backend="null",
         display_output="vamos-frames",
         globvec=True,
     ):

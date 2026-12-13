@@ -13,7 +13,7 @@ def cfg_display_cli_and_ini_test():
     assert parser.get_display_dict().display == {
         "scale": "2",
         "aspect": "4:3",
-        "backend": "sdl",
+        "backend": "null",
         "output": "vamos-frames",
     }
     parser.parse_dict_config({"display": {"scale": "1x2", "aspect": "square"}}, "ini")
@@ -50,7 +50,7 @@ def cfg_display_png_test():
     assert parser.get_display_dict().display.output == "frames"
 
 
-def cfg_display_null_test():
+def cfg_display_backend_short_alias_test():
     parser = VamosMainParser()
-    assert parser.parse(args=["--display-backend", "null", "test"])
-    assert parser.get_display_dict().display.backend == "null"
+    assert parser.parse(args=["-g", "sdl", "test"])
+    assert parser.get_display_dict().display.backend == "sdl"

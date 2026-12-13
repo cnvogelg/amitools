@@ -1,7 +1,7 @@
 """RTG-style host display boundary; importing it never imports SDL."""
 
 
-def create_display(name="sdl", output="vamos-frames"):
+def create_display(name="null", output="vamos-frames"):
     if name == "null":
         from .null import NullDisplay
 
