@@ -57,6 +57,22 @@ def cfg_machine_ini_test():
     }
 
 
+def cfg_machine_ini_hiram_test():
+    lp = MachineParser("vamos")
+    ini_dict = {
+        "vamos": {
+            "cpu": "68020",
+            "ram_size": "512",
+            "hiram_size": "262144",
+            "hiram_base": "0x50000000",
+        }
+    }
+    lp.parse_config(ini_dict, "ini")
+    cfg = lp.get_cfg_dict()
+    assert cfg["machine"]["hiram_size"] == 262144
+    assert cfg["machine"]["hiram_base"] == 0x50000000
+
+
 def cfg_machine_args_test():
     lp = MachineParser()
     ap = argparse.ArgumentParser()

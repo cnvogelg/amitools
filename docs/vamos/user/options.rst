@@ -365,13 +365,39 @@ Machine and hardware
         vamos -C 68020 myprog
 
 ``-m KIB``, ``--ram-size KIB``
-    Set emulated RAM in KiB (default: 1024). Exec publishes this allocator as
-    Fast RAM through its memory list, with live free chunks. Allocations are
+    Set emulated low RAM in KiB (default: 1024). Exec publishes this allocator
+    as Fast RAM through its memory list, with live free chunks. Allocations are
     rounded to eight bytes; this is not chipset DMA memory.
+
+    A 32-bit CPU can also use a high RAM block above the hardware register
+    ranges; write ``-m KIB+HIKIB`` to set the low and the high size at once.
 
     .. code-block:: text
 
         vamos -m 8192 myprog
+        vamos -C 68020 -m 8192+262144 myprog
+
+``--hiram-size KIB``
+    Set the size of the optional 32-bit high RAM ("hi RAM") block in KiB
+    (default: 0, disabled). It requires a 32-bit CPU (68020 or later) and is
+    published as a second Fast RAM ``MemHeader``, so the guest allocates low
+    RAM first and only spills into hi RAM once low RAM is exhausted. Giving
+    both ``-m KIB+HIKIB`` and ``--hiram-size`` is an error.
+
+    .. code-block:: text
+
+        vamos -C 68020 -m 8192 --hiram-size 262144 myprog
+
+``--hiram-base ADDR``
+    Set the base address of the high RAM block (default: ``0x40000000``, the
+    conventional Zorro III RAM base). It must be 64 KiB aligned and must not
+    overlap low RAM or any fixed hardware register/ROM window; the block is
+    capped at 1 GiB. An out-of-range value is rejected rather than clamped.
+    Only used when the high RAM size is non-zero.
+
+    .. code-block:: text
+
+        vamos -C 68020 -m 8192 --hiram-size 262144 --hiram-base 0x50000000 myprog
 
 ``-e EXCEPTION:MODE,...``, ``--hw-exception EXCEPTION:MODE,...``
     Choose ``ignore``, ``log`` or ``abort`` handling for CPU exceptions.

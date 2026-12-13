@@ -46,6 +46,8 @@ by ``key=value`` lines. For example:
     [vamos]
     cpu=68020
     ram_size=8192
+    hiram_size=262144
+    hiram_base=0x40000000
     stack_size=32
     logging=dos:info,exec:debug
 
@@ -69,7 +71,9 @@ and keys onto nested objects. Select it explicitly with ``-c``:
       },
       "vamos": {
         "cpu": "68020",
-        "ram_size": 8192
+        "ram_size": 8192,
+        "hiram_size": 262144,
+        "hiram_base": 1073741824
       },
       "profile": {
         "enabled": true,
