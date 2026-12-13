@@ -575,3 +575,98 @@ def command_internal_floppy_num_drives_reduced_test(vrun, tmp_path):
     assert any("read=444f5303" in line for line in stdout)
     assert stdout[-1].endswith("PROCESS 1 ENDING")
     assert retcode == SHELL_SEG_RETCODE
+
+
+# ----- runtime scsi attach/detach -----
+
+# a resident command that opens scsi.device unit 0 and reports the first four
+# bytes of its boot block; it runs once per shell invocation, so the shell can
+# interleave attach/detach.
+SCSI_PROBE = """\
+from amitools.vamos.lib.ScsiDevice import CMD_READ
+from amitools.vamos.libstructs import IORequestStruct
+
+
+def main(ctx, arg_line, prog_name):
+    exec_proxy = ctx.exec
+    port = exec_proxy.CreateMsgPort()
+    req_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+    req = IORequestStruct(ctx.mem, req_addr)
+    data = ctx.alloc.alloc_memory(512, label="probe read")
+    try:
+        if exec_proxy.OpenDevice("scsi.device", 0, req_addr, 0) != 0:
+            ctx.stdout.writeln("open=fail")
+            return 1
+        req.command.val = CMD_READ
+        req.offset.val = 0
+        req.length.val = 512
+        req.data.val = data.addr
+        exec_proxy.DoIO(req_addr)
+        if req.error.val == 0:
+            ctx.stdout.writeln("read=" + ctx.mem.r_block(data.addr, 4).hex())
+        else:
+            ctx.stdout.writeln("read=err%d" % req.error.val)
+        exec_proxy.CloseDevice(req_addr)
+    finally:
+        exec_proxy.DeleteIORequest(req_addr)
+        exec_proxy.DeleteMsgPort(port)
+        ctx.alloc.free_memory(data)
+    return 0
+"""
+
+
+def command_internal_scsi_attach_detach_test(vrun, tmp_path):
+    """attach and detach add/remove a scsi.device unit at run time
+
+    The shell starts with no ``--disk``: scsi.device exists but has no unit, so
+    the probe's ``OpenDevice`` fails. After ``vamos attach`` of a raw ADF the
+    probe reads the boot block; after ``vamos detach`` (by DOS device name) the
+    unit is gone again and the probe fails.
+    """
+    from amitools.fs.DosType import DOS3
+
+    image = tmp_path / "disk.adf"
+    _make_floppy(image, DOS3)
+    (tmp_path / "probe.py").write_text(SCSI_PROBE)
+
+    script = (
+        "probe\n"
+        "vamos attach %s\n"
+        "probe\n"
+        "vamos attach\n"
+        "vamos detach disk\n"
+        "probe\n"
+        "endcli\n"
+    ) % image
+    retcode, stdout, stderr = _run_shell(vrun, script, resident_dir=str(tmp_path))
+    # a cold start has scsi.device but no unit 0, and so does the detached run
+    assert sum(1 for line in stdout if "open=fail" in line) == 2
+    # the bare `vamos attach` lists the attached unit with its DOS name
+    assert any(line.endswith("scsi0:%s (disk)" % image) for line in stdout)
+    # the attached disk is served ...
+    assert any("read=444f5303" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_scsi_device_disabled_test(vrun, tmp_path):
+    """--no-scsi-device removes scsi.device, so attach is impossible"""
+    from amitools.fs.DosType import DOS3
+
+    image = tmp_path / "disk.adf"
+    _make_floppy(image, DOS3)
+    (tmp_path / "probe.py").write_text(SCSI_PROBE)
+
+    script = "probe\nvamos attach %s\nendcli\n" % image
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        script,
+        resident_dir=str(tmp_path),
+        extra_vargs=["--no-scsi-device"],
+    )
+    # the device is absent, so OpenDevice fails ...
+    assert any("open=fail" in line for line in stdout)
+    # ... and attach reports the device is disabled
+    assert any("scsi.device is disabled" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
