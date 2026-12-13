@@ -1,5 +1,6 @@
 from ..BinImage import (
     BIN_IMAGE_RELOC_32,
+    BIN_IMAGE_RELOC_BCPL32,
     BIN_IMAGE_RELOC_PC32,
     BIN_IMAGE_TYPE_HUNK,
     BinImage,
@@ -89,18 +90,28 @@ class BinFmtHunk:
     def _add_bin_img_relocs(self, hunk_seg, seg):
         reloc_segs = seg.get_reloc_to_segs()
         hunk_relocs = []
+        bcpl_relocs = []
         for reloc_seg in reloc_segs:
             seg_id = reloc_seg.id
             reloc = seg.get_reloc(reloc_seg)
             relocs = reloc.get_relocs()
             offsets = []
+            bcpl_offsets = []
             for r in relocs:
                 if r.get_width() != 2 or r.get_addend() != 0:
                     raise HunkParseError("Invalid reloc: " + r)
-                offsets.append(r.get_offset())
-            hunk_relocs.append((seg_id, offsets))
+                if r.get_type() == BIN_IMAGE_RELOC_BCPL32:
+                    bcpl_offsets.append(r.get_offset())
+                else:
+                    offsets.append(r.get_offset())
+            if len(offsets) > 0:
+                hunk_relocs.append((seg_id, offsets))
+            if len(bcpl_offsets) > 0:
+                bcpl_relocs.append((seg_id, bcpl_offsets))
         if len(hunk_relocs) > 0:
             hunk_seg.setup_relocs(hunk_relocs)
+        if len(bcpl_relocs) > 0:
+            hunk_seg.setup_bcpl_relocs(bcpl_relocs)
 
     def _add_bin_img_symbols(self, hunk_seg, seg):
         sym_tab = seg.get_symtab()
@@ -155,6 +166,12 @@ class BinFmtHunk:
             reloc_blks = hseg.reloc_blks
             if reloc_blks is not None:
                 self._add_hunk_relocs(reloc_blks, seg, bi_segs)
+            # add BCPL relocations?
+            bcpl_reloc_blks = hseg.bcpl_reloc_blks
+            if bcpl_reloc_blks is not None:
+                self._add_hunk_relocs(
+                    bcpl_reloc_blks, seg, bi_segs, reloc_type=BIN_IMAGE_RELOC_BCPL32
+                )
             # add symbol table
             symbol_blk = hseg.symbol_blk
             if symbol_blk is not None:
@@ -166,13 +183,14 @@ class BinFmtHunk:
 
         return bi
 
-    def _add_hunk_relocs(self, blks, seg, all_segs):
+    def _add_hunk_relocs(self, blks, seg, all_segs, reloc_type=None):
         """add relocations to a segment"""
         for blk in blks:
             if blk.blk_id not in (
                 Hunk.HUNK_ABSRELOC32,
                 Hunk.HUNK_RELOC32SHORT,
                 Hunk.HUNK_RELRELOC32,
+                Hunk.HUNK_AMITOOLS_BCPLRELOC32,
             ):
                 raise HunkParseError(
                     "Invalid Relocations for BinImage: %d" % blk.blk_id
@@ -187,13 +205,15 @@ class BinFmtHunk:
                 if rl is None:
                     rl = Relocations(to_seg)
                 # type
-                if blk.blk_id == Hunk.HUNK_RELRELOC32:
-                    reloc_type = BIN_IMAGE_RELOC_PC32
+                if reloc_type is not None:
+                    r_type = reloc_type
+                elif blk.blk_id == Hunk.HUNK_RELRELOC32:
+                    r_type = BIN_IMAGE_RELOC_PC32
                 else:
-                    reloc_type = BIN_IMAGE_RELOC_32
+                    r_type = BIN_IMAGE_RELOC_32
                 # add offsets
                 for o in offsets:
-                    r = Reloc(o, reloc_type)
+                    r = Reloc(o, r_type)
                     rl.add_reloc(r)
                 seg.add_reloc(to_seg, rl)
 

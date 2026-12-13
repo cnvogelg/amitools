@@ -9,6 +9,7 @@ from amitools.binfmt.BinImage import (
     Segment,
     Relocations,
     Reloc,
+    BIN_IMAGE_RELOC_BCPL32,
     BIN_IMAGE_TYPE_HUNK,
     SEGMENT_TYPE_CODE,
 )
@@ -88,17 +89,19 @@ class RomSplitter:
         return res
 
     def extract_entry(self, entry, fixes=True, patches=False):
-        """return data, relocs"""
+        """return data, relocs, brelocs"""
         data = self.rom_data[entry.offset : entry.offset + entry.size]
         extra = entry.extra
         relocs = extra.relocs
+        brelocs = extra.brelocs
         entry_addr = self.remus_rom.base_addr + entry.offset
         data = self._clean_relocs(data, relocs, entry_addr)
+        data = self._clean_bcpl_relocs(data, brelocs, entry_addr)
         if fixes and len(extra.fixes) > 0:
             self._apply_patches(data, extra.fixes)
         if patches and len(extra.patches) > 0:
             self._apply_patches(data, extra.patches)
-        return data, relocs
+        return data, relocs, brelocs
 
     def _apply_patches(self, data, patches):
         for off, val in patches:
@@ -117,24 +120,68 @@ class RomSplitter:
             struct.pack_into(">I", data, off, addr)
         return data
 
+    def _clean_bcpl_relocs(self, data, brelocs, base_addr):
+        """clean old-style BCPL relocs.
+
+        The stored value is a word address (absolute_address >> 2), so the
+        module's word base address has to be subtracted to get a relocatable
+        value.
+        """
+        if type(data) is not bytearray:
+            data = bytearray(data)
+        base_word = base_addr >> 2
+        for off in brelocs:
+            val = struct.unpack_from(">I", data, off)[0]
+            if val < base_word:
+                raise ValueError(
+                    "Invalid BCPL relocatable address: %08x base_word=%08x"
+                    % (val, base_word)
+                )
+            val -= base_word
+            struct.pack_into(">I", data, off, val)
+        return data
+
     def extract_bin_img(self, entry, fixes=True, patches=False):
-        data, relocs = self.extract_entry(entry, fixes, patches)
+        data, relocs, brelocs = self.extract_entry(entry, fixes, patches)
         # create a bin image
         bi = BinImage(BIN_IMAGE_TYPE_HUNK)
         seg = Segment(SEGMENT_TYPE_CODE, len(data), data)
         bi.add_segment(seg)
         # create reloc for target segment
-        if relocs:
+        if relocs or brelocs:
             rl = Relocations(seg)
             # add offsets
             for o in relocs:
                 r = Reloc(o)
                 rl.add_reloc(r)
+            # add BCPL relocs
+            for o in brelocs:
+                r = Reloc(o, BIN_IMAGE_RELOC_BCPL32)
+                rl.add_reloc(r)
             seg.add_reloc(seg, rl)
         # return final binary image
         return bi
 
+    def get_footer_word(self):
+        """Return the ROM-specific word at size-0x10 of a 256 KiB ROM.
+
+        For 256 KiB ROMs the footer signature starts at size-0x0e, so the word
+        at size-0x10 is not part of the standard footer. It is ROM-specific
+        (0xffc0 in Kickstart 34.5, 0x0000 in older 1.x ROMs) and cannot be
+        derived from the modules, so it is recorded to allow a byte-exact
+        rebuild. Returns None for other ROM sizes.
+        """
+        if self.remus_rom is None or self.rom_data is None:
+            return None
+        if self.remus_rom.size != 256 * 1024:
+            return None
+        off = self.remus_rom.size - 0x10
+        return struct.unpack_from(">H", self.rom_data, off)[0]
+
     def write_index_file(self, idx_path):
         with open(idx_path, "w") as fh:
+            word = self.get_footer_word()
+            if word is not None:
+                fh.write("# amitools: footer_word=%04x\n" % word)
             for e in self.remus_rom.modules:
                 fh.write(e.name + "\n")

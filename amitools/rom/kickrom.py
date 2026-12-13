@@ -145,15 +145,28 @@ class KickRomAccess(RomAccess):
         self.write_word(12, rom_rev[0])
         self.write_word(14, rom_rev[1])
 
-    def write_ext_footer(self):
-        self.write_footer()
+    def write_ext_footer(self, extra_word=None):
+        self.write_footer(extra_word)
         self.write_rom_size_field()
         self.write_check_sum()
 
-    def write_footer(self):
-        off = self.size - 0x10
-        num = 0x18
-        for i in range(8):
+    def write_footer(self, extra_word=None):
+        # 512 KiB ROMs carry the full 8 word footer (0x0018..0x001f) at
+        # size-0x10. 256 KiB ROMs only carry the 7 word signature
+        # (0x0019..0x001f) at size-0x0e. The word at size-0x10 is ROM-specific
+        # for 256 KiB ROMs (0xffc0 in Kickstart 34.5, 0x0000 in older 1.x
+        # ROMs); when known it is restored via extra_word.
+        if self.kib == 256:
+            if extra_word is not None:
+                self.write_word(self.size - 0x10, extra_word)
+            off = self.size - 0x0E
+            num = 0x19
+            count = 7
+        else:
+            off = self.size - 0x10
+            num = 0x18
+            count = 8
+        for i in range(count):
             self.write_word(off, num)
             num += 1
             off += 2

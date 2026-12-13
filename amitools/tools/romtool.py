@@ -87,7 +87,11 @@ def do_split_cmd(args):
 def do_build_cmd(args):
     # get options
     rom_size = args.rom_size
-    kick_addr = int(args.kick_addr, 16)
+    if args.kick_addr is None:
+        # default Kick ROM base: top of the 16 MiB address space
+        kick_addr = 0x1000000 - rom_size * 1024
+    else:
+        kick_addr = int(args.kick_addr, 16)
     ext_addr = int(args.ext_addr, 16)
     kickety_split = args.kickety_split
     rom_type = args.rom_type
@@ -98,6 +102,8 @@ def do_build_cmd(args):
     add_footer = args.add_footer
     # select rom builder
     if rom_type == "kick":
+        # restore the ROM-specific 256 KiB footer word recorded by the split
+        footer_word = rom.RomBuilder.read_index_footer_word(args.modules)
         logging.info("building %d KiB Kick ROM @%08x", rom_size, kick_addr)
         rb = rom.KickRomBuilder(
             rom_size,
@@ -105,6 +111,7 @@ def do_build_cmd(args):
             fill_byte=fill_byte,
             kickety_split=kickety_split,
             rom_ver=rom_rev,
+            footer_word=footer_word,
         )
     elif rom_type == "ext":
         logging.info(
@@ -569,7 +576,10 @@ def setup_build_parser(parser):
         "-s", "--rom-size", default=512, type=int, help="size of ROM in KiB"
     )
     parser.add_argument(
-        "-a", "--kick-addr", default="f80000", help="base address of Kick ROM in hex"
+        "-a",
+        "--kick-addr",
+        default=None,
+        help="base address of Kick ROM in hex (default: derived from ROM size)",
     )
     parser.add_argument(
         "-e", "--ext-addr", default="e00000", help="base address of Ext ROM in hex"

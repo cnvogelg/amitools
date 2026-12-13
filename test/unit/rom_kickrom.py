@@ -36,3 +36,21 @@ def rom_kickrom_fake_version_banner_test():
 def rom_kickrom_fake_bad_size_test():
     with pytest.raises(ValueError):
         create_fake_rom(1024)
+
+
+def rom_kickrom_footer_word_test():
+    # the ROM-specific word at size-0x10 of a 256 KiB ROM is restored on build
+    data = bytearray(create_fake_rom(256 * 1024))
+    access = KickRomAccess(data)
+    access.write_footer(extra_word=0xFFC0)
+    access.write_rom_size_field()
+    access.write_check_sum()
+    assert access.read_word(access.size - 0x10) == 0xFFC0
+    # the word is not part of the footer signature but the ROM stays valid
+    assert access.check_footer()
+    assert access.detect_kick_rom() == "ok"
+    # a 512 KiB ROM ignores extra_word and writes its own 0x0018
+    data = bytearray(create_fake_rom(512 * 1024))
+    access = KickRomAccess(data)
+    access.write_footer(extra_word=0xFFC0)
+    assert access.read_word(access.size - 0x10) == 0x0018

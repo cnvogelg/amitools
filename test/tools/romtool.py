@@ -139,6 +139,118 @@ def romtool_split_build_kickety_rom_test(toolrun, kickety_split_rom_file, tmpdir
     assert stdout_orig_filtered == stdout_new_filtered
 
 
+def romtool_split_build_bcpl_rom_test(toolrun, tmpdir):
+    # pre-2.0 Kickstart ROMs (here 34.5) contain old-style BCPL relocations in
+    # dos.library. A split/build round-trip must preserve them and write them
+    # back in the same place.
+    from amitools.binfmt.hunk.Hunk import HUNK_AMITOOLS_BCPLRELOC32
+    from amitools.binfmt.hunk.HunkBlockFile import HunkBlockFile
+    from amitools.rom import kickrom
+
+    rom = "roms/amiga-os-130.rom"
+    toolrun.skip_if_data_file_not_available(rom)
+
+    toolrun.run_checked("romtool", "split", "-o", str(tmpdir), "--no-version-dir", rom)
+    index_txt = str(tmpdir / "index.txt")
+
+    # the BCPL relocations have to be stored in the split dos.library
+    dos_file = str(tmpdir / "dos.library_34.3")
+    bf = HunkBlockFile()
+    bf.read_path(dos_file, isLoadSeg=True)
+    blk_types = [blk.blk_id for blk in bf.get_blocks()]
+    assert HUNK_AMITOOLS_BCPLRELOC32 in blk_types
+
+    # the ROM-specific 256 KiB footer word is recorded in the index
+    with open(index_txt) as fh:
+        assert fh.readline().strip() == "# amitools: footer_word=ffc0"
+
+    # build with the default base address (derived from the ROM size)
+    new_rom = str(tmpdir / "new.rom")
+    toolrun.run_checked("romtool", "build", "-s", "256", "-o", new_rom, index_txt)
+
+    # the rebuilt ROM is byte-identical to the decrypted original
+    orig = kickrom.Loader.load(rom)
+    with open(new_rom, "rb") as fh:
+        new = fh.read()
+    assert orig == new
+
+
+def romtool_split_build_bcpl_rebase_test(toolrun, tmpdir):
+    # old-style BCPL relocations store a word address, so a rebase has to shift
+    # them by delta/4 while normal relocations shift by delta.
+    import struct
+
+    from amitools.rom import romsplitter
+
+    rom = "roms/amiga-os-130.rom"
+    toolrun.skip_if_data_file_not_available(rom)
+
+    toolrun.run_checked("romtool", "split", "-o", str(tmpdir), "--no-version-dir", rom)
+    index_txt = str(tmpdir / "index.txt")
+
+    # locate a module with BCPL relocations in the split database
+    rs = romsplitter.RomSplitter()
+    remus_rom = rs.find_rom(rom)
+    assert remus_rom is not None
+    bcpl_module = None
+    for module in remus_rom.modules:
+        if module.extra.brelocs:
+            bcpl_module = module
+            break
+    assert bcpl_module is not None
+    assert len(bcpl_module.extra.relocs) > 0
+
+    base0 = remus_rom.base_addr
+    base1 = base0 - 0x40000
+    delta = base1 - base0
+
+    new0 = str(tmpdir / "new0.rom")
+    new1 = str(tmpdir / "new1.rom")
+    toolrun.run_checked(
+        "romtool", "build", "-a", "%x" % base0, "-s", "256", "-o", new0, index_txt
+    )
+    toolrun.run_checked(
+        "romtool", "build", "-a", "%x" % base1, "-s", "256", "-o", new1, index_txt
+    )
+    with open(new0, "rb") as fh:
+        d0 = fh.read()
+    with open(new1, "rb") as fh:
+        d1 = fh.read()
+
+    off = bcpl_module.offset
+    # normal relocations shift by the full delta
+    for reloc_off in bcpl_module.extra.relocs:
+        v0 = struct.unpack_from(">I", d0, off + reloc_off)[0]
+        v1 = struct.unpack_from(">I", d1, off + reloc_off)[0]
+        assert (v1 - v0) & 0xFFFFFFFF == delta & 0xFFFFFFFF
+    # BCPL relocations shift by the word delta
+    for reloc_off in bcpl_module.extra.brelocs:
+        v0 = struct.unpack_from(">I", d0, off + reloc_off)[0]
+        v1 = struct.unpack_from(">I", d1, off + reloc_off)[0]
+        assert (v1 - v0) & 0xFFFFFFFF == (delta >> 2) & 0xFFFFFFFF
+
+
+def romtool_split_build_byte_exact_rom_test(toolrun, tmpdir):
+    # amiga-os-120.rom (33.124) has empty ROM ranges filled with 0x00, so a
+    # split/build round-trip with the matching fill byte is byte-exact.
+    from amitools.rom import kickrom
+
+    rom = "roms/amiga-os-120.rom"
+    toolrun.skip_if_data_file_not_available(rom)
+
+    toolrun.run_checked("romtool", "split", "-o", str(tmpdir), "--no-version-dir", rom)
+    index_txt = str(tmpdir / "index.txt")
+    new_rom = str(tmpdir / "new.rom")
+    toolrun.run_checked(
+        "romtool", "build", "-b", "0", "-s", "256", "-o", new_rom, index_txt
+    )
+
+    orig = kickrom.Loader.load(rom)
+    with open(new_rom, "rb") as fh:
+        new = fh.read()
+    assert orig == new
+
+
 def romtool_combine_test(toolrun, tmpdir):
     rom = "amiga-os-310-cd32.rom"
     ext = "amiga-os-310-cd32-ext.rom"

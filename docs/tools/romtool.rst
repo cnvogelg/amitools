@@ -271,12 +271,18 @@ either use modules created by the split command or add your own modules.
 
 You can either give all modules on the command line or you use and index file.
 An index file is a simple text file with ``.txt`` extension that gives in each
-line a module path::
+line a module path. Lines starting with ``#`` are comments and are ignored::
 
   $ romtool build -o my.rom -t kick -s 512 index.txt my.library my.device
 
 This command creates a new 512 KiB Kickstart ROM called ``my.rom`` with all
 modules given in ``index.txt``.
+
+The index file created by the ``split`` command may carry an
+``# amitools: footer_word=`` comment that records the ROM-specific word found
+at ``size-0x10`` of a 256 KiB ROM (for example ``ffc0`` in Kickstart 34.5).
+The ``build`` command restores this word, so a 256 KiB ROM rebuilt from its
+split output is byte-exact.
 
 Options:
 
@@ -284,7 +290,8 @@ Options:
   this switch otherwise no output will be generated!
 * ``-t <rom_type>`` what type of ROM to create: either ``kick`` or ``ext``
 * ``-s <rom_size>`` size of ROM in KiB (either 256 or 512)
-* ``-a <kick_addr>`` base address of Kick ROM in hex (default ``f80000``)
+* ``-a <kick_addr>`` base address of Kick ROM in hex (default: derived from the
+  ROM size, e.g. ``fc0000`` for 256 KiB and ``f80000`` for 512 KiB)
 * ``-e <ext_addr>`` base address of Ext ROM in hex (default ``e00000``)
 * ``-f`` add a footer to Ext ROM
 * ``-r <rom_rev>`` set the ROM revision field, e.g. ``40.95``

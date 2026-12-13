@@ -1,5 +1,9 @@
 import struct
-from .BinImage import BIN_IMAGE_RELOC_32, BIN_IMAGE_RELOC_PC32
+from .BinImage import (
+    BIN_IMAGE_RELOC_32,
+    BIN_IMAGE_RELOC_BCPL32,
+    BIN_IMAGE_RELOC_PC32,
+)
 
 
 class Relocate:
@@ -93,6 +97,9 @@ class Relocate:
             addr = to_addr + delta
         elif reloc.get_type() == BIN_IMAGE_RELOC_PC32:
             addr = delta + to_addr - my_addr - offset
+        elif reloc.get_type() == BIN_IMAGE_RELOC_BCPL32:
+            # stored value is a word address -> relocate by target word addr
+            addr = delta + (to_addr >> 2)
         else:
             raise (Exception("unsupported type %d" % reloc.get_type()))
         self._write_long(data, offset, addr)

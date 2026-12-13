@@ -4,6 +4,7 @@ import struct
 from .Hunk import (
     EXT_ABSCOMMON,
     HUNK_ABSRELOC32,
+    HUNK_AMITOOLS_BCPLRELOC32,
     HUNK_BREAK,
     HUNK_BSS,
     HUNK_CODE,
@@ -271,6 +272,45 @@ class HunkRelocWordBlock(HunkBlock):
         # padding?
         if num_words % 2 == 1:
             self._write_word(f, 0)
+
+
+class HunkBcplRelocBlock(HunkBlock):
+    """HUNK_AMITOOLS_BCPLRELOC32 - BCPL relocations stored in longs.
+
+    amitools extension used by romtool to preserve old-style BCPL relocations
+    (word-address based) of pre-2.0 Kickstart dos.library modules. The layout
+    is identical to HUNK_ABSRELOC32, but the referenced values are relocated by
+    the target's word address (addr >> 2) instead of its byte address.
+    """
+
+    blk_id = HUNK_AMITOOLS_BCPLRELOC32
+
+    def __init__(self, relocs=None):
+        if relocs is None:
+            self.relocs = []
+        else:
+            self.relocs = relocs
+
+    def parse(self, f):
+        while True:
+            num = self._read_long(f)
+            if num == 0:
+                break
+            hunk_num = self._read_long(f)
+            offsets = []
+            for i in range(num):
+                off = self._read_long(f)
+                offsets.append(off)
+            self.relocs.append((hunk_num, offsets))
+
+    def write(self, f):
+        for reloc in self.relocs:
+            hunk_num, offsets = reloc
+            self._write_long(f, len(offsets))
+            self._write_long(f, hunk_num)
+            for off in offsets:
+                self._write_long(f, off)
+        self._write_long(f, 0)
 
 
 class HunkEndBlock(HunkBlock):
@@ -660,6 +700,7 @@ hunk_block_type_map = {
     HUNK_ABSRELOC32: HunkRelocLongBlock,
     HUNK_RELRELOC32: HunkRelocWordBlock,
     HUNK_RELOC32SHORT: HunkRelocWordBlock,
+    HUNK_AMITOOLS_BCPLRELOC32: HunkBcplRelocBlock,
     HUNK_END: HunkEndBlock,
     HUNK_DEBUG: HunkDebugBlock,
     HUNK_SYMBOL: HunkSymbolBlock,

@@ -28,6 +28,11 @@ HUNK_ABSRELOC16 = 1022
 HUNK_PPC_CODE = 1257
 HUNK_RELRELOC26 = 1260
 
+# amitools extension: BCPL relocations (word-address based). This block is not
+# part of the standard Hunk format; romtool uses it to preserve the old BCPL
+# relocations found in pre-2.0 Kickstart dos.library modules.
+HUNK_AMITOOLS_BCPLRELOC32 = 1032
+
 hunk_names = {
     HUNK_UNIT: "HUNK_UNIT",
     HUNK_NAME: "HUNK_NAME",
@@ -54,6 +59,7 @@ hunk_names = {
     HUNK_ABSRELOC16: "HUNK_ABSRELOC16",
     HUNK_PPC_CODE: "HUNK_PPC_CODE",
     HUNK_RELRELOC26: "HUNK_RELRELOC26",
+    HUNK_AMITOOLS_BCPLRELOC32: "HUNK_AMITOOLS_BCPLRELOC32",
 }
 
 loadseg_valid_begin_hunks = [HUNK_CODE, HUNK_DATA, HUNK_BSS, HUNK_PPC_CODE]
@@ -61,6 +67,7 @@ loadseg_valid_extra_hunks = [
     HUNK_ABSRELOC32,
     HUNK_RELOC32SHORT,
     HUNK_RELRELOC32,
+    HUNK_AMITOOLS_BCPLRELOC32,
     HUNK_DEBUG,
     HUNK_SYMBOL,
     HUNK_NAME,
@@ -95,6 +102,7 @@ reloc_hunks = [
     HUNK_RELRELOC32,
     HUNK_ABSRELOC16,
     HUNK_RELRELOC26,
+    HUNK_AMITOOLS_BCPLRELOC32,
 ]
 
 EXT_SYMB = 0

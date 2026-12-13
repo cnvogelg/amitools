@@ -119,12 +119,31 @@ class RomBuilder:
                 with open(mod, "r") as fh:
                     for line in fh:
                         name = line.strip()
-                        if len(name) > 0:
+                        # skip empty lines and amitools directives (comments)
+                        if len(name) > 0 and not name.startswith("#"):
                             f = os.path.join(base_path, name)
                             files.append(f)
             else:
                 files.append(mod)
         return files
+
+    @staticmethod
+    def read_index_footer_word(names):
+        """Scan index files for the '# amitools: footer_word=' directive.
+
+        Returns the recorded 256 KiB footer word (the ROM-specific word at
+        size-0x10) or None if no index records one.
+        """
+        prefix = "# amitools: footer_word="
+        for mod in names:
+            if not mod.endswith(".txt"):
+                continue
+            with open(mod, "r") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line.startswith(prefix):
+                        return int(line[len(prefix) :], 16)
+        return None
 
     def add_module(self, name, data, relocs=None):
         e = RomEntryRaw(name, data, relocs)
@@ -157,9 +176,14 @@ class RomBuilder:
 
 
 class KickRomBuilder(RomBuilder):
-    def __init__(self, size, kickety_split=True, rom_ver=None, **kw_args):
+    def __init__(
+        self, size, kickety_split=True, rom_ver=None, footer_word=None, **kw_args
+    ):
         RomBuilder.__init__(self, size, **kw_args)
         self.rom_ver = rom_ver
+        # ROM-specific word at size-0x10 of a 256 KiB ROM (e.g. 0xffc0 in
+        # Kickstart 34.5). Restored on build to allow a byte-exact rebuild.
+        self.footer_word = footer_word
         # do we need a rom header at 256k border? (the original ROMs do this)
         if size == 512:
             self.kickety_split = kickety_split
@@ -201,7 +225,7 @@ class KickRomBuilder(RomBuilder):
         if self.rom_ver is not None:
             kh.write_rom_ver_rev(self.rom_ver)
         # write missing entries in footer
-        kh.write_ext_footer()
+        kh.write_ext_footer(extra_word=self.footer_word)
         return rom_data
 
 

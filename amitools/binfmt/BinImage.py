@@ -14,6 +14,9 @@ bin_image_type_names = ["hunk", "elf", "py"]
 
 BIN_IMAGE_RELOC_32 = 1
 BIN_IMAGE_RELOC_PC32 = 4
+# old-style BCPL relocation: the stored value is a word address (A >> 2) and
+# has to be relocated by the target segment's word address (addr >> 2).
+BIN_IMAGE_RELOC_BCPL32 = 5
 
 
 class Reloc:

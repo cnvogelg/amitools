@@ -1,5 +1,6 @@
 from .Hunk import (
     HUNK_ABSRELOC32,
+    HUNK_AMITOOLS_BCPLRELOC32,
     HUNK_BREAK,
     HUNK_BSS,
     HUNK_CODE,
@@ -16,6 +17,7 @@ from .Hunk import (
     loadseg_valid_extra_hunks,
 )
 from .HunkBlockFile import (
+    HunkBcplRelocBlock,
     HunkBlockFile,
     HunkBreakBlock,
     HunkDebugBlock,
@@ -38,14 +40,16 @@ class HunkSegment:
         self.seg_blk = None
         self.symbol_blk = None
         self.reloc_blks = None
+        self.bcpl_reloc_blks = None
         self.debug_blks = None
         self.debug_infos = None
 
     def __repr__(self):
-        return "[seg=%s,symbol=%s,reloc=%s,debug=%s,debug_info=%s]" % (
+        return "[seg=%s,symbol=%s,reloc=%s,bcpl_reloc=%s,debug=%s,debug_info=%s]" % (
             self._blk_str(self.seg_blk),
             self._blk_str(self.symbol_blk),
             self._blk_str_list(self.reloc_blks),
+            self._blk_str_list(self.bcpl_reloc_blks),
             self._blk_str_list(self.debug_blks),
             self._debug_infos_str(),
         )
@@ -81,6 +85,10 @@ class HunkSegment:
             self.reloc_blks = [HunkRelocWordBlock(HUNK_RELOC32SHORT, relocs)]
         else:
             self.reloc_blks = [HunkRelocLongBlock(HUNK_ABSRELOC32, relocs)]
+
+    def setup_bcpl_relocs(self, relocs):
+        """relocs: ((hunk_num, (off1, off2, ...)), ...) - BCPL relocations"""
+        self.bcpl_reloc_blks = [HunkBcplRelocBlock(relocs)]
 
     def setup_symbols(self, symbols):
         """symbols: ((name, off), ...)"""
@@ -150,6 +158,10 @@ class HunkSegment:
                 if self.reloc_blks is None:
                     self.reloc_blks = []
                 self.reloc_blks.append(blk)
+            elif blk_id == HUNK_AMITOOLS_BCPLRELOC32:
+                if self.bcpl_reloc_blks is None:
+                    self.bcpl_reloc_blks = []
+                self.bcpl_reloc_blks.append(blk)
             else:
                 raise HunkParseError("invalid hunk block")
 
@@ -165,6 +177,9 @@ class HunkSegment:
         # has relocations
         if self.reloc_blks is not None:
             self.blocks += self.reloc_blks
+        # has BCPL relocations
+        if self.bcpl_reloc_blks is not None:
+            self.blocks += self.bcpl_reloc_blks
         # has debug?
         if self.debug_blks is not None:
             self.blocks += self.debug_blks
