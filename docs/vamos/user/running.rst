@@ -94,12 +94,15 @@ goes interactive, and with ``SYS_Asynch`` returns at once, so the caller keeps
 running while the new shell is in the background.
 
 A program can also ask for a shell with ``SystemTagList(cmd, SYS_UserShell)``.
-vamos runs ``cmd`` as its own process; a plain ``proc`` run has no user shell,
-so it warns and falls back to an ordinary process, and a tool that passes
-``SYS_UserShell`` only to get a parsed command line, such as the SAS/C ``smake``
-recipes, keeps working. Only the shell's own ``Run``/``Execute`` built-ins run a
-command through the *current* shell; a ``SYS_UserShell`` request a program makes
-does not pick up shell syntax (redirection, ``|``, built-ins) yet.
+vamos runs ``cmd`` through the user shell seglist as its own process, so the
+command gets the full shell semantics -- redirection and the shell's built-ins
+-- and the call returns the command's return code (the shell's ``RC``), not the
+shell process's own exit status. A plain ``proc`` run has no user shell (mount
+``L:shell-seg`` to provide one), so it warns and falls back to an ordinary
+process, and a tool that passes ``SYS_UserShell`` only to get a parsed command
+line, such as the SAS/C ``smake`` recipes, keeps working. Only the shell's own
+``Run``/``Execute`` built-ins run a command through the *current* shell (they
+pass no command string).
 
 Interactive console
 ~~~~~~~~~~~~~~~~~~~

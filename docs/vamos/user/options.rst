@@ -251,10 +251,10 @@ Program and process
         vamos -x --shell-bin wb:l/Shell-Seg
 
     The option applies to the shell mode only: a plain ``proc`` run does not
-    load a shell and ignores it. When a program asks for a shell with
-    ``SystemTagList(cmd, SYS_UserShell)`` and no shell seg is available, vamos
-    warns and runs ``cmd`` as an ordinary process instead (see
-    :doc:`running`).
+    load a shell with it and ignores it. When a program asks for a shell with
+    ``SystemTagList(cmd, SYS_UserShell)`` and no shell seg is available (a plain
+    ``proc`` run without ``L:shell-seg`` mounted), vamos warns and runs ``cmd``
+    as an ordinary process instead (see :doc:`running`).
 
 ``-f FILE``, ``--shell-from FILE``
     Read shell commands from ``FILE`` before the interactive shell starts

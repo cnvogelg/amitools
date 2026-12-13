@@ -362,13 +362,13 @@ Run it from ``work:`` (the current directory):
 recipes name the tools without a path.
 
 ``smake`` runs each recipe with ``SystemTagList(cmd, SYS_UserShell)``, i.e. it
-asks for the command to be run through a shell.  A program that hands a command
-to the shell this way gets its own process for it (vamos does not feed it into
-the current shell's input), so the recipe still runs as an ordinary process and
-can not yet use shell syntax (redirection, ``|``, ``>>``) or a shell built-in.
-The plain ``proc`` mode above has no user shell at all, so vamos warns (the
-warning is hidden by ``-q``) and falls back to the same ordinary process; that
-is fine for the simple commands here.
+asks for the command to be run through a shell.  vamos starts a fresh shell
+process for the recipe, so it can use shell syntax (redirection, ``>>``) and
+the shell's built-ins, and ``smake`` sees the recipe's return code (the shell's
+``RC``) instead of the shell process's own exit status.  The plain
+``proc`` mode above has no user shell at all, so vamos warns (the warning is
+hidden by ``-q``) and falls back to an ordinary process; that is fine for the
+simple commands here.
 
 Running ``smake`` under a real shell with ``-x`` lets the shell handle the
 request and silences the warning.  ``-X`` implies ``-x``, so it is enough on its

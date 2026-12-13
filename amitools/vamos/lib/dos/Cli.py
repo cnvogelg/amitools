@@ -1358,7 +1358,7 @@ class _SubProcessWatcher:
         self.parent_task.set_signal(SIGF_SINGLE, SIGF_SINGLE)
 
 
-def run_sub_process(scheduler, runner, proc):
+def run_sub_process(scheduler, runner, proc, on_exit=None):
     """run a freshly loaded command process to completion.
 
     ``SystemTagList``/``Execute`` block until the command is done, but the
@@ -1369,6 +1369,12 @@ def run_sub_process(scheduler, runner, proc):
 
     Without a running caller task (a Python caller) the code is run inline in
     the current runtime, as before.
+
+    ``on_exit(proc, ret_code)`` is called with the process and its exit code
+    just before the process is freed, in both paths; its return value becomes
+    the code ``run_sub_process`` reports. A shell uses it to read its ``RC``
+    variable and release its private variable table before the process is torn
+    down.
     """
     log_proc.info("start sub process: %s", proc)
     task = proc.get_sched_task()
@@ -1383,6 +1389,8 @@ def run_sub_process(scheduler, runner, proc):
             scheduler._report_event(SchedulerEvent.Type.ACTIVE_TASK, task)
         run_state = runner(task.get_code())
         ret_code = run_state.regs[REG_D0]
+        if on_exit is not None:
+            ret_code = on_exit(proc, ret_code)
         proc.free()
         if scheduler is not None:
             scheduler._report_event(SchedulerEvent.Type.READY_TASK, task)
@@ -1402,6 +1410,8 @@ def run_sub_process(scheduler, runner, proc):
         scheduler.remove_event_callback(watcher.on_event)
 
     ret_code = watcher.exit_code
+    if on_exit is not None:
+        ret_code = on_exit(proc, ret_code)
     log_proc.info("return from sub process: ret_code=%d", ret_code)
 
     # cleanup proc
@@ -1509,17 +1519,22 @@ def _user_shell_requested(tag_list):
 _NEW_SHELL_TAGS = (DosTag.SYS_Asynch, DosTag.SYS_CmdStream, DosTag.SYS_InName)
 
 
-def _new_shell_launch(ctx, tag_list):
+def _new_shell_launch(ctx, cmd, tag_list):
     """TRUE when a ``SYS_UserShell`` request must open a *new* shell process.
 
     A plain program has no shell to hand the command to, so it always gets a
-    new shell. A native shell only opens a new shell when the caller asks for
-    one explicitly: ``C:NewCLI``/``C:NewShell`` pass ``SYS_Asynch`` and/or
-    ``SYS_CmdStream``/``SYS_InName``. Its ``Run``/``Execute`` built-ins pass a
-    hand-crafted ``SYS_Input`` handle instead and are run through the current
-    shell (the native-shell branch of ``system_tag_list``).
+    new shell.  A program the shell started with ``RunCommand()`` runs inline
+    in the shell's task, so ``is_native_shell()`` is still true for it, but it
+    passes a command string and likewise gets a new shell.  Only the shell's
+    own ``Run``/``Execute`` built-ins pass a NULL command (the ``Run`` built-in
+    hands the command over in a hand-crafted ``SYS_Input`` handle) and run
+    through the current shell (the native-shell branch of ``system_tag_list``).
+    ``C:NewCLI``/``C:NewShell`` pass ``SYS_Asynch`` and/or
+    ``SYS_CmdStream``/``SYS_InName`` to open a new interactive shell.
     """
     if not ctx.process.is_native_shell():
+        return True
+    if cmd:
         return True
     if tag_list is None:
         return False
@@ -1630,7 +1645,44 @@ def _run_user_shell(dos, ctx, cmd, tag_list):
 
     if _async_requested(tag_list):
         return _start_async_process(dos, ctx, proc)
-    return run_sub_process(ctx.scheduler, ctx.runner, proc)
+    # The shell runs as its own process with a private local-variable table,
+    # seeded from the caller (NP_CopyVars semantics).  A shell exits with its
+    # *own* status (the 3.9 shell leaves its endcli code, e.g. 132), not the
+    # command's: the command's return code is what the shell stored in its RC
+    # variable (RKRM AmigaDOS "Shell Variables").  Read RC from the table and
+    # release the table just before the shell process is freed, so a caller
+    # like smake sees the command's result.
+    proc._local_vars = {}
+    copy_local_vars(dos, ctx, proc)
+
+    def shell_exit(proc, ret_code):
+        rc = _shell_rc(ctx, proc, ret_code)
+        free_local_vars(dos, ctx, proc)
+        return rc
+
+    return run_sub_process(ctx.scheduler, ctx.runner, proc, on_exit=shell_exit)
+
+
+def _shell_rc(ctx, proc, default):
+    """the return code a user shell recorded in its ``RC`` variable.
+
+    A shell sets ``RC`` to the return code of the command it ran (RKRM AmigaDOS
+    "Shell Variables"); the variable holds the code as a string, so parse it.
+    The shell keeps its own local-variable table (``proc._local_vars``), which
+    is read here before it is freed.  ``default`` -- the shell process's own
+    exit code -- is used when the shell left no usable ``RC``.
+    """
+    table = getattr(proc, "_local_vars", None)
+    if not table:
+        return default
+    for (name, _vtype), node in table.items():
+        if name != "rc" or node.lv_Value.aptr == 0:
+            continue
+        try:
+            return int(ctx.mem.r_cstr(node.lv_Value.aptr))
+        except (ValueError, TypeError):
+            break
+    return default
 
 
 def system_tag_list(dos, ctx, cmd, tag_list):
@@ -1640,7 +1692,7 @@ def system_tag_list(dos, ctx, cmd, tag_list):
     # The shell's own Run/Execute built-ins also pass SYS_UserShell, but with
     # a fake SYS_Input handle and no NewCLI tags: those run through the current
     # shell via the native-shell branch below.
-    if _user_shell_requested(tag_list) and _new_shell_launch(ctx, tag_list):
+    if _user_shell_requested(tag_list) and _new_shell_launch(ctx, cmd, tag_list):
         result = _run_user_shell(dos, ctx, cmd, tag_list)
         if result is not None:
             return result
