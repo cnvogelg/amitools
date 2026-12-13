@@ -50,9 +50,20 @@ class Machine68kBackend:
                 hiram_size_kib,
                 hiram_base,
             )
-            return machine68k.Machine(
-                cpu_type, ram_size_kib, hiram_size_kib, hiram_base
-            )
+            if not hiram_size_kib:
+                # keep the two-argument call so pre-himem machine68k releases
+                # (before 0.5.3) still work for the default, feature-off case
+                return machine68k.Machine(cpu_type, ram_size_kib)
+            try:
+                return machine68k.Machine(
+                    cpu_type, ram_size_kib, hiram_size_kib, hiram_base
+                )
+            except TypeError:
+                log_machine.error(
+                    "installed machine68k has no hi RAM support "
+                    "(need machine68k >= 0.5.3)!"
+                )
+                return None
         except ImportError:
             log_machine.info(
                 "can't create machine68k. please install package 'machine68k' first!"
@@ -95,13 +106,24 @@ class RMachine68kBackend:
                 hiram_size_kib,
                 hiram_base,
             )
-            return rmachine68k.create_machine(
-                client,
-                cpu_name,
-                ram_size_kib,
-                himem_size_kib=hiram_size_kib,
-                himem_base=hiram_base,
-            )
+            if not hiram_size_kib:
+                # keep the two-argument call so pre-himem rmachine68k
+                # clients/servers still work for the feature-off case
+                return rmachine68k.create_machine(client, cpu_name, ram_size_kib)
+            try:
+                return rmachine68k.create_machine(
+                    client,
+                    cpu_name,
+                    ram_size_kib,
+                    himem_size_kib=hiram_size_kib,
+                    himem_base=hiram_base,
+                )
+            except TypeError:
+                log_machine.error(
+                    "installed rmachine68k has no hi RAM support "
+                    "(need rmachine68k >= 0.2.0)!"
+                )
+                return None
         except ImportError:
             log_machine.info(
                 "can't create rmachine68k. please install package 'rmachine68k' first!"

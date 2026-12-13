@@ -54,6 +54,27 @@ def machine_backend_hiram_off_test():
         mach.cleanup()
 
 
+def machine_backend_machine68k_off_uses_2arg_test(monkeypatch):
+    # with hi RAM off the backend keeps the pre-himem two-argument call so
+    # older machine68k releases (before 0.5.3) still work
+    import machine68k
+
+    calls = []
+    real = machine68k.Machine
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(machine68k, "Machine", spy)
+    mach = Machine68kBackend().create_machine("68000", 1024)
+    try:
+        assert len(calls) == 1
+        assert len(calls[0]) == 2
+    finally:
+        mach.cleanup()
+
+
 def machine_backend_hiram_test():
     mach = Machine68kBackend().create_machine("68020", 1024, 64, DEFAULT_HIRAM_BASE)
     try:
