@@ -306,6 +306,10 @@ class IconFile:
             raise IconFormatError("Invalid DefaultTool data") from error
         return raw[4 : 4 + length].rstrip(b"\0").decode("latin-1", errors="replace")
 
+    @default_tool.setter
+    def default_tool(self, value: Optional[str]) -> None:
+        self.set_default_tool(value)
+
     @property
     def drawer_data(self) -> Optional[DrawerData]:
         if not self._parsed.has_drawerdata:
@@ -413,6 +417,14 @@ class IconFile:
             if not _format.set_drawer_winsize(self._parsed, width, height):
                 raise IconOperationError("This icon has no DrawerData")
         except ValueError as error:
+            raise IconOperationError(str(error)) from error
+
+    def set_default_tool(self, value: Optional[str]) -> None:
+        """Set the DefaultTool string, or remove it when ``value`` is ``None``
+        or empty."""
+        try:
+            _format.set_default_tool(self._parsed, value)
+        except (ValueError, struct.error) as error:
             raise IconOperationError(str(error)) from error
 
     def export_png(

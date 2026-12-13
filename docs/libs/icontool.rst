@@ -112,6 +112,11 @@ Opening and saving
       Set the drawer window size. Raise :class:`IconOperationError` if the icon
       has no DrawerData.
 
+   .. py:method:: set_default_tool(value)
+
+      Set the DefaultTool string, or remove it when ``value`` is ``None`` or
+      empty. The equivalent ``default_tool`` property can also be assigned.
+
    .. py:method:: validate()
 
       Return an empty list when the serialized data is valid, or a list of
@@ -146,7 +151,8 @@ Opening and saving
 
    .. py:attribute:: default_tool
 
-      The default tool string, or ``None`` when absent.
+      The default tool string, or ``None`` when absent. Assign a string to set
+      it, or assign ``None`` or an empty string to remove it.
 
    .. py:attribute:: has_glowicons
 
@@ -201,7 +207,9 @@ The following properties are available on :class:`IconFile`:
   value has ``index``, ``width``, ``height``, and ``depth`` attributes.
 
 ``default_tool``
-  The default tool string, or ``None`` if the icon does not contain one.
+  The default tool string, or ``None`` if the icon does not contain one. It can
+  also be set (assign a string) or removed (assign ``None`` or an empty string);
+  :meth:`IconFile.set_default_tool` does the same.
 
 ``has_glowicons``
   Whether the icon contains GlowIcons data.

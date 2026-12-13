@@ -19,6 +19,7 @@ Features
 * inspect icon metadata, structure fields and ToolTypes
 * edit any structure field using path notation
 * modify ToolTypes with key based operations
+* set or remove the DefaultTool string
 * export embedded icons to PNG files
 * import PNG files as icon graphics
 * batch process multiple files in one command
@@ -130,7 +131,9 @@ The fields use path-like names. Common groups are:
 * ``DiskObject:Type``
 * ``DiskObject:CurrentX`` and ``DiskObject:CurrentY``
 * ``DiskObject:StackSize``
-* ``DiskObject:DefaultTool`` and ``DiskObject:ToolTypes``
+* ``DiskObject:DefaultTool`` and ``DiskObject:ToolTypes`` (the raw pointer
+  fields; use ``--set-default-tool`` and the ToolType operations for the actual
+  strings)
 * ``DiskObject:DrawerData`` and ``DiskObject:ToolWindow``
 
 ``DiskObject:Gadget``
@@ -230,6 +233,27 @@ This removes all forms of the ToolType: ``KEY``, ``KEY=value`` and ``(KEY)``::
   icontool --normalize MyIcon.info
 
 This removes duplicates, with the last value winning, and drops empty entries.
+
+DefaultTool Operations
+======================
+
+``--set-default-tool`` - Set the DefaultTool string
+---------------------------------------------------
+
+::
+
+  icontool --set-default-tool "SYS:Tools/MyTool" MyIcon.info
+
+``--delete-default-tool`` - Remove the DefaultTool string
+---------------------------------------------------------
+
+::
+
+  icontool --delete-default-tool MyIcon.info
+
+The DefaultTool is the program Workbench starts when the icon is
+double-clicked. Use ``--list -v`` to show the current value. The two options
+cannot be combined.
 
 Icon Position and Window Size
 =============================

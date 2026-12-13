@@ -137,6 +137,19 @@ def icontool_winsize_skips_non_drawer_icons_test(tmp_path, capsys):
     assert "winsize ignored (no DrawerData" in capsys.readouterr().out
 
 
+def icontool_sets_and_deletes_default_tool_test(tmp_path):
+    icon_path = tmp_path / "Tool.info"
+    icon_path.write_bytes(make_icon())
+
+    assert main(["--set-default-tool", "SYS:Tools/MyTool", str(icon_path)]) == 0
+    assert IconFile.open(icon_path, strict=True).default_tool == "SYS:Tools/MyTool"
+
+    assert main(["--delete-default-tool", str(icon_path)]) == 0
+    icon = IconFile.open(icon_path, strict=True)
+    assert icon.default_tool is None
+    assert icon.summary().has_default_tool is False
+
+
 def icontool_batch_output_and_backup_test(tmp_path):
     first = tmp_path / "first.info"
     second = tmp_path / "second.info"
@@ -261,6 +274,12 @@ def icontool_reports_input_and_operation_errors_test(tmp_path, capsys):
         ["--pos", "1", "icon.info"],
         ["--winsize", "width,height", "icon.info"],
         ["--list", "-o", "out.info", "one.info", "two.info"],
+        [
+            "--set-default-tool",
+            "SYS:Tools/MyTool",
+            "--delete-default-tool",
+            "icon.info",
+        ],
         ["icon.info"],
     ],
 )

@@ -56,6 +56,16 @@ def _make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pos", metavar="X,Y", help="Set icon placement")
     parser.add_argument("--winsize", metavar="W,H", help="Set drawer window size")
     parser.add_argument(
+        "--set-default-tool",
+        metavar="STRING",
+        help="Set the DefaultTool string (e.g. SYS:Tools/MyTool)",
+    )
+    parser.add_argument(
+        "--delete-default-tool",
+        action="store_true",
+        help="Remove the DefaultTool string",
+    )
+    parser.add_argument(
         "--edit",
         metavar="FIELD=VAL",
         action="append",
@@ -178,6 +188,8 @@ def main(argv: Optional[list] = None) -> int:
             args.normalize,
             args.pos,
             args.winsize,
+            args.set_default_tool,
+            args.delete_default_tool,
             args.compact,
             args.edit,
             args.export_icon,
@@ -192,6 +204,8 @@ def main(argv: Optional[list] = None) -> int:
         parser.error("--output can only be used with a single input file")
     if args.set and "=" not in args.set:
         parser.error("--set requires KEY=VAL")
+    if args.set_default_tool is not None and args.delete_default_tool:
+        parser.error("--set-default-tool and --delete-default-tool cannot be combined")
 
     try:
         position = _parse_pair(args.pos, "--pos") if args.pos else None
@@ -237,6 +251,17 @@ def main(argv: Optional[list] = None) -> int:
                 except IconError as error:
                     _report_operation_error(icon_path, error)
                     exit_code = max(exit_code, 1)
+
+        if args.set_default_tool is not None or args.delete_default_tool:
+            try:
+                if args.delete_default_tool:
+                    icon.set_default_tool(None)
+                else:
+                    icon.set_default_tool(args.set_default_tool)
+                should_write = True
+            except IconError as error:
+                _report_operation_error(icon_path, error)
+                exit_code = max(exit_code, 1)
 
         for edit_spec in args.edit or ():
             try:

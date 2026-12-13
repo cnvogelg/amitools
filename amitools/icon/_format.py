@@ -895,6 +895,40 @@ def set_drawer_winsize(icon: ParsedIcon, w: int, h: int) -> bool:
     return True
 
 
+# Non-zero marker stored in the DiskObject DefaultTool pointer slot. The value
+# itself is not a file offset; icon.library only uses it to detect presence.
+_DEFAULTTOOL_MARKER = 1
+
+
+def set_default_tool(icon: ParsedIcon, value: Optional[str]) -> bool:
+    """Set or remove the DefaultTool string.
+
+    Passing ``None`` or an empty string removes the DefaultTool segment.
+    Returns ``True`` when a value is stored, ``False`` when it was removed.
+    """
+    if len(icon.data) < OFF_DEFAULTTOOL_PRESENCE + 4:
+        raise ValueError("Icon too small to hold a DefaultTool")
+
+    if value is None or value == "":
+        icon.has_defaulttool = False
+        icon.defaulttool = None
+        put_be_i32(icon.data, OFF_DEFAULTTOOL_PRESENCE, 0)
+        return False
+
+    try:
+        encoded = value.encode("latin-1")
+    except UnicodeEncodeError as error:
+        raise ValueError("DefaultTool must be a Latin-1 string") from error
+
+    payload = encoded + b"\x00"
+    icon.defaulttool = struct.pack(">I", len(payload)) + payload
+    icon.has_defaulttool = True
+    # Keep an existing marker, otherwise install a fresh non-zero one.
+    if be_u32(icon.data, OFF_DEFAULTTOOL_PRESENCE) == 0:
+        put_be_i32(icon.data, OFF_DEFAULTTOOL_PRESENCE, _DEFAULTTOOL_MARKER)
+    return True
+
+
 def apply_tooltypes_ops(
     entries_raw: List[bytes],
     op_set_kv: Optional[Tuple[str, str]],

@@ -69,6 +69,27 @@ def icon_file_field_paths_support_image_headers_test():
         icon.set_field("DiskObject:StackSize", 1 << 40)
 
 
+def icon_file_sets_and_removes_default_tool_test():
+    icon = IconFile.from_bytes(make_icon(), strict=True)
+    assert icon.default_tool is None
+
+    icon.set_default_tool("SYS:Tools/MyTool")
+    assert icon.summary().has_default_tool is True
+
+    reopened = IconFile.from_bytes(icon.to_bytes(), strict=True)
+    assert reopened.default_tool == "SYS:Tools/MyTool"
+    assert reopened.summary().has_default_tool is True
+
+    reopened.default_tool = ""
+    removed = IconFile.from_bytes(reopened.to_bytes(), strict=True)
+    assert removed.default_tool is None
+    assert removed.summary().has_default_tool is False
+
+    # removing an absent DefaultTool is a no-op
+    removed.set_default_tool(None)
+    assert removed.default_tool is None
+
+
 def icon_file_rejects_non_icon_data_test():
     with pytest.raises(IconFormatError):
         IconFile.from_bytes(b"not an icon")
