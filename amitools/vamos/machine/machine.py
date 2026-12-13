@@ -1,7 +1,7 @@
 from .opcodes import op_rts, op_rte
 from .error import InvalidMemoryAccessError, CPUHWExceptionError, ResetOpcodeError
 from .hwexc import CPUHWExceptionHandler
-from .backend import Backend
+from .backend import Backend, DEFAULT_HIRAM_BASE
 from amitools.vamos.log import log_machine
 from amitools.vamos.label import LabelManager
 
@@ -73,6 +73,15 @@ class Machine(object):
         ram_size_kib = self.mem.get_ram_size_kib()
         self.ram_total = ram_size_kib * 1024
         self.ram_bytes = self.ram_total - self.ram_begin
+        # optional 32-bit hi RAM block. getattr keeps mock/older raw machines
+        # (without himem support) working; they simply have no hi RAM.
+        has_himem = getattr(self.mem, "has_himem", None)
+        if has_himem is not None and has_himem():
+            self.hiram_base = self.mem.get_himem_base()
+            self.hiram_size = self.mem.get_himem_size_bytes()
+        else:
+            self.hiram_base = 0
+            self.hiram_size = 0
         # start as supervisor
         self.supervisor = supervisor
         # labels
@@ -108,18 +117,37 @@ class Machine(object):
         """
         cpu_name = machine_cfg.cpu
         ram_size = machine_cfg.ram_size
+        hiram_size = machine_cfg.get("hiram_size", 0)
+        hiram_base = machine_cfg.get("hiram_base", DEFAULT_HIRAM_BASE)
         hw_exc = machine_cfg.hw_exc
         backend = machine_cfg.backend
-        return cls.from_name(cpu_name, ram_size, use_labels, hw_exc, backend)
+        return cls.from_name(
+            cpu_name,
+            ram_size,
+            use_labels,
+            hw_exc,
+            backend,
+            hiram_size,
+            hiram_base,
+        )
 
     @classmethod
     def from_name(
-        cls, cpu_name, ram_size=1024, use_labels=False, hw_exc=None, backend_cfg=None
+        cls,
+        cpu_name,
+        ram_size=1024,
+        use_labels=False,
+        hw_exc=None,
+        backend_cfg=None,
+        hiram_size=0,
+        hiram_base=DEFAULT_HIRAM_BASE,
     ):
         log_machine.info(
-            "cpu_name=%s, ram_size=%d, labels=%s",
+            "cpu_name=%s, ram_size=%d, hiram_size=%d, hiram_base=0x%08x, labels=%s",
             cpu_name,
             ram_size,
+            hiram_size,
+            hiram_base,
             use_labels,
         )
         # get backend for machine creation
@@ -128,7 +156,15 @@ class Machine(object):
             log_machine.error("can't create backend for machine!")
             return None
         # create raw machine from backend
-        raw_machine = backend.create_machine(cpu_name, ram_size)
+        try:
+            raw_machine = backend.create_machine(
+                cpu_name, ram_size, hiram_size, hiram_base
+            )
+        except ValueError as e:
+            # e.g. hi RAM above the 24-bit space on a 24-bit CPU, or a
+            # misaligned base: report a clean config error, not a traceback.
+            log_machine.error("can't create machine: %s", e)
+            return None
         if not raw_machine:
             log_machine.error(
                 "can't create raw machine for cpu=%s, ram=%d", cpu_name, ram_size
@@ -282,6 +318,22 @@ class Machine(object):
 
     def get_ram_total_kib(self):
         return self.ram_total // 1024
+
+    def has_hiram(self):
+        """is an additional 32-bit hi RAM block present?"""
+        return self.hiram_size > 0
+
+    def get_hiram_base(self):
+        """base address of the hi RAM block (0 when absent)"""
+        return self.hiram_base
+
+    def get_hiram_size_kib(self):
+        """size of the hi RAM block in KiB"""
+        return self.hiram_size // 1024
+
+    def get_hiram_total(self):
+        """number of total bytes in the hi RAM block"""
+        return self.hiram_size
 
     def set_zero_mem(self, mem0, mem4):
         """define the long words at memory address 0 and 4 that are written

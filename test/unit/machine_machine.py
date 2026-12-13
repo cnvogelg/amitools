@@ -259,3 +259,60 @@ def machine_machine_cfg_test():
     assert m.get_cpu_name() == "68020"
     assert m.get_ram_total_kib() == 2048
     assert m.get_label_mgr()
+
+
+# --- hi RAM ---
+
+
+def machine_machine_hiram_off_test():
+    mach = Machine()
+    try:
+        assert not mach.has_hiram()
+        assert mach.get_hiram_base() == 0
+        assert mach.get_hiram_size_kib() == 0
+        assert mach.get_hiram_total() == 0
+    finally:
+        mach.cleanup()
+
+
+def machine_machine_hiram_test():
+    mach = Machine.from_name("68020", 1024, hiram_size=64, hiram_base=0x40000000)
+    try:
+        assert mach.has_hiram()
+        assert mach.get_hiram_base() == 0x40000000
+        assert mach.get_hiram_size_kib() == 64
+        assert mach.get_hiram_total() == 64 * 1024
+        # low RAM total stays low-only
+        assert mach.get_ram_total_kib() == 1024
+        # hi RAM is reachable through the machine memory
+        mach.mem.w32(0x40000000, 0x12345678)
+        assert mach.mem.r32(0x40000000) == 0x12345678
+    finally:
+        mach.cleanup()
+
+
+def machine_machine_hiram_cfg_test():
+    cfg = ConfigDict(
+        {
+            "cpu": "68020",
+            "ram_size": 1024,
+            "hiram_size": 32,
+            "hiram_base": 0x50000000,
+            "hw_exc": None,
+            "backend": None,
+        }
+    )
+    m = Machine.from_cfg(cfg, True)
+    try:
+        assert m
+        assert m.has_hiram()
+        assert m.get_hiram_base() == 0x50000000
+        assert m.get_hiram_size_kib() == 32
+        assert m.get_ram_total_kib() == 1024
+    finally:
+        m.cleanup()
+
+
+def machine_machine_hiram_requires_32bit_test():
+    # a 24-bit CPU cannot reach hi RAM: clean config error, not a traceback
+    assert Machine.from_name("68000", 1024, hiram_size=64) is None
