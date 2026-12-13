@@ -1025,6 +1025,9 @@ def child_proc_event(dos, event):
     parent_task = getattr(child, "dos_parent_task", None)
     log_dos.info("CreateNewProc: process %06x ended", child.proc.addr)
     child.free()
+    # the redirection handles a background Run opened for its command
+    for fh in getattr(child, "dos_close_fhs", ()):
+        dos.file_mgr.close(fh)
     # NP_Synchronous / NP_NotifyOnDeath: wake the parent once this child has
     # fully unwound and been freed
     if ctx is not None and (
@@ -1814,6 +1817,10 @@ def system_tag_list(dos, ctx, cmd, tag_list):
         cur_proc = ctx.process
         cwd_lock = cur_proc.cwd_lock
         cwd = cur_proc.cwd
+        # Run is a shell built-in, not a C: command: without a shell to hand
+        # it to, start its command in the background here
+        if _is_run_builtin(ctx, cwd_lock, binary):
+            return _run_background(dos, ctx, cl, tag_list)
         # resolve the command's input/output: command line redirection wins
         # over the SYS_Input/SYS_Output handles Execute() forwarded
         redir = _resolve_redirection(dos, cwd_lock, cl, tag_list)
@@ -1843,6 +1850,86 @@ def system_tag_list(dos, ctx, cmd, tag_list):
             # close only the handles opened for the redirection here
             for fh in redir_fhs:
                 dos.file_mgr.close(fh)
+
+
+def _is_run_builtin(ctx, lock, binary):
+    """TRUE when ``binary`` is the shell's ``Run`` built-in.
+
+    ``Run`` is built into the AmigaOS 2.0+ shell and has no file in ``C:``.  A
+    program that calls ``SystemTagList("Run >NIL: prog")``/``Execute()``
+    outside a shell (BBS doors such as OpElim start their background server
+    this way) gets the built-in.  A real ``Run`` command on the command path
+    (the 1.3 ``C:Run``) is loaded and run like any other command.
+    """
+    if binary.lower() != "run":
+        return False
+    opener = getattr(ctx.seg_loader, "file_opener", None)
+    if opener is None:
+        return True
+    for path in ctx.path_mgr.ami_command_paths(lock, binary):
+        fobj = opener.open(path, lock)
+        if fobj is not None:
+            fobj.close()
+            return False
+    return True
+
+
+def _run_background(dos, ctx, cl, tag_list):
+    """the shell's ``Run`` built-in: start a command as a background process
+
+    ``Run``'s own redirection (``Run >NIL: <NIL: prog``) or the ``Execute()``
+    handles become the command's input and output.  The command runs as a
+    CLI process of its own beside the caller, which gets ``0`` back at once;
+    the process, its own lock on the current directory and the redirection
+    handles are released when it ends.  Like the shell, ``Run`` announces the
+    new process as ``[CLI n]`` on its output.
+    """
+    run_line = CommandLine()
+    cmd_line = cl.get_arg_str().strip()
+    if not cmd_line or run_line.parse_line(cmd_line) != run_line.LINE_OK:
+        log_dos.warning("Run: no command to run: '%s'", cmd_line)
+        return 10  # RETURN_ERROR
+    binary = run_line.get_cmd()
+    arg_str = run_line.get_arg_str()
+    cur_proc = ctx.process
+    redir = _resolve_redirection(dos, cur_proc.cwd_lock, cl, tag_list)
+    if redir is None:
+        return 10  # RETURN_ERROR
+    input_fh, output_fh, redir_fhs = redir
+    try:
+        proc = BinProcess(
+            ctx,
+            binary,
+            arg_str,
+            input_fh=input_fh,
+            output_fh=output_fh,
+            # the command may outlive the caller: it gets its own lock on the
+            # caller's current dir, released when it ends
+            cwd=getattr(cur_proc, "cwd", None),
+        )
+    except Exception:
+        for fh in redir_fhs:
+            dos.file_mgr.close(fh)
+        raise
+    if not proc.ok:
+        log_dos.warning("Run: can't run '%s' args=%s", binary, arg_str[:-1])
+        for fh in redir_fhs:
+            dos.file_mgr.close(fh)
+        return 10  # RETURN_ERROR
+    proc.dos_close_fhs = redir_fhs
+    ret = _start_async_process(dos, ctx, proc)
+    if ret != 0:
+        dos.child_procs.pop(proc.get_sched_task(), None)
+        proc.free()
+        for fh in redir_fhs:
+            dos.file_mgr.close(fh)
+        return ret
+    log_dos.info("Run: '%s' started as CLI %d", binary, proc.cli_num)
+    out = output_fh if output_fh is not None else dos.file_mgr.get_output()
+    if out is not None:
+        out.write(b"[CLI %d]\n" % proc.cli_num)
+        out.flush()
+    return 0
 
 
 def load_seg_list(dos, ctx, name, lock):

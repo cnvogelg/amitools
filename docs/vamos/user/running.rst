@@ -93,6 +93,15 @@ passed as ``SYS_CmdStream`` (``C:NewCLI`` uses ``S:Shell-Startup``) before it
 goes interactive, and with ``SYS_Asynch`` returns at once, so the caller keeps
 running while the new shell is in the background.
 
+A program that is not running under a shell can still start a background
+process with ``Run``, which is a shell built-in with no file in ``C:``. When
+``SystemTagList()`` or ``Execute()`` gets a ``Run`` command line and no ``Run``
+command is on the command path, vamos does what the built-in does: it starts
+the rest of the line as a process of its own and returns ``0`` at once. Run's
+redirection (``Run >NIL: <NIL: prog``) or the ``Execute()`` handles become the
+process's input and output, and ``[CLI n]`` is printed there. BBS doors such as
+Operation: Elimination start their server this way.
+
 A program can also ask for a shell with ``SystemTagList(cmd, SYS_UserShell)``.
 vamos runs ``cmd`` through the user shell seglist as its own process, so the
 command gets the full shell semantics -- redirection and the shell's built-ins
@@ -169,6 +178,28 @@ itself) instead of signalling the emulated process.
 .. code-block:: text
 
     vamos --no-ctrl-signals myprog
+
+.. _bbs-doors:
+
+BBS doors
+~~~~~~~~~
+
+A BBS door program talks to its caller through the console, which the BBS
+makes a raw connection: every key arrives at once, nothing is echoed and there
+is no line editing. Many doors (Grotte, Battle Grounds) rely on that and never
+call ``SetMode()``, so on the default cooked console they wait for a key that
+the host line editor holds back until ``Return``.
+
+Pass ``--raw-console`` (or set ``raw_console=on`` in the ``dos`` config section)
+to run such a door. On a terminal the console starts raw and stays raw, so
+``Ctrl+C`` reaches the door as the byte ``0x03``. The door can also be run
+behind a pipe or socket, the way a BBS or a telnet server hands over a
+connection: the console is then interactive, ``WaitForChar()`` polls the
+stream, and the bytes (ANSI, CP437 art) pass through without conversion.
+
+.. code-block:: text
+
+    vamos --raw-console -V bg:doors/BattleGrounds -a s:bg: -- bg Test User
 
 Amiga escape sequences
 ----------------------

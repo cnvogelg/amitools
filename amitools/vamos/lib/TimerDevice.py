@@ -4,8 +4,16 @@ from amitools.vamos.libtypes import TimeVal
 from amitools.vamos.libstructs import TimeRequestStruct
 from amitools.vamos.log import log_timer
 
+# devices/timer.h: the timer commands follow CMD_NONSTD (9)
 TR_ADDREQUEST = 9
-TR_GETSYSTIME = 11
+TR_GETSYSTIME = 10
+TR_SETSYSTIME = 11
+# exec/errors.h
+IOERR_NOCMD = -3
+
+# seconds between the Unix epoch (1970-01-01) and the Amiga epoch (1978-01-01),
+# the same 2922 days dos.library's DateStamp() subtracts
+AMIGA_EPOCH_OFFSET = 2922 * 24 * 60 * 60
 
 
 class TimerDevice(LibImpl):
@@ -18,9 +26,10 @@ class TimerDevice(LibImpl):
     def get_sys_time(cls):
         """a static method so we could share it if needed
 
-        return secs, micros
+        return secs, micros of the system time, counted (like DateStamp())
+        from the Amiga epoch 1978-01-01
         """
-        t = time.time()
+        t = time.time() - AMIGA_EPOCH_OFFSET
         secs = int(t)
         micros = t - secs
         micros *= cls.MICRO_HZ
@@ -50,8 +59,16 @@ class TimerDevice(LibImpl):
             log_timer.info("BeginIO: TR_GETSYSTIME -> secs=%d micro=%d", secs, micros)
             timer_req.time.secs.val = secs
             timer_req.time.micro.val = micros
+        elif cmd == TR_SETSYSTIME:
+            # vamos follows the host clock: accept the request, change nothing
+            log_timer.info(
+                "BeginIO: TR_SETSYSTIME secs=%d micro=%d (ignored)",
+                timer_req.time.secs.val,
+                timer_req.time.micro.val,
+            )
         else:
-            log_timer.info("BeginIO: unknown command %d", cmd)
+            log_timer.warning("BeginIO: unknown command %d", cmd)
+            io.error.val = IOERR_NOCMD
         return 0
 
     def ReadEClock(self, ctx, tv: TimeVal):
@@ -97,7 +114,7 @@ class TimerDevice(LibImpl):
         # add seconds
         diff_secs = d_secs - s_secs
         # add micros
-        if d_micros > s_micros:
+        if d_micros >= s_micros:
             diff_micros = d_micros - s_micros
         else:
             diff_micros = d_micros + self.MICRO_HZ - s_micros

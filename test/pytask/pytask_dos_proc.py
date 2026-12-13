@@ -943,6 +943,121 @@ def pytask_dos_execute_redir_test(vamos_task):
     assert exit_codes == [0]
 
 
+# ----- the shell's Run built-in outside a shell (issue #216) -----
+
+
+def _wait_for_background(ctx, task):
+    """let the background processes run until they are gone"""
+    for _ in range(1000):
+        if not ctx.dos_lib.child_procs:
+            return
+        task.reschedule()
+    raise AssertionError("background process did not end")
+
+
+def pytask_dos_system_tag_list_run_test(vamos_task):
+    """SystemTagList("Run >out <in cmd") starts cmd in the background"""
+
+    def proc(ctx, task):
+        dos_proxy = ctx.proxies.get_dos_lib_proxy()
+        fm = ctx.dos_lib.file_mgr
+        alloc = ctx.alloc
+        buf = _install_redir_command(ctx)
+
+        in_fh = fm.open(None, "ram:run_in.txt", "w")
+        in_fh.write(b"R")
+        fm.close(in_fh)
+        before = set(fm.files_by_b_addr)
+
+        cmd = alloc.alloc_cstr("Run >ram:run_out.txt <ram:run_in.txt redircmd")
+        # Run returns at once: the command is a process of its own that has
+        # not run yet
+        assert dos_proxy.SystemTagList(cmd.addr, None) == 0
+        alloc.free_cstr(cmd)
+        assert len(ctx.dos_lib.child_procs) == 1
+        child = next(iter(ctx.dos_lib.child_procs.values()))
+        assert child.bin_basename == "redircmd"
+        cli_num = child.cli_num
+
+        _wait_for_background(ctx, task)
+        # the redirection handles were closed with the process
+        assert set(fm.files_by_b_addr) == before
+
+        # Run announced the process on its (redirected) output, then the
+        # command copied the byte from Run's input to it
+        out_fh = fm.open(None, "ram:run_out.txt", "r")
+        assert out_fh.read(64) == b"[CLI %d]\nR" % cli_num
+        fm.close(out_fh)
+
+        alloc.free_memory(buf)
+        return 0
+
+    exit_codes = vamos_task.run([proc], process=True)
+    assert exit_codes == [0]
+
+
+def pytask_dos_execute_run_test(vamos_task):
+    """Execute("Run cmd", in, out) runs cmd in the background on in/out"""
+
+    def proc(ctx, task):
+        dos_proxy = ctx.proxies.get_dos_lib_proxy()
+        fm = ctx.dos_lib.file_mgr
+        alloc = ctx.alloc
+        buf = _install_redir_command(ctx)
+
+        in_fh = fm.open(None, "ram:xrun_in.txt", "w")
+        in_fh.write(b"X")
+        fm.close(in_fh)
+        in_fh = fm.open(None, "ram:xrun_in.txt", "r")
+        out_fh = fm.open(None, "ram:xrun_out.txt", "w")
+
+        cmd = alloc.alloc_cstr("run redircmd")
+        assert dos_proxy.Execute(cmd.addr, in_fh.b_addr, out_fh.b_addr) == DOSTRUE
+        alloc.free_cstr(cmd)
+        assert len(ctx.dos_lib.child_procs) == 1
+        cli_num = next(iter(ctx.dos_lib.child_procs.values())).cli_num
+        _wait_for_background(ctx, task)
+        # the caller's handles are not closed by Run
+        fm.close(in_fh)
+        fm.close(out_fh)
+
+        out_fh = fm.open(None, "ram:xrun_out.txt", "r")
+        assert out_fh.read(64) == b"[CLI %d]\nX" % cli_num
+        fm.close(out_fh)
+
+        alloc.free_memory(buf)
+        return 0
+
+    exit_codes = vamos_task.run([proc], process=True)
+    assert exit_codes == [0]
+
+
+def pytask_dos_system_tag_list_run_errors_test(vamos_task):
+    """Run without a command, or with one that is missing, fails cleanly"""
+
+    def proc(ctx, task):
+        dos_proxy = ctx.proxies.get_dos_lib_proxy()
+        fm = ctx.dos_lib.file_mgr
+        alloc = ctx.alloc
+        cwd_lock = ctx.dos_lib.lock_mgr.create_lock(None, "root:", False)
+        ctx.process.is_native_shell = lambda: False
+        ctx.process.cwd_lock = cwd_lock
+        ctx.process.cwd = "root:"
+        before = set(fm.files_by_b_addr)
+
+        for line in ("Run", "Run >ram:run_err.txt", "Run >ram:run_err.txt nocmd"):
+            cmd = alloc.alloc_cstr(line)
+            assert dos_proxy.SystemTagList(cmd.addr, None) == 10, line
+            alloc.free_cstr(cmd)
+            assert not ctx.dos_lib.child_procs
+            # a redirection opened for the failed Run is closed again
+            assert set(fm.files_by_b_addr) == before
+        return 0
+
+    exit_codes = vamos_task.run([proc], process=True)
+    assert exit_codes == [0]
+
+
 # ----- NP_CopyVars (Step 4) -----
 
 

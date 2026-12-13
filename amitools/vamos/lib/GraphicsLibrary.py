@@ -67,6 +67,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
     # ---------------------------------------------------------------------
 
     def EraseRect(self, ctx, rp, xMin, yMin, xMax, yMax):
+        if self._bad_rastport(ctx, rp, "EraseRect"):
+            return
         port = RastPortStruct(ctx.mem, rp)
         state = self._raster_state(ctx, port)
         if state is None:
@@ -509,7 +511,10 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
             self.alloc.free_memory(self.alloc.get_memory(font_addr))
 
     def SetFont(self, ctx):
-        self._set_font(ctx, ctx.cpu.r_reg(REG_A1), ctx.cpu.r_reg(REG_A0))
+        rastport_addr = ctx.cpu.r_reg(REG_A1)
+        if self._bad_rastport(ctx, rastport_addr, "SetFont"):
+            return
+        self._set_font(ctx, rastport_addr, ctx.cpu.r_reg(REG_A0))
 
     def _set_font(self, ctx, rastport_addr, font_ptr):
         rp = RastPortStruct(ctx.mem, rastport_addr)
@@ -531,6 +536,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
 
     def InitRastPort(self, ctx):
         rp_addr = ctx.cpu.r_reg(REG_A1)
+        if self._bad_rastport(ctx, rp_addr, "InitRastPort"):
+            return
         self.init_rastport_canonical(ctx, rp_addr)
 
     def _pen_color(self, ctx, rp, pen):
@@ -594,6 +601,9 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
         if not count:
             ctx.cpu.w_reg(REG_D0, 0)
             return
+        if self._bad_rastport(ctx, ctx.cpu.r_reg(REG_A1), "TextLength"):
+            ctx.cpu.w_reg(REG_D0, 0)
+            return
         rp = RastPortStruct(ctx.mem, ctx.cpu.r_reg(REG_A1))
         guest = self._guest_text(ctx, rp, ctx.cpu.r_reg(REG_A0), count, False)
         if guest is not None:
@@ -607,6 +617,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
         if not count:
             return
         rastport_addr = ctx.cpu.r_reg(REG_A1)
+        if self._bad_rastport(ctx, rastport_addr, "Text"):
+            return
         rp = RastPortStruct(ctx.mem, rastport_addr)
         guest = self._guest_text(ctx, rp, ctx.cpu.r_reg(REG_A0), count, True)
         if guest is not None:
@@ -728,6 +740,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
         return position
 
     def BltTemplate(self, ctx):
+        if self._bad_rastport(ctx, ctx.cpu.r_reg(REG_A1), "BltTemplate"):
+            return
         rp = RastPortStruct(ctx.mem, ctx.cpu.r_reg(REG_A1))
         width, height = ctx.cpu.r_reg(REG_D4) & 0xFFFF, ctx.cpu.r_reg(REG_D5) & 0xFFFF
         if not width or not height:
@@ -756,6 +770,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
 
     def Move(self, ctx):
         rastport_addr = ctx.cpu.r_reg(REG_A1)
+        if self._bad_rastport(ctx, rastport_addr, "Move"):
+            return
         x = ctx.cpu.r_reg(REG_D0) & 0xFFFF
         y = ctx.cpu.r_reg(REG_D1) & 0xFFFF
 
@@ -770,6 +786,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
 
     def Draw(self, ctx):
         rastport_addr = ctx.cpu.r_reg(REG_A1)
+        if self._bad_rastport(ctx, rastport_addr, "Draw"):
+            return
         rp = RastPortStruct(ctx.mem, rastport_addr)
         rp_graphics = self.get_rp_graphics(rastport_addr)
 
@@ -798,6 +816,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
 
     def RectFill(self, ctx):
         rastport_addr = ctx.cpu.r_reg(REG_A1)
+        if self._bad_rastport(ctx, rastport_addr, "RectFill"):
+            return
         rp = RastPortStruct(ctx.mem, rastport_addr)
         rp_graphics = self.get_rp_graphics(rastport_addr)
 
@@ -829,6 +849,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
 
     def SetAPen(self, ctx):
         rastport_addr = ctx.cpu.r_reg(REG_A1)
+        if self._bad_rastport(ctx, rastport_addr, "SetAPen"):
+            return
         pen = ctx.cpu.r_reg(REG_D0) & 0xFF
         if pen >= 0x80:
             pen -= 0x100
@@ -837,6 +859,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
         rp.FgPen.set(pen)
 
     def SetBPen(self, ctx):
+        if self._bad_rastport(ctx, ctx.cpu.r_reg(REG_A1), "SetBPen"):
+            return
         rp = RastPortStruct(ctx.mem, ctx.cpu.r_reg(REG_A1))
         rp.BgPen.val = ((ctx.cpu.r_reg(REG_D0) + 128) & 255) - 128
 
@@ -874,6 +898,8 @@ class GraphicsLibrary(GraphicsSupport, LibImpl):
 
     def SetDrMd(self, ctx):
         rastport_addr = ctx.cpu.r_reg(REG_A1)
+        if self._bad_rastport(ctx, rastport_addr, "SetDrMd"):
+            return
         mode = ctx.cpu.r_reg(REG_D0) & 0xFF
 
         rp = RastPortStruct(ctx.mem, rastport_addr)

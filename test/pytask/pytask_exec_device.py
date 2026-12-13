@@ -1,7 +1,8 @@
 from amitools.vamos.libstructs import IORequestStruct, NodeType, TimeRequestStruct
 from amitools.vamos.libtypes import ExecLibrary as ExecLibraryType
 
-TR_GETSYSTIME = 11
+# devices/timer.h: TR_ADDREQUEST 9, TR_GETSYSTIME 10, TR_SETSYSTIME 11
+TR_GETSYSTIME = 10
 
 
 def pytask_exec_base_lists_test(vamos_task):

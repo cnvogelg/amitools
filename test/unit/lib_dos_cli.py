@@ -1804,3 +1804,45 @@ def lib_dos_cli_user_shell_no_scheduler_test(monkeypatch):
     assert Cli.system_tag_list(dos, ctx, "", tag_list) == 10
     assert dos.child_procs == {}
     tag_list.free()
+
+
+# ----- the shell's Run built-in outside a shell (issue #216) -----
+
+
+def _run_ctx(existing):
+    """a ctx whose command path holds only the commands in ``existing``"""
+    opened = []
+
+    class _Opener:
+        def open(self, path, lock):
+            if path.split(":")[-1].lower() in existing:
+                fobj = SimpleNamespace(close=lambda: opened.append(path))
+                return fobj
+            return None
+
+    path_mgr = SimpleNamespace(
+        ami_command_paths=lambda lock, name: ["c:" + name, "sys:" + name]
+    )
+    seg_loader = SimpleNamespace(file_opener=_Opener())
+    return SimpleNamespace(path_mgr=path_mgr, seg_loader=seg_loader), opened
+
+
+@pytest.mark.parametrize("name", ["Run", "run", "RUN"])
+def dos_cli_run_builtin_without_command_test(name):
+    # the 2.0+ shell builds Run in: there is no C:Run to load
+    ctx, _ = _run_ctx(existing=())
+    assert Cli._is_run_builtin(ctx, None, name) is True
+
+
+def dos_cli_run_command_on_path_test():
+    # a real Run command (the 1.3 C:Run) is run like any other command
+    ctx, opened = _run_ctx(existing=("run",))
+    assert Cli._is_run_builtin(ctx, None, "Run") is False
+    # the probe does not leave the file open
+    assert opened == ["c:Run"]
+
+
+def dos_cli_run_builtin_other_command_test():
+    ctx, _ = _run_ctx(existing=())
+    assert Cli._is_run_builtin(ctx, None, "Runner") is False
+    assert Cli._is_run_builtin(ctx, None, "c:list") is False
