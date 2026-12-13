@@ -127,6 +127,9 @@ vamos -x --resident-dir ./my-commands
 Python commands are plain ``*.py`` files with a ``main(ctx, arg_line,
 prog_name)`` function that runs inside the emulated AmigaOS and can use the
 ``dos``/``exec`` proxies; see the [user manual](https://amitools.readthedocs.io/en/latest/vamos/user/commands.html).
+The built-in ``vamos`` command can also mount and unmount volumes and add or
+remove assigns at run time from the emulated shell (``vamos mount
+work:/path/to/dir``).
 
 ## Python libraries
 

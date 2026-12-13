@@ -113,6 +113,40 @@ a small guaranteed set of helpers even without ``--resident-dir``. The first is
     1.SYS:> vamos version
     0.9.2
 
+The same command mounts and unmounts volumes and adds/removes assigns while
+vamos is running, using the same spec notation as the command line:
+
+.. code-block:: text
+
+    1.SYS:> vamos mount work:/host/path/to/work
+    1.SYS:> vamos assign inc:work:include
+    1.SYS:> vamos unmount work
+
+``vamos mount <name>:<source>?<options>`` takes the same volume spec as the
+``-V`` / ``--volume`` option (see :doc:`options`), so a host directory, ``ram``,
+an ADF/HDF/RDB image, ``nil``/``console`` and the ``?create`` / ``?ro`` /
+``?handler=`` options all work. A host path that contains spaces is passed
+quoted. Only the in-process handlers (``hostfs``, ``ram``, ``adfs``, ``nil``,
+``console``) can be created at run time; the ``native`` and ``packet``
+transport handlers are rejected with an error.
+
+``vamos unmount <name>`` (also spelled ``umount`` or ``dismount``) removes a
+volume. It refuses while the volume is in use: an open lock or file on it, the
+current directory, or an assign that points into it. ``vamos unmount
+<name>:?force`` bypasses the current-directory and assign checks (leaving such
+assigns dangling and printing a warning) but still refuses while a lock or file
+is open on the volume.
+
+``vamos assign <name>:<amiga-path>[+path]`` adds or replaces an assign using
+the ``-a`` / ``--assign`` notation; a ``+``-joined multi-assign may be created
+from scratch. ``vamos unassign <name>`` removes one. A startup auto-assign
+(``c:``, ``s:``, ``libs:``, ``devs:``, ``t:`` or ``sys:``) is only removed with
+``vamos unassign <name>:?auto``.
+
+Called without a spec, ``vamos mount`` lists the mounted volumes and ``vamos
+assign`` lists the assigns, one ``NAME:path`` line per path, like the AmigaDOS
+``Assign`` command.
+
 The second is ``Execute``: it runs a shell script (a file with the ``s``
 protection bit, named directly or through ``execute``) on shells that have no
 built-in ``Execute`` of their own, such as the AmigaOS 2.x-3.1.4 shells. The
