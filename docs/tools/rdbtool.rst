@@ -77,6 +77,40 @@ Always make sure to select the block device of the whole drive (e.g.
   ``sudo`` in this case.
 
 
+Block Sizes
+===========
+
+``rdbtool`` deals with two different block sizes that are easy to confuse
+because both are set with an option called ``bs``:
+
+RDB block size
+  The unit in which the RDB data structures and the whole disk are addressed.
+  It is stored in the ``rdb_BlockBytes`` field of the Rigid Disk Block and is
+  selected with the ``bs`` option of the ``create``, ``open``, and ``resize``
+  commands. The classic Amiga Kickstart reads the RDB in 512 byte blocks, so
+  this value **must be 512** for a disk that an Amiga should mount. Larger
+  values are only useful for non-Amiga use cases and will make the RDB
+  unreadable by AmigaOS.
+
+File system block size
+  The block size used by the file system inside a single partition, e.g. FFS
+  or PFS3. It is stored in the partition's DOS environment vector
+  (``de_SizeBlock`` together with ``de_SectorPerBlock``, the number of RDB
+  blocks per file system block) and is selected with the ``bs`` option of the
+  ``add``, ``addimg``, ``change``, and ``fill`` commands. It defaults to the
+  RDB block size (512) and may be a multiple of it, e.g. 1024, 2048, 4096, or
+  8192. A larger file system block size is often needed for large partitions,
+  e.g. to use FFS on partitions larger than 4 GiB.
+
+So when the documentation below says that an Amiga only supports RDBs with a
+512 byte block size, this applies to the *RDB* block size only. The *file
+system* block size of a partition can still be larger, which is what you want
+on big disks::
+
+  # 512 byte RDB block size (Amiga compatible) plus 4096 byte FFS blocks
+  > rdbtool big.img create size=32Gi bs=512 + init + add size=100% bs=4096
+
+
 ********
 Commands
 ********
@@ -127,13 +161,22 @@ yet. If it already exists then an error message is generated. However, you can
 
   > rdbtool -f test.img create chs=10,1,32
 
-By default a disk layout with a block size of 512 bytes is created. For larger
-disks you may want to increase the block size to 1024, 2048, or 4096. Use the
-``bs``` option to select the block size::
+By default a disk layout with a block size of 512 bytes is created. This is
+the block size of the *RDB* itself, i.e. the unit in which the RDB data
+structures and the whole disk are addressed. Use the ``bs`` option to select
+a different block size::
 
   > rdbtool create size=32Gi bs=4096
 
 .. note:: Amigas only support RDBs with a 512 byte block size!
+
+  The ``bs`` option of ``create`` (and ``open``/``resize``) sets the *RDB*
+  block size, not the block size of a file system stored inside a partition.
+  If you want to use a larger *file system* block size (e.g. to address
+  partitions larger than 4 GiB with FFS) then keep the RDB block size at 512
+  and set the file system block size with the ``bs`` option of the ``add``,
+  ``addimg``, ``change``, or ``fill`` command. See the `Block Sizes`_ section
+  below.
 
 
 ``open`` - Open existing image for processing
@@ -164,7 +207,7 @@ rdbtool guess the others::
 
   > rdbtool test.img open c=10 h=2 s=32
 
-By default the block size of the disk is assumed to be 512. If an RDB is
+By default the RDB block size of the disk is assumed to be 512. If an RDB is
 already stored on the disk then ``rdbtool`` automatically retrieves the block
 size from there. You can force a block size by giving the ``bs`` option with
 the ``open`` command. This is useful if you want to overwrite an existing RDB
@@ -172,7 +215,9 @@ with a different block size on a disk::
 
   > rdbtool /dev/disk1 open bs=4096 + init
 
-.. note:: Amigas only support RDBs with a 512 byte block size!
+.. note:: Amigas only support RDBs with a 512 byte block size! As with
+  ``create`` the ``bs`` option here selects the *RDB* block size, not the
+  file system block size of a partition. See the `Block Sizes`_ section below.
 
 
 ``resize`` - Change size of existing image
@@ -412,10 +457,14 @@ Additionally you can select the boot priority with ``pri=<n>``::
 
   > rdbtool test.img add size=10% bootable pri=10
 
-The ``bs`` option allows you to specify the block size of the file system.
-By default ``rdbtool`` uses the block size of the RDB parition itself, e.g.
-512. The file system block size must be a multiple of the parition block
-size, e.g. 1024, 2048, 4096, or 8192.
+The ``bs`` option allows you to specify the block size of the file system
+stored in the partition. By default ``rdbtool`` uses the block size of the RDB
+itself, e.g. 512. The file system block size must be a multiple of the RDB
+block size, e.g. 1024, 2048, 4096, or 8192. This is a different setting than
+the ``bs`` option of ``create``/``open``/``resize``, which sets the *RDB*
+block size. See the `Block Sizes`_ section below for details::
+
+  > rdbtool test.img add size=2Gi bs=4096   ; use a 4096 byte file system block
 
 
 ``addimg`` - Add a new partition from an image file
@@ -439,7 +488,8 @@ the partition can't be added.
 The ``dostype`` is automatically derived from the first four bytes of the
 image file. The file system block size can't be detected automatically and
 must be given with the ``bs`` option if a non-standard (512 bytes) size is
-used.
+used. Here ``bs`` is the *file system* block size, not the RDB block size.
+See the `Block Sizes`_ section below.
 
 See the ``add`` command for an explanation of the other options.
 
