@@ -9,6 +9,8 @@ def cfg_machine_dict_test():
             "backend": {},
             "cpu": "68020",
             "ram_size": 512,
+            "hiram_size": 0,
+            "hiram_base": 0x40000000,
             "hw_exc": {},
         },
         "memmap": {
@@ -43,6 +45,8 @@ def cfg_machine_ini_test():
             },
             "cpu": "68020",
             "ram_size": 512,
+            "hiram_size": 0,
+            "hiram_base": 0x40000000,
             "hw_exc": {"zero_div": "abort", "bus": "ignore"},
         },
         "memmap": {
@@ -84,6 +88,8 @@ def cfg_machine_args_test():
             },
             "cpu": "68020",
             "ram_size": 512,
+            "hiram_size": 0,
+            "hiram_base": 0x40000000,
             "hw_exc": {"bus": "ignore"},
         },
         "memmap": {
@@ -92,3 +98,52 @@ def cfg_machine_args_test():
             "rom_fake": True,
         },
     }
+
+
+def _parse_machine_args(argv):
+    lp = MachineParser()
+    ap = argparse.ArgumentParser()
+    lp.setup_args(ap)
+    args = ap.parse_args(argv)
+    lp.parse_args(args)
+    return lp.get_cfg_dict()
+
+
+def cfg_machine_args_hiram_combined_test():
+    cfg = _parse_machine_args(["-C", "68020", "-m", "512+64"])
+    assert cfg["machine"]["ram_size"] == 512
+    assert cfg["machine"]["hiram_size"] == 64
+    assert cfg["machine"]["hiram_base"] == 0x40000000
+
+
+def cfg_machine_args_hiram_long_test():
+    cfg = _parse_machine_args(
+        ["-C", "68020", "-m", "512", "--hiram-size", "64", "--hiram-base", "0x50000000"]
+    )
+    assert cfg["machine"]["ram_size"] == 512
+    assert cfg["machine"]["hiram_size"] == 64
+    assert cfg["machine"]["hiram_base"] == 0x50000000
+
+
+def cfg_machine_args_hiram_off_test():
+    cfg = _parse_machine_args(["-C", "68020", "-m", "512"])
+    assert cfg["machine"]["ram_size"] == 512
+    assert cfg["machine"]["hiram_size"] == 0
+    assert cfg["machine"]["hiram_base"] == 0x40000000
+
+
+def cfg_machine_args_hiram_twice_test():
+    import pytest
+
+    with pytest.raises(SystemExit):
+        _parse_machine_args(["-m", "512+64", "--hiram-size", "64"])
+    with pytest.raises(SystemExit):
+        _parse_machine_args(["--hiram-size", "64", "-m", "512+64"])
+
+
+def cfg_machine_args_ram_spec_invalid_test():
+    import pytest
+
+    for spec in ("512+", "+64", "512+64+32", "abc"):
+        with pytest.raises(SystemExit):
+            _parse_machine_args(["-m", spec])
