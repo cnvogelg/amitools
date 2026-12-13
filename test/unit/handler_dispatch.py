@@ -161,3 +161,38 @@ def handler_dispatch_manager_test():
     assert handler.dispatcher is None
     assert not port_mgr.has_port(dispatcher.port)
     assert alloc.is_all_free()
+
+
+def handler_dispatch_bind_one_test():
+    """bind/detach a single handler's dispatcher by name"""
+    mem = MockMemory(size_kib=64)
+    alloc = MemoryAlloc(mem)
+    port_mgr = PortManager(alloc)
+    mgr = HandlerManager(SimpleNamespace(), registry=default_registry())
+    work = RecordingHandler("work")
+    ram = RecordingHandler("ram")
+    mgr.register("work", work)
+    mgr.register("ram", ram)
+
+    def make_decoder(h):
+        return DecoderHarness(h, mem).decoder
+
+    # binding one name leaves the other handler without a port
+    dispatcher = mgr.bind_dispatcher("work", port_mgr, mem, make_decoder)
+    assert dispatcher is work.dispatcher
+    assert port_mgr.has_port(dispatcher.port)
+    assert ram.dispatcher is None
+
+    # binding again is a no-op that returns the same dispatcher
+    assert mgr.bind_dispatcher("WORK", port_mgr, mem, make_decoder) is dispatcher
+
+    # detaching frees only that port and is idempotent
+    assert mgr.detach_dispatcher("work") is True
+    assert work.dispatcher is None
+    assert not port_mgr.has_port(dispatcher.port)
+    assert mgr.detach_dispatcher("work") is False
+
+    # an unknown name binds/detaches nothing
+    assert mgr.bind_dispatcher("nope", port_mgr, mem, make_decoder) is None
+    assert mgr.detach_dispatcher("nope") is False
+    assert alloc.is_all_free()

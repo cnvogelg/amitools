@@ -91,36 +91,61 @@ class HandlerManager:
 
     # ----- packet ports (dispatchers) -----
 
-    def attach_dispatchers(self, port_mgr, mem, make_decoder):
-        """give every registered handler its own packet port
+    def bind_dispatcher(self, name, port_mgr, mem, make_decoder):
+        """give the handler registered as ``name`` its own packet port
 
         ``make_decoder(handler)`` builds the :class:`PacketDecoder` that serves
         that handler; it is wrapped in a :class:`HandlerDispatcher` and injected
-        as ``handler.dispatcher``. Idempotent: handlers that already have a
-        dispatcher are left alone.
+        as ``handler.dispatcher``. Returns the dispatcher, or ``None`` if there
+        is no such handler. Idempotent: a handler that already has a dispatcher
+        is left alone and its dispatcher is returned.
         """
-        for name, handler in self.handlers.items():
-            # a native handler is served by its own 68k task: its dispatcher
-            # shim already reports the real packet port
-            if getattr(handler, "is_native", False):
-                continue
-            if getattr(handler, "dispatcher", None) is not None:
-                continue
-            decoder = make_decoder(handler)
-            handler.dispatcher = HandlerDispatcher(
-                port_mgr, mem, "%s handler" % name, decoder
-            )
-            log_handler.info(
-                "attach dispatcher '%s': port=%08x", name, handler.dispatcher.port
-            )
+        handler = self.get_handler(name)
+        if handler is None:
+            return None
+        # a native handler is served by its own 68k task: its dispatcher shim
+        # already reports the real packet port
+        if getattr(handler, "is_native", False):
+            return None
+        if getattr(handler, "dispatcher", None) is not None:
+            return handler.dispatcher
+        decoder = make_decoder(handler)
+        handler.dispatcher = HandlerDispatcher(
+            port_mgr, mem, "%s handler" % name, decoder
+        )
+        log_handler.info(
+            "attach dispatcher '%s': port=%08x", name, handler.dispatcher.port
+        )
+        return handler.dispatcher
+
+    def detach_dispatcher(self, name):
+        """free the packet port of the handler registered as ``name``
+
+        Returns True if a dispatcher was detached.
+        """
+        handler = self.get_handler(name)
+        if handler is None:
+            return False
+        dispatcher = getattr(handler, "dispatcher", None)
+        if dispatcher is None:
+            return False
+        dispatcher.free()
+        handler.dispatcher = None
+        log_handler.info("detach dispatcher '%s'", name)
+        return True
+
+    def attach_dispatchers(self, port_mgr, mem, make_decoder):
+        """give every registered handler its own packet port
+
+        Idempotent: handlers that already have a dispatcher are left alone.
+        """
+        for name in self.handlers:
+            self.bind_dispatcher(name, port_mgr, mem, make_decoder)
 
     def detach_dispatchers(self):
         """free every handler's packet port"""
-        for handler in self.handlers.values():
-            dispatcher = getattr(handler, "dispatcher", None)
-            if dispatcher is not None:
-                dispatcher.free()
-                handler.dispatcher = None
+        for name in list(self.handlers):
+            self.detach_dispatcher(name)
 
     def get_dispatcher(self, name):
         """the packet-port dispatcher of the handler registered as ``name``"""
