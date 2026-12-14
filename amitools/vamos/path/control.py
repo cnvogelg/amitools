@@ -382,9 +382,7 @@ class AssignController(_PathController):
             for volpath in assign_mgr.resolve_assigns(str(path), as_list=True):
                 split = assign_mgr._split_volume_remainder(str(volpath))
                 if split is None:
-                    raise PathControlError(
-                        "assign path '%s' is not absolute" % path
-                    )
+                    raise PathControlError("assign path '%s' is not absolute" % path)
                 vol_name = split[0]
                 if (
                     vol_mgr.get_volume(vol_name) is None
@@ -409,9 +407,7 @@ class AssignController(_PathController):
         if not assign_mgr.is_assign(name):
             raise PathControlError("unknown assign '%s'" % name)
         if not allow_auto and self._is_auto_assign(name):
-            raise PathControlError(
-                "'%s' is an auto-assign (use '?auto')" % name
-            )
+            raise PathControlError("'%s' is an auto-assign (use '?auto')" % name)
         dos_impl = self._dos_impl()
         if dos_impl is None:
             raise PathControlError("unassign: DOS is not available yet")
@@ -424,9 +420,7 @@ class AssignController(_PathController):
             )
         use = self._find_open_under(dos_impl, targets)
         if use is not None:
-            raise PathControlError(
-                "can't unassign '%s': %s is inside it" % (name, use)
-            )
+            raise PathControlError("can't unassign '%s': %s is inside it" % (name, use))
 
         dos_impl.dos_list.remove_assign(name)
         dos_impl.update_dos_list_head()

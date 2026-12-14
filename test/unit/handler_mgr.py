@@ -205,9 +205,7 @@ def handler_mgr_instance_by_port_test(tmp_path):
         def decode(self, pkt):
             pass
 
-    dispatcher = mgr.bind_dispatcher(
-        "work", port_mgr, mem, lambda h: DummyDecoder()
-    )
+    dispatcher = mgr.bind_dispatcher("work", port_mgr, mem, lambda h: DummyDecoder())
     inst = mgr.get_default_instance("work")
     assert inst.dispatcher is dispatcher
     assert inst.port == dispatcher.port

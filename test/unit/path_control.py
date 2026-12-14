@@ -101,9 +101,7 @@ class _Harness:
 
     def set_cwd_lock(self, ami_path):
         lock = self.lock_mgr.create_lock(None, ami_path, False)
-        self.dos_ctx.process = SimpleNamespace(
-            get_current_dir=lambda: lock.mem.addr
-        )
+        self.dos_ctx.process = SimpleNamespace(get_current_dir=lambda: lock.mem.addr)
         return lock
 
     def inject_assign(self, name, paths, cfg=None):
