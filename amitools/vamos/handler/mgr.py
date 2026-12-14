@@ -90,6 +90,10 @@ class HandlerManager:
         The handler type is read from the volume's ``handler`` config option
         (default ``hostfs``) and looked up in the registry. An unknown type
         raises :class:`HandlerError` with ``ERROR_ACTION_NOT_KNOWN``.
+
+        Each mount gets its own :class:`HandlerInstance` (kind ``volume``), so
+        two mounts can never collapse onto one handler/port
+        (HANDLER_INSTANCES.md 5).
         """
         cfg = volume.get_cfg() or {}
         type_name = cfg.get("handler", "hostfs")
@@ -106,7 +110,7 @@ class HandlerManager:
                 "unknown handler type '%s' for volume '%s'"
                 % (type_name, volume.get_name()),
             )
-        return self.register(volume.get_name(), handler)
+        return self.register(volume.get_name(), handler, kind="volume")
 
     def unregister(self, name):
         handler = self.handlers.pop(name.lower(), None)

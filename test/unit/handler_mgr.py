@@ -310,6 +310,27 @@ def handler_mgr_bind_volume_test(tmp_path):
     assert handler.root_path == str(work)
 
 
+def handler_mgr_bind_volume_instance_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    mgr2 = HandlerManager(pm)
+    vol_mgr = pm.get_vol_mgr()
+    h_root = mgr2.bind_volume(vol_mgr.get_volume("root"))
+    h_work = mgr2.bind_volume(vol_mgr.get_volume("work"))
+    inst_root = mgr2.get_default_instance("root")
+    inst_work = mgr2.get_default_instance("work")
+    # one instance per mount, each its own handler
+    assert inst_root is not inst_work
+    assert inst_root.kind == "volume"
+    assert inst_work.kind == "volume"
+    assert inst_root.handler is h_root
+    assert inst_work.handler is h_work
+    # unregistering a mount frees just that instance
+    mgr2.unregister("work")
+    assert mgr2.get_default_instance("work") is None
+    assert inst_work not in mgr2.get_all_instances()
+    assert inst_root in mgr2.get_all_instances()
+
+
 def handler_mgr_bind_volume_read_only_test(tmp_path):
     pm, mgr, root, work = setup_mgr(tmp_path)
     mgr2 = HandlerManager(pm)

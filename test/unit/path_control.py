@@ -165,6 +165,37 @@ def path_control_mount_ram_test(env):
     assert env.handler_mgr.resolve("scratch:") == []
 
 
+def path_control_mount_instances_test(env, tmp_path):
+    # each mount gets its own handler instance with its own packet port, and
+    # unmounting frees just that instance (HANDLER_INSTANCES.md 5)
+    work = _make_dir(tmp_path, "work")
+    work2 = _make_dir(tmp_path, "work2")
+    env.ctrl.mount("work:" + str(work))
+    env.ctrl.mount("work2:" + str(work2))
+
+    inst_work = env.handler_mgr.get_default_instance("work")
+    inst_data = env.handler_mgr.get_default_instance("work2")
+    assert inst_work is not inst_data
+    assert inst_work.kind == "volume"
+    assert inst_data.kind == "volume"
+    assert inst_work.port != 0
+    assert inst_work.port != inst_data.port
+
+    # the port published in the DOS list is the instance's own port
+    device = env.dos_list.get_entry_by_name("work", LDF_DEVICES)
+    port_work = inst_work.port
+    assert device.struct.dol_Task.aptr == port_work
+    assert env.handler_mgr.get_instance_by_port(port_work) is inst_work
+
+    env.ctrl.unmount("work")
+    assert env.handler_mgr.get_default_instance("work") is None
+    assert env.handler_mgr.get_instance_by_port(port_work) is None
+    assert inst_work not in env.handler_mgr.get_all_instances()
+    # the other mount is untouched
+    assert env.handler_mgr.get_default_instance("work2") is inst_data
+    assert env.handler_mgr.get_instance_by_port(inst_data.port) is inst_data
+
+
 def path_control_mount_unmount_alias_test(env, tmp_path):
     work = _make_dir(tmp_path, "work2")
     env.ctrl.mount("work2:" + str(work))
