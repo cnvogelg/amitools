@@ -212,6 +212,56 @@ def dos_filemanager_open_console_test():
     assert fh.is_nil is False
 
 
+def dos_filemanager_open_console_instance_test():
+    # Open("*")/Open("CONSOLE:") must use the *caller's* console instance, not
+    # the default handler (HANDLER_INSTANCES.md 4)
+    inst_file_in = _make_handler_file(b"in")
+    inst_file_out = _make_handler_file(b"out")
+    inst_handler = SimpleNamespace(
+        find_input=lambda path: inst_file_in,
+        find_output=lambda path, mode=MODE_NEWFILE: inst_file_out,
+    )
+    console_instance = SimpleNamespace(name="console", handler=inst_handler)
+
+    def default_boom(*a, **k):
+        raise AssertionError("default console handler was used")
+
+    file_mgr = _make_file_mgr(
+        SimpleNamespace(find_input=default_boom, find_output=default_boom)
+    )
+
+    # '*' and the explicit device name both go through the instance's handler
+    fh = file_mgr.open(None, "*", "rw", console_instance=console_instance)
+    assert fh.handler is inst_handler
+    assert fh.handler_file is inst_file_out
+    fh = file_mgr.open(None, "CONSOLE:", "rb", console_instance=console_instance)
+    assert fh.handler is inst_handler
+    assert fh.handler_file is inst_file_in
+
+    # a non-console path still resolves through the handler manager
+    calls = []
+
+    def find_output(path, mode=MODE_NEWFILE, cwd=None):
+        calls.append(path)
+        return inst_handler, inst_file_out
+
+    file_mgr.handler_mgr = SimpleNamespace(find_output=find_output)
+    file_mgr.open(None, "work:x", "wb", console_instance=console_instance)
+    assert calls == ["work:x"]
+
+    # without an instance the default console handler is used
+    default_file = _make_handler_file()
+    default_handler = _make_handler()
+    file_mgr.handler_mgr = SimpleNamespace(
+        find_output=lambda path, mode=MODE_NEWFILE, cwd=None: (
+            default_handler,
+            default_file,
+        )
+    )
+    fh = file_mgr.open(None, "*", "rw")
+    assert fh.handler is default_handler
+
+
 def dos_filemanager_console_redirect_test():
     from amitools.vamos.handler import ConsoleHandler
 
@@ -353,3 +403,80 @@ def dos_filemanager_open_from_lock_no_handler_test():
     with pytest.raises(HandlerError) as exc:
         file_mgr.open_from_lock(lock)
     assert exc.value.code == 205
+
+
+# ----- per-console-instance handles (step 3) -----
+
+
+class _FakeConsoleInstance:
+    """a minimal console handler instance: a handler plus its packet port."""
+
+    def __init__(self, handler, port=0):
+        self.handler = handler
+        self.port = port
+
+
+def _make_console_pair_handler(data_in=b"in", data_out=b"out"):
+    in_file = _make_handler_file(data_in)
+    out_file = _make_handler_file(data_out)
+    ended = []
+    handler = SimpleNamespace(
+        find_input=lambda path: in_file,
+        find_output=lambda path: out_file,
+        end=ended.append,
+    )
+    return handler, in_file, out_file, ended
+
+
+def dos_filemanager_console_handles_test():
+    default_inst = _FakeConsoleInstance(_make_handler(), port=0x100)
+    other_inst = _FakeConsoleInstance(_make_handler(), port=0x200)
+
+    file_mgr = _make_real_file_mgr()
+    file_mgr.console_instance = default_inst
+    file_mgr._console_handles = {}
+    std_in = file_mgr._make_file_handle(
+        default_inst.handler, _make_handler_file(), True
+    )
+    std_out = file_mgr._make_file_handle(
+        default_inst.handler, _make_handler_file(), False
+    )
+    file_mgr.std_input = std_in
+    file_mgr.std_output = std_out
+
+    # get_console_instance: None -> the default, otherwise the given instance
+    assert file_mgr.get_console_instance() is default_inst
+    assert file_mgr.get_console_instance(other_inst) is other_inst
+
+    # the default instance (and None) reuses the shared std pair
+    assert file_mgr.console_handles() == (std_in, std_out)
+    assert file_mgr.console_handles(default_inst) == (std_in, std_out)
+    assert file_mgr._console_handles == {}
+
+    # a non-default instance gets its own registered pair, cached
+    handler, in_file, out_file, ended = _make_console_pair_handler()
+    other_inst.handler = handler
+    in_fh, out_fh = file_mgr.console_handles(other_inst)
+    assert in_fh is not std_in and out_fh is not std_out
+    assert in_fh.name == "<STDIN>"
+    assert out_fh.name == "<STDOUT>"
+    assert in_fh.obj is in_file.fobj
+    assert out_fh.obj is out_file.fobj
+    assert file_mgr.get_by_b_addr(in_fh.b_addr) is in_fh
+    assert file_mgr.get_by_b_addr(out_fh.b_addr) is out_fh
+    # cached: a second call returns the same pair, not a new one
+    assert file_mgr.console_handles(other_inst) == (in_fh, out_fh)
+    assert file_mgr._console_handles[other_inst] == (in_fh, out_fh)
+
+    # closing drops the pair, unregisters and ends both handles
+    file_mgr.close_console_handles(other_inst)
+    assert file_mgr._console_handles == {}
+    assert in_fh.b_addr not in file_mgr.files_by_b_addr
+    assert out_fh.b_addr not in file_mgr.files_by_b_addr
+    assert ended == [in_file, out_file]
+
+    # closing the default instance is a no-op (the shared pair stays)
+    file_mgr.close_console_handles(default_inst)
+    assert file_mgr._console_handles == {}
+    assert file_mgr.std_input is std_in
+    assert file_mgr.std_output is std_out

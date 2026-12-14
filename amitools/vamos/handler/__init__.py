@@ -18,6 +18,7 @@ from .base import (
     HandlerFile,
     HandlerFileInfo,
     HandlerInfoData,
+    HandlerInstance,
     HandlerLock,
 )
 from .adfs import AdfsHandler, open_adfs_blkdev
@@ -52,6 +53,7 @@ __all__ = [
     "HandlerFile",
     "HandlerFileInfo",
     "HandlerInfoData",
+    "HandlerInstance",
     "HandlerLock",
     "HandlerManager",
     "HandlerRegistry",

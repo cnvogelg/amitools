@@ -185,12 +185,27 @@ HandlerManager
 ``HandlerManager`` owns the registered handlers and resolves Amiga paths to
 them. It is built once at startup and passed to the DOS layer.
 
-- Registration: ``register(name, handler)``, ``unregister(name)``,
-  ``get_handler(name)`` (case-insensitive), ``get_all_names()``, and
-  ``shutdown()`` (calls a handler's ``shutdown`` if it has one).
+- Registration: ``register(name, handler, kind=..., owner=...)``,
+  ``unregister(name)``, ``get_handler(name)`` (case-insensitive),
+  ``get_all_names()``, and ``shutdown()`` (calls a handler's ``shutdown`` if it
+  has one).
+- Handler instances: every registered handler gets a ``HandlerInstance`` (a
+  live handler with its own packet port). ``get_all_instances()`` lists them,
+  ``get_default_instance(name)`` returns a name's default instance, and
+  ``get_instance_by_port(port)``/``get_handler_by_port(port)`` map a port back
+  to its handler. A *factory* (the type registry) can create several instances
+  of one type: a volume gets one instance per mount and a per-open device (the
+  console) one per ``Open``. The instance kinds are ``default`` (a device),
+  ``volume`` (one per mount) and ``device-open`` (one per ``Open``); the
+  ``default`` instance of a name is the one name-based dispatch resolves to.
 - ``bind_volume(volume)`` creates and registers the handler selected by a
-  volume's ``?handler=<type>`` config option (default ``hostfs``); an unknown
-  type raises ``ERROR_ACTION_NOT_KNOWN``.
+  volume's ``?handler=<type>`` config option (default ``hostfs``) as a
+  ``volume`` instance, so each mount owns its own handler and packet port; an
+  unknown type raises ``ERROR_ACTION_NOT_KNOWN``.
+- Per-open devices: ``create_device_instance(name, ...)`` builds and tracks an
+  extra instance without touching the name's default,
+  ``bind_instance_dispatcher(instance, ...)`` gives it its own packet port and
+  ``free_instance(instance)`` releases port and handler again.
 - Path-based dispatch: ``locate_object``, ``find_input``/``find_output``/
   ``find_update``, ``delete_object``, ``rename_object``, ``set_protect``/
   ``set_comment``/``set_date``, and ``create_dir``. A path is resolved to one
@@ -340,6 +355,13 @@ Built-in handlers
     owns the tty (termios) handling and the ESC/CSI and Latin-1 to UTF-8
     conversions; the DOS layer only sees a plain byte stream. Like ``NIL:`` it
     is a device and only exposes a lock on the device root.
+
+    The console is the one *per-open* device in the instance model: a process
+    talks to its own console instance, named by its ``pr_ConsoleTask``, and
+    ``Open("*")``/``Open("CONSOLE:")`` resolves through that instance (falling
+    back to the host default when the process has none). The host tty is a
+    single resource, so the host console stays one instance; extra instances
+    exist for injected/remote streams (a server session's console).
 
 ``packet`` -- ``DosPktHandler``
     A bridge that sends handler calls to a real AmigaDOS handler port

@@ -584,3 +584,44 @@ class FileSystemHandler(Handler):
 
     def remove_notify(self, notify):
         pass
+
+
+class HandlerInstance:
+    """a live handler: one :class:`Handler` with its own packet port.
+
+    A *factory* (the type registry) can create several instances of one handler
+    type: a volume gets one instance per mount and a per-open device (the
+    console) gets one instance per ``Open``. The instance ties a name to a live
+    handler and, once attached, to its packet port. The *default* instance of a
+    name is also the one the manager's name map resolves to, so name-based
+    dispatch keeps working unchanged.
+    """
+
+    def __init__(self, name, handler, kind="default", owner=None, instance_id=None):
+        self.name = name
+        self.handler = handler
+        # "default": the instance a name resolves to; "volume": one per mount;
+        # "device-open": one per Open; "device-shared": one for all opens
+        self.kind = kind
+        # the process that owns a per-open instance (or None for shared ones)
+        self.owner = owner
+        # monotonic id assigned by the owning HandlerManager
+        self.instance_id = instance_id
+
+    @property
+    def dispatcher(self):
+        """the instance's packet-port dispatcher (or None until attached)"""
+        return self.handler.dispatcher
+
+    @property
+    def port(self):
+        """the instance's packet port (0 until a dispatcher is attached)"""
+        dispatcher = self.handler.dispatcher
+        return dispatcher.port if dispatcher is not None else 0
+
+    def __repr__(self):
+        return "<HandlerInstance %s kind=%s handler=%s>" % (
+            self.name,
+            self.kind,
+            self.handler,
+        )
