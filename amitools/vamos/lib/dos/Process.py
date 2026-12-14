@@ -74,7 +74,7 @@ class ProcessBase(DosProcess):
         file_mgr = self.ctx.dos_lib.file_mgr
         # the console instance this process talks to: its pr_ConsoleTask and its
         # standard handles come from it. The host default unless a caller (a
-        # server session) supplies its own (HANDLER_INSTANCES.md 3).
+        # server session) supplies its own.
         self.console_instance = None
         if file_mgr is not None:
             get_console_instance = getattr(file_mgr, "get_console_instance", None)

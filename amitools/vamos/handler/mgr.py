@@ -92,8 +92,7 @@ class HandlerManager:
         raises :class:`HandlerError` with ``ERROR_ACTION_NOT_KNOWN``.
 
         Each mount gets its own :class:`HandlerInstance` (kind ``volume``), so
-        two mounts can never collapse onto one handler/port
-        (HANDLER_INSTANCES.md 5).
+        two mounts can never collapse onto one handler/port.
         """
         cfg = volume.get_cfg() or {}
         type_name = cfg.get("handler", "hostfs")

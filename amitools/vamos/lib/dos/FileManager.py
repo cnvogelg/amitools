@@ -52,7 +52,7 @@ class FileManager:
         self._bind_dispatchers()
 
         # the console instance a process uses by default (the host console); a
-        # server session passes its own instance instead (HANDLER_INSTANCES.md)
+        # server session passes its own instance instead
         self.console_instance = self._default_console_instance()
         # per-instance console handles for a non-default (per-session) console
         self._console_handles = {}
@@ -253,8 +253,8 @@ class FileManager:
 
         ``Open("*")``/``Open("CONSOLE:")`` refers to the *caller's* console, so
         the open goes through that process's console instance rather than the
-        default one (HANDLER_INSTANCES.md 4). Returns None for any other path or
-        when there is no instance (the default handler is used).
+        default one. Returns None for any other path or when there is no
+        instance (the default handler is used).
         """
         if console_instance is None:
             return None

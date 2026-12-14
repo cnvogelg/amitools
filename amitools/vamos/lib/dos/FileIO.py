@@ -74,7 +74,7 @@ def open_file(dos, ctx, name_ptr, mode):
         f_mode = "wb+"
 
     # Open("*")/Open("CONSOLE:") refers to the *caller's* console: resolve it
-    # from the running process's pr_ConsoleTask instance (HANDLER_INSTANCES.md 4)
+    # from the running process's pr_ConsoleTask instance
     console_instance = getattr(ctx.process, "console_instance", None)
     fh = dos.file_mgr.open(
         dos.get_current_dir(ctx),

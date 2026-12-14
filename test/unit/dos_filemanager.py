@@ -214,7 +214,7 @@ def dos_filemanager_open_console_test():
 
 def dos_filemanager_open_console_instance_test():
     # Open("*")/Open("CONSOLE:") must use the *caller's* console instance, not
-    # the default handler (HANDLER_INSTANCES.md 4)
+    # the default handler
     inst_file_in = _make_handler_file(b"in")
     inst_file_out = _make_handler_file(b"out")
     inst_handler = SimpleNamespace(

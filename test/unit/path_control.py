@@ -165,7 +165,7 @@ def path_control_mount_ram_test(env):
 
 def path_control_mount_instances_test(env, tmp_path):
     # each mount gets its own handler instance with its own packet port, and
-    # unmounting frees just that instance (HANDLER_INSTANCES.md 5)
+    # unmounting frees just that instance
     work = _make_dir(tmp_path, "work")
     work2 = _make_dir(tmp_path, "work2")
     env.ctrl.mount("work:" + str(work))
