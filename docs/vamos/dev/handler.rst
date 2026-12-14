@@ -193,7 +193,9 @@ them. It is built once at startup and passed to the DOS layer.
   ``get_default_instance(name)`` returns a name's default instance, and
   ``get_instance_by_port(port)``/``get_handler_by_port(port)`` map a port back
   to its handler. A volume has one instance per mount; a per-open device (the
-  console) adds one per ``Open``.
+  console) adds one per ``Open`` via ``create_device_instance(name, ...)``,
+  gets its port from ``bind_instance_dispatcher(instance, ...)`` and is released
+  again with ``free_instance(instance)``.
 - ``bind_volume(volume)`` creates and registers the handler selected by a
   volume's ``?handler=<type>`` config option (default ``hostfs``); an unknown
   type raises ``ERROR_ACTION_NOT_KNOWN``.

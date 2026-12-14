@@ -151,6 +151,41 @@ class HandlerManager:
         """the handler instance that owns a packet port (or None)"""
         return self.instances_by_port.get(port)
 
+    def create_device_instance(
+        self, name, cfg=None, type_name=None, owner=None, kind="device-open"
+    ):
+        """create a new live instance of a device, e.g. a per-open console
+
+        ``type_name`` selects the factory (defaults to ``name``); ``cfg`` is the
+        device config the factory reads (``in_stream``/``out_stream`` for the
+        console). The instance is tracked in :attr:`instances` but is *not* made
+        the name's default, so name-based dispatch is unchanged. Returns the new
+        :class:`HandlerInstance`; raises :class:`HandlerError` for an unknown
+        type.
+        """
+        type_name = type_name or name
+        handler = self.registry.create(
+            type_name, name, None, cfg or {}, self.file_system
+        )
+        if handler is None:
+            raise HandlerError(
+                ERROR_ACTION_NOT_KNOWN,
+                "unknown handler type '%s' for device '%s'" % (type_name, name),
+            )
+        return self._add_instance(name, handler, kind=kind, owner=owner)
+
+    def free_instance(self, instance):
+        """release a per-open instance: its port, handler and tracking
+
+        The instance's dispatcher port is freed and its handler is shut down if
+        it has a ``shutdown``. Safe to call once per instance.
+        """
+        self._detach_dispatcher(instance.handler, instance.name)
+        handler_shutdown = getattr(instance.handler, "shutdown", None)
+        if handler_shutdown is not None:
+            handler_shutdown()
+        self._remove_instance(instance.handler)
+
     # ----- packet ports (dispatchers) -----
 
     def bind_dispatcher(self, name, port_mgr, mem, make_decoder):
@@ -165,6 +200,19 @@ class HandlerManager:
         handler = self.get_handler(name)
         if handler is None:
             return None
+        return self._attach_dispatcher(handler, name, port_mgr, mem, make_decoder)
+
+    def bind_instance_dispatcher(self, instance, port_mgr, mem, make_decoder):
+        """give a per-open instance its own packet port
+
+        Like :meth:`bind_dispatcher`, but for a non-default instance (e.g. a
+        per-open console). Returns the dispatcher.
+        """
+        return self._attach_dispatcher(
+            instance.handler, instance.name, port_mgr, mem, make_decoder
+        )
+
+    def _attach_dispatcher(self, handler, label, port_mgr, mem, make_decoder):
         # a native handler is served by its own 68k task: its dispatcher shim
         # already reports the real packet port
         if getattr(handler, "is_native", False):
@@ -173,11 +221,11 @@ class HandlerManager:
             return handler.dispatcher
         decoder = make_decoder(handler)
         handler.dispatcher = HandlerDispatcher(
-            port_mgr, mem, "%s handler" % name, decoder
+            port_mgr, mem, "%s handler" % label, decoder
         )
         self._register_instance_port(handler)
         log_handler.info(
-            "attach dispatcher '%s': port=%08x", name, handler.dispatcher.port
+            "attach dispatcher '%s': port=%08x", label, handler.dispatcher.port
         )
         return handler.dispatcher
 
@@ -195,13 +243,20 @@ class HandlerManager:
         handler = self.get_handler(name)
         if handler is None:
             return False
+        return self._detach_dispatcher(handler, name)
+
+    def detach_instance_dispatcher(self, instance):
+        """free a per-open instance's packet port"""
+        return self._detach_dispatcher(instance.handler, instance.name)
+
+    def _detach_dispatcher(self, handler, label):
         dispatcher = getattr(handler, "dispatcher", None)
         if dispatcher is None:
             return False
         self.instances_by_port.pop(dispatcher.port, None)
         dispatcher.free()
         handler.dispatcher = None
-        log_handler.info("detach dispatcher '%s'", name)
+        log_handler.info("detach dispatcher '%s'", label)
         return True
 
     def attach_dispatchers(self, port_mgr, mem, make_decoder):

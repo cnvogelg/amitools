@@ -237,6 +237,54 @@ def handler_mgr_unregister_instance_test(tmp_path):
     assert {i.name for i in mgr.get_all_instances()} == {"root"}
 
 
+def handler_mgr_create_device_instance_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    built = build_handler_manager(pm)
+    default = built.get_handler("console")
+    assert isinstance(default, ConsoleHandler)
+    # a second, per-open console instance
+    inst = built.create_device_instance("console", kind="device-open")
+    assert inst.kind == "device-open"
+    assert inst.name == "console"
+    assert isinstance(inst.handler, ConsoleHandler)
+    assert inst.handler is not default
+    # the name map still resolves to the default console
+    assert built.get_handler("console") is default
+    assert inst in built.get_all_instances()
+    # an unknown type is refused
+    expect_error(209, built.create_device_instance, "nope", type_name="nope")
+    # freeing drops the instance again
+    built.free_instance(inst)
+    assert inst not in built.get_all_instances()
+    built.shutdown()
+
+
+def handler_mgr_instance_dispatcher_test(tmp_path):
+    mem = MockMemory(size_kib=64)
+    alloc = MemoryAlloc(mem)
+    port_mgr = PortManager(alloc)
+    mgr = HandlerManager(SimpleNamespace(), registry=default_registry())
+    inst = mgr.create_device_instance("console")
+
+    class DummyDecoder:
+        def decode(self, pkt):
+            pass
+
+    dispatcher = mgr.bind_instance_dispatcher(
+        inst, port_mgr, mem, lambda h: DummyDecoder()
+    )
+    assert inst.dispatcher is dispatcher
+    assert mgr.get_instance_by_port(dispatcher.port) is inst
+    assert mgr.get_handler_by_port(dispatcher.port) is inst.handler
+
+    assert mgr.detach_instance_dispatcher(inst) is True
+    assert inst.dispatcher is None
+    assert mgr.get_instance_by_port(dispatcher.port) is None
+    mgr.free_instance(inst)
+    assert mgr.get_all_instances() == []
+    assert alloc.is_all_free()
+
+
 def handler_registry_default_test():
     reg = default_registry()
     assert "hostfs" in reg.get_all_types()
