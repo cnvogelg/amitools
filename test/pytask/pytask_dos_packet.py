@@ -45,7 +45,7 @@ def pytask_dos_dopkt_file_test(vamos_task):
         fh = FileHandleStruct(ctx.mem, fh_mem.addr)
         buf = ctx.alloc.alloc_memory(16, label="buf")
 
-        # FINDOUTPUT creates the file and stores the DOS handle in fh_Args
+        # FINDOUTPUT creates the file and stores the handler key in fh_Args
         res = dos_proxy.DoPkt(
             port,
             DosAction.ACTION_FINDOUTPUT,
@@ -165,7 +165,10 @@ def pytask_dos_getdevproc_test(vamos_task):
             == DOSTRUE
         )
         fh_b = fh.fh_Args.val
-        dos_fh = ctx.dos_lib.file_mgr.get_by_b_addr(fh_b)
+        # fh_Args is the handler's own file key: the ram handler instance owns
+        # the handle under it
+        instance = ctx.dos_lib.handler_mgr.get_default_instance("ram")
+        dos_fh = instance.files.by_key[fh_b][0]
         assert dos_fh.struct.fh_Type.aptr == ram_port
         assert dos_proxy.DoPkt(ram_port, DosAction.ACTION_END, fh_b, 0, 0, 0, 0) == 0
 

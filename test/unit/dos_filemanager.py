@@ -331,6 +331,7 @@ def dos_filemanager_registers_in_instance_keyspace_test():
 
     # the handle's fh_Args key lives in the owning instance's key space
     assert fh.key is not None
+    assert fh.struct.fh_Args.val == fh.key
     assert list(instance.files) == [fh]
     assert instance.files.by_key[fh.key] == [fh]
     assert file_mgr.get_by_b_addr(fh.b_addr) is fh

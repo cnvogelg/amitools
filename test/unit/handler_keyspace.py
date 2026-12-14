@@ -57,8 +57,8 @@ def handler_keyspace_key_freed_with_last_object_test():
 
 def handler_keyspace_full_test():
     ks = KeySpace(max_keys=1)
-    assert ks.add("a", object()) == 0
+    assert ks.add("a", object()) == 1
     # no key left for a new identity
     assert ks.add("b", object()) is None
     # an existing identity still works
-    assert ks.add("a", object()) == 0
+    assert ks.add("a", object()) == 1

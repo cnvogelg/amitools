@@ -95,8 +95,10 @@ class FileHandle:
         fh = self.struct
         self.b_addr = self.mem.addr >> 2
         # -- fill filehandle
-        # use baddr of FH itself as identifier
-        fh.fh_Args.val = self.b_addr
+        # fh_Args is the handler's key for the file: the key its owning handler
+        # instance assigned it (an unregistered handle falls back to its own
+        # b_addr, as it has no key space)
+        fh.fh_Args.val = self.key if self.key is not None else self.b_addr
         # fh_Type is the packet port of the handler owning this file
         fh.fh_Type.aptr = self._handler_port()
         # fh_Port is "misnamed by tradition" (dos/dosextens.h): it is the

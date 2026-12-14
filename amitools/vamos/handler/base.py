@@ -612,10 +612,15 @@ class KeySpace:
         return self.keys.num_free()
 
     def alloc_key(self, identity):
-        """allocate a key for a new object identity (None if no key is free)"""
-        key = self.keys.alloc(identity)
-        if key is None:
+        """allocate a key for a new object identity (None if no key is free)
+
+        Keys are 1-based so that 0 can mean "no key" in the guest struct
+        (``fl_Key``/``fh_Args``).
+        """
+        slot = self.keys.alloc(identity)
+        if slot is None:
             return None
+        key = slot + 1
         self.by_identity[identity] = key
         self.by_key[key] = []
         return key
@@ -626,7 +631,7 @@ class KeySpace:
         if key is None:
             return None
         self.by_key.pop(key, None)
-        self.keys.free(key)
+        self.keys.free(key - 1)
         return key
 
     def key_of(self, identity):
