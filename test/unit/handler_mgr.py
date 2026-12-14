@@ -193,6 +193,15 @@ def handler_mgr_instance_registry_test(tmp_path):
     assert work_inst.port == 0
 
 
+def handler_mgr_instance_by_handler_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    work_inst = mgr.get_default_instance("work")
+    handler = mgr.get_handler("work")
+    assert mgr.get_instance_by_handler(handler) is work_inst
+    assert mgr.get_instance_by_handler(None) is None
+    assert mgr.get_instance_by_handler(object()) is None
+
+
 def handler_mgr_instance_by_port_test(tmp_path):
     mem = MockMemory(size_kib=64)
     alloc = MemoryAlloc(mem)

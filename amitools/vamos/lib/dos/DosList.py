@@ -225,6 +225,7 @@ class DosList:
         """Free a detached entry and its DOS-list-owned allocations."""
         if entry in self.entries:
             raise ValueError("DOS list entry must be removed before it is freed")
+        self._unbind_volume_instance(entry)
         lock_mgr = getattr(self, "lock_mgr", None)
         if lock_mgr is not None:
             for lock in entry.locks:
@@ -322,7 +323,34 @@ class DosList:
         entry.owns_startup = type(struct) is DosListDeviceStruct
         self._register_entry(entry)
         self._link_tail(entry)
+        if type(struct) is DosListVolumeStruct:
+            self._bind_volume_instance(entry)
         return entry
+
+    def _bind_volume_instance(self, entry):
+        """link a volume entry to its handler instance (for ``fl_Volume``)
+
+        A volume instance *is* the mount, so it holds its own DOS-list node.
+        The DOS layer then fills a lock's ``fl_Volume`` from the instance
+        instead of re-resolving the path.
+        """
+        get_default = getattr(self.handler_mgr, "get_default_instance", None)
+        if get_default is None:
+            return
+        instance = get_default(entry.name)
+        if instance is not None:
+            instance.volume_node = entry
+
+    def _unbind_volume_instance(self, entry):
+        """drop the instance's volume node when its entry goes away"""
+        if entry.struct_def is not DosListVolumeStruct:
+            return
+        get_default = getattr(self.handler_mgr, "get_default_instance", None)
+        if get_default is None:
+            return
+        instance = get_default(entry.name)
+        if instance is not None and instance.volume_node is entry:
+            instance.volume_node = None
 
     def add_volume(self, name):
         entry = DosListEntry(name, DosListVolumeStruct)
@@ -331,6 +359,7 @@ class DosList:
         _struct_write(entry.struct, "dol_Task", 1)  # something != 0
         entry.name = name
         entry.assigns = [name + ":"]
+        self._bind_volume_instance(entry)
         return entry
 
     def add_assign(self, name, assign_names, append=True):

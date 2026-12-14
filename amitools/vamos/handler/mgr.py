@@ -151,6 +151,17 @@ class HandlerManager:
             return None
         return self._instance_by_handler.get(handler)
 
+    def get_instance_by_handler(self, handler):
+        """the live instance that owns a handler (or None)
+
+        The reverse of :attr:`HandlerInstance.handler`: lets the DOS layer find
+        the instance (and thus the handler's key space and volume node) from a
+        handler object alone.
+        """
+        if handler is None:
+            return None
+        return self._instance_by_handler.get(handler)
+
     def get_instance_by_port(self, port):
         """the handler instance that owns a packet port (or None)"""
         return self.instances_by_port.get(port)

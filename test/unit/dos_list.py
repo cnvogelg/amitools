@@ -142,6 +142,26 @@ def dos_list_publish_unpublish_test(mem_alloc):
     assert alloc.is_all_free()
 
 
+def dos_list_publish_binds_volume_node_test(mem_alloc):
+    from types import SimpleNamespace
+
+    mem, alloc = mem_alloc
+    instance = SimpleNamespace(volume_node=None)
+    handler_mgr = SimpleNamespace(
+        is_filesystem=lambda name: True,
+        get_default_instance=lambda name: instance if name == "work" else None,
+    )
+    listing = DosList(None, None, mem, alloc, handler_mgr=handler_mgr)
+
+    entry = listing.publish_volume("work", 0x444)
+    # the volume instance holds its DOS-list node while mounted ...
+    assert instance.volume_node is entry
+    assert listing.unpublish_volume("work") is True
+    # ... and drops it again when the entry goes away
+    assert instance.volume_node is None
+    assert alloc.is_all_free()
+
+
 def dos_list_publish_device_test(mem_alloc):
     from types import SimpleNamespace
 
