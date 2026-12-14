@@ -212,6 +212,56 @@ def dos_filemanager_open_console_test():
     assert fh.is_nil is False
 
 
+def dos_filemanager_open_console_instance_test():
+    # Open("*")/Open("CONSOLE:") must use the *caller's* console instance, not
+    # the default handler (HANDLER_INSTANCES.md 4)
+    inst_file_in = _make_handler_file(b"in")
+    inst_file_out = _make_handler_file(b"out")
+    inst_handler = SimpleNamespace(
+        find_input=lambda path: inst_file_in,
+        find_output=lambda path, mode=MODE_NEWFILE: inst_file_out,
+    )
+    console_instance = SimpleNamespace(name="console", handler=inst_handler)
+
+    def default_boom(*a, **k):
+        raise AssertionError("default console handler was used")
+
+    file_mgr = _make_file_mgr(
+        SimpleNamespace(find_input=default_boom, find_output=default_boom)
+    )
+
+    # '*' and the explicit device name both go through the instance's handler
+    fh = file_mgr.open(None, "*", "rw", console_instance=console_instance)
+    assert fh.handler is inst_handler
+    assert fh.handler_file is inst_file_out
+    fh = file_mgr.open(None, "CONSOLE:", "rb", console_instance=console_instance)
+    assert fh.handler is inst_handler
+    assert fh.handler_file is inst_file_in
+
+    # a non-console path still resolves through the handler manager
+    calls = []
+
+    def find_output(path, mode=MODE_NEWFILE, cwd=None):
+        calls.append(path)
+        return inst_handler, inst_file_out
+
+    file_mgr.handler_mgr = SimpleNamespace(find_output=find_output)
+    file_mgr.open(None, "work:x", "wb", console_instance=console_instance)
+    assert calls == ["work:x"]
+
+    # without an instance the default console handler is used
+    default_file = _make_handler_file()
+    default_handler = _make_handler()
+    file_mgr.handler_mgr = SimpleNamespace(
+        find_output=lambda path, mode=MODE_NEWFILE, cwd=None: (
+            default_handler,
+            default_file,
+        )
+    )
+    fh = file_mgr.open(None, "*", "rw")
+    assert fh.handler is default_handler
+
+
 def dos_filemanager_console_redirect_test():
     from amitools.vamos.handler import ConsoleHandler
 

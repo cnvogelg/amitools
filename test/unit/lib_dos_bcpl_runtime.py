@@ -141,7 +141,7 @@ class _FileMgr:
     def get_by_b_addr(self, b_addr, for_writing=None):
         return self.handles.get(b_addr)
 
-    def open(self, lock, name, mode, home_dir=None):
+    def open(self, lock, name, mode, home_dir=None, console_instance=None):
         fh = _OutFH(0x80 + len(self.opened))
         self.add(fh)
         self.opened.append((name, mode))

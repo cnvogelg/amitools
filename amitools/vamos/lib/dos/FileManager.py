@@ -248,9 +248,40 @@ class FileManager:
             lock.handler, handler_file, lock.ami_path, name=lock.name
         )
 
-    def _open_via_handler(self, ami_path, f_mode, cwd):
+    def _console_handler(self, ami_path, console_instance):
+        """the instance handler when ``ami_path`` names the instance's device
+
+        ``Open("*")``/``Open("CONSOLE:")`` refers to the *caller's* console, so
+        the open goes through that process's console instance rather than the
+        default one (HANDLER_INSTANCES.md 4). Returns None for any other path or
+        when there is no instance (the default handler is used).
+        """
+        if console_instance is None:
+            return None
+        path_str = str(ami_path)
+        pos = path_str.find(":")
+        if pos <= 0:
+            return None
+        if path_str[:pos].lower() != console_instance.name.lower():
+            return None
+        return console_instance.handler
+
+    def _open_on_handler(self, handler, ami_path, f_mode):
+        """open a path directly on a handler (a console instance)"""
+        rel_path = str(ami_path).split(":", 1)[1]
+        if f_mode in _READ_MODES:
+            return handler.find_input(rel_path)
+        mode = _DOS_MODES.get(f_mode, MODE_OLDFILE)
+        return handler.find_output(rel_path, mode)
+
+    def _open_via_handler(self, ami_path, f_mode, cwd, console_instance=None):
+        # a console open on the caller's instance bypasses the default handler
+        console_handler = self._console_handler(ami_path, console_instance)
         try:
-            if f_mode in _READ_MODES:
+            if console_handler is not None:
+                handler = console_handler
+                handler_file = self._open_on_handler(handler, ami_path, f_mode)
+            elif f_mode in _READ_MODES:
                 handler, handler_file = self.handler_mgr.find_input(ami_path, cwd=cwd)
             else:
                 mode = _DOS_MODES.get(f_mode, MODE_OLDFILE)
@@ -262,7 +293,7 @@ class FileManager:
             return None
         return self.wrap_handler_file(handler, handler_file, ami_path)
 
-    def open(self, lock, ami_path, f_mode, home_dir=None):
+    def open(self, lock, ami_path, f_mode, home_dir=None, console_instance=None):
         cwd = lock.ami_path if lock is not None else None
         # '*' is the AmigaDOS console device
         if str(ami_path) == "*":
@@ -277,7 +308,7 @@ class FileManager:
         # wrap_handler_file), so do not register it a second time here: a
         # second _register_file would allocate another FileHandleStruct and
         # leak the first one.
-        return self._open_via_handler(ami_path, f_mode, cwd)
+        return self._open_via_handler(ami_path, f_mode, cwd, console_instance)
 
     def close(self, fh):
         fh.close()

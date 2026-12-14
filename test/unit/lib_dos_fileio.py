@@ -629,3 +629,28 @@ def lib_dos_fileio_set_file_date_error_test(env):
     name = _cstr(env.mem, env.cpu, REG_D1, BUF_ADDR, "work:f")
     assert env.lib.SetFileDate(env.ctx, name, 0x600) == DOSFALSE
     assert env.lib.io_err == ERROR_NOT_IMPLEMENTED
+
+
+# ----- Open resolves the caller's console instance -----
+
+
+def lib_dos_fileio_open_passes_console_instance_test(env, monkeypatch):
+    captured = {}
+
+    def fake_open(lock, name, f_mode, home_dir=None, console_instance=None):
+        captured["name"] = name
+        captured["console_instance"] = console_instance
+        return None
+
+    monkeypatch.setattr(env.file_mgr, "open", fake_open)
+    inst = SimpleNamespace(name="console", handler=SimpleNamespace())
+    env.process.console_instance = inst
+
+    env.mem.w_cstr(BUF_ADDR, "*")
+    # a missing handle maps to 0/ERROR_OBJECT_NOT_FOUND
+    assert env.lib.Open(env.ctx, BUF_ADDR, 1005) == 0
+    assert env.lib.io_err == ERROR_OBJECT_NOT_FOUND
+
+    # Open() forwarded the running process's console instance to the open path
+    assert captured["name"] == "*"
+    assert captured["console_instance"] is inst
