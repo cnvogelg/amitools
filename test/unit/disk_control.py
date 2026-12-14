@@ -35,6 +35,12 @@ def _make_adf(path):
     adf.close()
 
 
+class _StubHandler:
+    """a hashable handler stand-in for instance-registry tests"""
+
+    dispatcher = None
+
+
 class _Harness:
     def __init__(self, tmp_path):
         self.mem = MockMemory(size_kib=1024)
@@ -79,6 +85,7 @@ class _Harness:
             dos_list=self.dos_list,
             file_mgr=self.file_mgr,
             lock_mgr=self.lock_mgr,
+            handler_mgr=self.handler_mgr,
             update_dos_list_head=lambda: None,
         )
         self.session = DiskSession()
@@ -205,6 +212,19 @@ def disk_control_eject_in_use_file_warning_test(env, tmp_path):
     warnings = env.ctrl.eject("df0")
     assert warnings and "file" in warnings[0]
     assert not env.session.has_floppy(0)
+
+
+def disk_control_eject_in_use_instance_test(env, tmp_path):
+    # a name with a handler instance is checked through the instance directly
+    # (no path matching), like a mounted volume
+    adf = tmp_path / "boot.adf"
+    _make_adf(adf)
+    env.ctrl.insert("df0:" + str(adf))
+    env.handler_mgr.register("df0", _StubHandler(), kind="volume")
+    instance = env.handler_mgr.get_default_instance("df0")
+    instance.locks.add(("test", "elsewhere"), SimpleNamespace(ami_path="elsewhere:x"))
+    warnings = env.ctrl.eject("df0")
+    assert warnings and "in use" in warnings[0]
 
 
 def disk_control_eject_force_suppresses_warning_test(env, tmp_path):

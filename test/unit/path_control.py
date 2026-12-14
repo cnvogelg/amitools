@@ -280,6 +280,20 @@ def path_control_unmount_open_file_test(env, tmp_path):
     env.ctrl.unmount("work")
 
 
+def path_control_unmount_open_lock_instance_test(env, tmp_path):
+    # the in-use check asks the volume's handler instance directly (the
+    # instance *is* the mount), so no path matching is needed
+    work = _make_dir(tmp_path, "work")
+    env.ctrl.mount("work:" + str(work))
+    instance = env.handler_mgr.get_default_instance("work")
+    lock = SimpleNamespace(ami_path="elsewhere:thing")
+    instance.locks.add(("test", "elsewhere:thing"), lock)
+    with pytest.raises(PathControlError):
+        env.ctrl.unmount("work", force=True)
+    instance.locks.remove(("test", "elsewhere:thing"), lock)
+    env.ctrl.unmount("work")
+
+
 def path_control_unmount_cwd_test(env, tmp_path):
     work = _make_dir(tmp_path, "work")
     env.ctrl.mount("work:" + str(work))

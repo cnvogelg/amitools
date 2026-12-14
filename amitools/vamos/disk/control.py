@@ -118,19 +118,27 @@ class DiskController:
         if not names:
             return None
         skip = self._dos_list_locks(dos_impl)
-        lock_mgr = getattr(dos_impl, "lock_mgr", None)
-        if lock_mgr is not None:
-            for lock in lock_mgr.all_locks():
-                if id(lock) in skip:
-                    continue
-                if _path_on_names(str(lock.ami_path), names):
-                    return "lock '%s'" % lock.ami_path
-        file_mgr = getattr(dos_impl, "file_mgr", None)
-        if file_mgr is not None:
-            for fh in file_mgr.all_files():
-                if _path_on_names(str(fh.ami_path), names):
-                    return "file '%s'" % fh.ami_path
-        return None
+        handler_mgr = getattr(dos_impl, "handler_mgr", None)
+        unknown = []
+        for name in names:
+            instance = (
+                handler_mgr.get_default_instance(name)
+                if handler_mgr is not None
+                else None
+            )
+            if instance is None:
+                unknown.append(name)
+                continue
+            # the instance *is* the mount, so every lock/file it owns is on the
+            # unit: no path matching is needed
+            use = _instance_in_use(instance, skip)
+            if use is not None:
+                return use
+        if not unknown:
+            return None
+        # a unit with no mounted handler instance (a floppy): fall back to
+        # matching every open lock/file by path
+        return _global_in_use(dos_impl, unknown, skip)
 
     @staticmethod
     def _dos_list_locks(dos_impl):
@@ -270,6 +278,34 @@ class DiskController:
         if unit < 0 or unit > self.session.max_floppy_unit():
             raise DiskControlError(self.session.floppy_unit_error(unit))
         return unit
+
+
+def _instance_in_use(instance, skip):
+    """a description of an open lock/file the instance owns, or ``None``"""
+    for lock in instance.locks:
+        if id(lock) in skip:
+            continue
+        return "lock '%s'" % lock.ami_path
+    for fh in instance.files:
+        return "file '%s'" % fh.ami_path
+    return None
+
+
+def _global_in_use(dos_impl, names, skip):
+    """fallback: match every open lock/file against the names by path"""
+    lock_mgr = getattr(dos_impl, "lock_mgr", None)
+    if lock_mgr is not None:
+        for lock in lock_mgr.all_locks():
+            if id(lock) in skip:
+                continue
+            if _path_on_names(str(lock.ami_path), names):
+                return "lock '%s'" % lock.ami_path
+    file_mgr = getattr(dos_impl, "file_mgr", None)
+    if file_mgr is not None:
+        for fh in file_mgr.all_files():
+            if _path_on_names(str(fh.ami_path), names):
+                return "file '%s'" % fh.ami_path
+    return None
 
 
 def _path_on_names(ami_path, lo_names):
