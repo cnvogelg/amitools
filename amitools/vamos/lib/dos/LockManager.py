@@ -292,4 +292,15 @@ class LockManager:
         """do two locks refer to the same file system object?"""
         if lock1 is None or lock2 is None:
             return lock1 is lock2
+        # two handler-backed locks on the same handler are compared by the
+        # handler (ACTION_SAME_LOCK); the handler owns the object identity
+        if (
+            lock1.handler is not None
+            and lock1.handler is lock2.handler
+            and lock1.handler_lock is not None
+            and lock2.handler_lock is not None
+        ):
+            return bool(lock1.handler.same_lock(lock1.handler_lock, lock2.handler_lock))
+        # handler-less locks (bare test managers) compare by path identity;
+        # locks from different handlers are never the same object
         return self._lock_identity(lock1) == self._lock_identity(lock2)

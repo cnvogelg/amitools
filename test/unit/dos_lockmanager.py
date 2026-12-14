@@ -33,6 +33,9 @@ class _Handler:
         new_lock.handler = self
         return new_lock
 
+    def same_lock(self, a, b):
+        return a.key == b.key
+
 
 def _ami_abs_parent_path(path):
     ap = AmiPath(path)
@@ -179,6 +182,39 @@ def dos_lockmanager_volume_from_instance_test(mem_alloc):
 
     mgr.release_lock(rel)
     mgr.release_lock(lock)
+    assert alloc.is_all_free()
+
+
+def dos_lockmanager_same_lock_delegates_test(mem_alloc):
+    # two locks on the same handler are compared by the handler
+    # (ACTION_SAME_LOCK); the handler owns the object identity
+    mgr, mem, alloc = _make_mgr(mem_alloc)
+    calls = []
+
+    class _SameHandler(_Handler):
+        def same_lock(self, a, b):
+            calls.append((a, b))
+            return True
+
+    handler = _SameHandler()
+    first = mgr._register_lock(_make_lock(handler, "a"))
+    second = mgr._register_lock(_make_lock(handler, "b"))
+
+    # the handler decides: even different keys compare as "same" here
+    assert mgr.same_lock(first, second) is True
+    assert calls == [(first.handler_lock, second.handler_lock)]
+
+    # a lock from a different handler is never the same object
+    other = mgr._register_lock(_make_lock(_Handler(), "a"))
+    assert mgr.same_lock(first, other) is False
+
+    # None handling
+    assert mgr.same_lock(None, None) is True
+    assert mgr.same_lock(first, None) is False
+    assert mgr.same_lock(None, second) is False
+
+    for lock in (first, second, other):
+        mgr.release_lock(lock)
     assert alloc.is_all_free()
 
 
