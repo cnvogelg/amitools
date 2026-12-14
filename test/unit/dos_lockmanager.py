@@ -171,9 +171,7 @@ def dos_lockmanager_volume_from_instance_test(mem_alloc):
     handler_mgr = SimpleNamespace(
         get_instance_by_handler=lambda h: instance if h is handler else None
     )
-    mgr = LockManager(
-        path_mgr, SimpleNamespace(), alloc, mem, handler_mgr=handler_mgr
-    )
+    mgr = LockManager(path_mgr, SimpleNamespace(), alloc, mem, handler_mgr=handler_mgr)
 
     lock = mgr._register_lock(_make_lock(handler, "dir", ami_path="SYS:dir"))
     assert lock.struct.volume.aptr == 0x2000
