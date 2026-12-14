@@ -92,8 +92,7 @@ class HandlerManager:
         raises :class:`HandlerError` with ``ERROR_ACTION_NOT_KNOWN``.
 
         Each mount gets its own :class:`HandlerInstance` (kind ``volume``), so
-        two mounts can never collapse onto one handler/port
-        (HANDLER_INSTANCES.md 5).
+        two mounts can never collapse onto one handler/port.
         """
         cfg = volume.get_cfg() or {}
         type_name = cfg.get("handler", "hostfs")
@@ -147,6 +146,17 @@ class HandlerManager:
     def get_default_instance(self, name):
         """the default instance registered for a volume/device name (or None)"""
         handler = self.get_handler(name)
+        if handler is None:
+            return None
+        return self._instance_by_handler.get(handler)
+
+    def get_instance_by_handler(self, handler):
+        """the live instance that owns a handler (or None)
+
+        The reverse of :attr:`HandlerInstance.handler`: lets the DOS layer find
+        the instance (and thus the handler's key space and volume node) from a
+        handler object alone.
+        """
         if handler is None:
             return None
         return self._instance_by_handler.get(handler)

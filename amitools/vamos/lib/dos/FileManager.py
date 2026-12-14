@@ -8,6 +8,7 @@ from amitools.vamos.handler import (
     HandlerError,
     PacketDecoder,
 )
+from amitools.vamos.handler.base import KeySpace
 from amitools.vamos.log import log_file
 from amitools.vamos.path.amipath import AmiPath
 
@@ -46,13 +47,15 @@ class FileManager:
         self.lock_mgr = None
 
         self.files_by_b_addr = {}
+        # key space for handles without a handler instance (a bare manager)
+        self._fallback_files = KeySpace()
 
         # every handler gets its own packet port (a dispatcher bundling the
         # port with the decoder that serves that handler)
         self._bind_dispatchers()
 
         # the console instance a process uses by default (the host console); a
-        # server session passes its own instance instead (HANDLER_INSTANCES.md)
+        # server session passes its own instance instead
         self.console_instance = self._default_console_instance()
         # per-instance console handles for a non-default (per-session) console
         self._console_handles = {}
@@ -168,6 +171,13 @@ class FileManager:
         return self._create_console_fh(read=False)
 
     def _register_file(self, fh):
+        # the owning instance's key space keeps the handle's fh_Args identity
+        # and enumerates the instance's open files; the key is assigned before
+        # the struct is allocated so alloc_fh can store it in fh_Args
+        keyspace = self._keyspace_for(fh.handler)
+        fh.key = keyspace.add(fh, fh)
+        if fh.key is None:
+            log_file.error("no more file keys! max=%d", len(keyspace))
         baddr = fh.alloc_fh(self.alloc)
         self.files_by_b_addr[baddr] = fh
         log_file.info("registered: %s" % fh)
@@ -179,9 +189,26 @@ class FileManager:
                 raise ValueError("Invalid File to unregister: %s" % fh)
         else:
             raise ValueError("Invalid File to unregister: %s" % fh)
+        keyspace = self._keyspace_for(fh.handler)
+        keyspace.remove(fh, fh)
         del self.files_by_b_addr[fh.b_addr]
         log_file.info("unregistered: %s" % fh)
         fh.free_fh(self.alloc)
+
+    def _keyspace_for(self, handler):
+        """the key space that owns a handle's identity and fh_Args"""
+        get = getattr(self.handler_mgr, "get_instance_by_handler", None)
+        instance = get(handler) if get is not None else None
+        if instance is not None:
+            return instance.files
+        fallback = getattr(self, "_fallback_files", None)
+        if fallback is None:
+            fallback = self._fallback_files = KeySpace()
+        return fallback
+
+    def all_files(self):
+        """every live handle (the global index)"""
+        return self.files_by_b_addr.values()
 
     def get_input(self):
         return self.std_input
@@ -253,8 +280,8 @@ class FileManager:
 
         ``Open("*")``/``Open("CONSOLE:")`` refers to the *caller's* console, so
         the open goes through that process's console instance rather than the
-        default one (HANDLER_INSTANCES.md 4). Returns None for any other path or
-        when there is no instance (the default handler is used).
+        default one. Returns None for any other path or when there is no
+        instance (the default handler is used).
         """
         if console_instance is None:
             return None
@@ -396,18 +423,28 @@ class FileManager:
 
         The decoder is scoped to the handler: ``volume_handler`` names it (for
         ZERO-lock path packets) and the decoder rejects fh/lock packets whose
-        handle belongs to a different handler.
+        handle belongs to a different handler. A file handle's id is the
+        handler's own key (``fh_Args``), so the fh resolvers look it up in
+        *this* handler's instance key space, like a real handler would.
         """
+        instance = self._instance_for(handler)
         return PacketDecoder(
             self.mem,
-            resolve_fh=self._resolve_fh,
+            resolve_fh=lambda fh_key: self._resolve_fh(instance, fh_key),
             resolve_lock=self._resolve_lock,
             volume_handler=lambda: handler,
             register_lock=self._register_handler_lock,
             register_file=self._register_handler_file,
             release_lock=self._release_lock,
-            release_file=self._release_file,
+            release_file=lambda fh_key: self._release_file(instance, fh_key),
         )
+
+    def _instance_for(self, handler):
+        """the live handler instance that owns ``handler`` (or None)"""
+        get = getattr(self.handler_mgr, "get_instance_by_handler", None)
+        if get is None:
+            return None
+        return get(handler)
 
     def _bind_dispatchers(self):
         """give every handler its own packet port (see HandlerManager)"""
@@ -422,11 +459,17 @@ class FileManager:
 
     # ----- packet resolvers (injected into the decoder) -----
 
-    def _resolve_fh(self, fh_id):
-        try:
-            fh = self.get_by_b_addr(fh_id)
-        except (ValueError, VamosInternalError):
-            raise HandlerError(ERROR_INVALID_LOCK)
+    def _file_for_key(self, instance, fh_key):
+        """the handle the instance holds under ``fh_key`` (or None)"""
+        if instance is None:
+            return None
+        handles = instance.files.by_key.get(fh_key)
+        if not handles:
+            return None
+        return handles[0]
+
+    def _resolve_fh(self, instance, fh_key):
+        fh = self._file_for_key(instance, fh_key)
         if fh is None or fh.handler is None or fh.handler_file is None:
             raise HandlerError(ERROR_INVALID_LOCK)
         return fh.handler, fh.handler_file, fh.ami_path
@@ -452,7 +495,7 @@ class FileManager:
 
     def _register_handler_file(self, handler, handler_file, ami_path):
         fh = self.wrap_handler_file(handler, handler_file, ami_path)
-        return fh.b_addr
+        return fh.key
 
     def _release_lock(self, lock_id):
         if self.lock_mgr is None:
@@ -465,11 +508,8 @@ class FileManager:
             raise HandlerError(ERROR_INVALID_LOCK)
         self.lock_mgr.release_lock(lock)
 
-    def _release_file(self, fh_id):
-        try:
-            fh = self.get_by_b_addr(fh_id)
-        except (ValueError, VamosInternalError):
-            raise HandlerError(ERROR_INVALID_LOCK)
+    def _release_file(self, instance, fh_key):
+        fh = self._file_for_key(instance, fh_key)
         if fh is None:
             raise HandlerError(ERROR_INVALID_LOCK)
         self.close(fh)

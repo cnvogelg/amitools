@@ -231,7 +231,8 @@ def lib_dos_open_from_lock_file_test(env):
     fh = env.file_mgr.get_by_b_addr(fh_b)
     assert fh.read(10) == b"0123456789"
     # the handle absorbs the lock
-    assert env.lock_mgr.keys.num_free() == len(env.lock_mgr.keys)
+    keys = env.lock_mgr._fallback_keys
+    assert keys.num_free() == len(keys)
     assert env.lib.setioerr.call_args.args[1] == 0
 
 

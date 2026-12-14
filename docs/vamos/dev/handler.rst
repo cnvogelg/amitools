@@ -198,6 +198,20 @@ them. It is built once at startup and passed to the DOS layer.
   console) one per ``Open``. The instance kinds are ``default`` (a device),
   ``volume`` (one per mount) and ``device-open`` (one per ``Open``); the
   ``default`` instance of a name is the one name-based dispatch resolves to.
+  ``get_instance_by_handler(handler)`` is the reverse lookup the DOS layer uses
+  to find the instance that owns a handler object.
+- Instance-owned locks and files: an AmigaDOS lock or file handle *belongs to
+  one handler*, so each ``HandlerInstance`` owns a key space for the locks and
+  files its handler hands out (``instance.locks`` / ``instance.files``). The key
+  space assigns each object a small 1-based integer key -- the guest ``fl_Key``
+  (locks) / ``fh_Args`` (files) -- and groups objects that name the same object
+  under one key. The DOS ``LockManager``/``FileManager`` are thin allocators:
+  they allocate the guest ``struct FileLock``/``FileHandle``, add the wrapper to
+  the owning instance's key space (``fl_Task``/``fh_Type`` = the instance port,
+  ``fl_Volume`` = the instance's DOS-list volume node), and keep a global
+  ``b_addr -> object`` index as the ``get_by_b_addr`` hot path. A ``volume``
+  instance also holds its DOS-list ``volume_node``, so a lock's ``fl_Volume`` is
+  an instance fact, not a path lookup.
 - ``bind_volume(volume)`` creates and registers the handler selected by a
   volume's ``?handler=<type>`` config option (default ``hostfs``) as a
   ``volume`` instance, so each mount owns its own handler and packet port; an
@@ -257,12 +271,16 @@ resolver callbacks that translate the opaque handles carried in a packet
 (lock BPTRs, file-handle ids) into handler objects and register the result of an
 action back as a DOS handle:
 
-- ``resolve_fh(fh_id)`` -> ``(handler, handler_file, ami_path)``
-- ``resolve_lock(lock_id)`` -> ``(handler, handler_lock, ami_path)``
+- ``resolve_fh(fh_id)`` -> ``(handler, handler_file, ami_path)``; ``fh_id`` is
+  the handler's own key (the packet carries ``fh_Args``, not the FH struct)
+- ``resolve_lock(lock_id)`` -> ``(handler, handler_lock, ami_path)``;
+  ``lock_id`` is the lock BPTR (the packet carries the ``struct FileLock``)
 - ``volume_handler()`` -> the handler this decoder serves (its port's handler);
   it names the handler for ZERO-lock, volume-relative path packets
-- ``register_lock(handler, handler_lock, ami_path)`` -> ``lock_id``
-- ``register_file(handler, handler_file, ami_path)`` -> ``fh_id``
+- ``register_lock(handler, handler_lock, ami_path)`` -> ``lock_id`` (the lock
+  BPTR the caller holds)
+- ``register_file(handler, handler_file, ami_path)`` -> ``fh_id`` (the handler
+  key the decoder stores in ``fh_Args``)
 - ``release_lock(lock_id)`` / ``release_file(fh_id)`` (optional) release a DOS
   handle on ``FREE_LOCK`` / ``END``
 
@@ -272,7 +290,10 @@ action back as a DOS handle:
 ``res1=0, res2=0``. A decoder is scoped to one handler: an fh/lock packet whose
 handle belongs to a *different* handler is rejected with ``ERROR_INVALID_LOCK``,
 so only the owning handler's port can resolve its handles, like a real handler
-process.
+process. A file handle is resolved in the decoder's *own* handler instance key
+space (by its ``fh_Args`` key), so a key never has to be unique across volumes;
+a lock is resolved through the global BPTR index (the ``struct FileLock`` the
+caller holds), and its ``fl_Key`` names the object within the instance.
 
 Handler dispatcher
 ~~~~~~~~~~~~~~~~~~

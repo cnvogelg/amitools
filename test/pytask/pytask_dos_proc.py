@@ -316,15 +316,14 @@ def pytask_dos_create_new_proc_defaults_test(vamos_task):
         assert child_cwd is not cwd_lock
         assert lock_mgr.same_lock(child_cwd, cwd_lock)
         assert lock_mgr.same_lock(child_home, home_lock)
-        cwd_key = lock_mgr.keys[cwd_lock.key]
         child_cwd_bptr = child.current_dir.bptr
         child_home_bptr = child.home_dir.bptr
 
         wait_for_child(task, exec_proxy, sig_mask, "New Process")
 
         # the child's duplicated locks are released on exit ...
-        assert child_cwd_bptr not in cwd_key.locks_by_baddr
-        assert child_home_bptr not in cwd_key.locks_by_baddr
+        assert child_cwd_bptr not in lock_mgr.locks_by_baddr
+        assert child_home_bptr not in lock_mgr.locks_by_baddr
         # ... while the caller's locks are still valid
         assert lock_mgr.get_by_b_addr(cwd_lock.b_addr) is cwd_lock
         assert lock_mgr.get_by_b_addr(home_lock.b_addr) is home_lock
@@ -373,16 +372,14 @@ def pytask_dos_create_new_proc_explicit_dirs_test(vamos_task):
         assert child.current_dir.bptr == cwd_lock.b_addr
         assert child.home_dir.bptr == home_lock.b_addr
         assert child.flags.val & ProcessFlags.PRF_FREECURRDIR
-        cwd_key = lock_mgr.keys[cwd_lock.key]
-        home_key = lock_mgr.keys[home_lock.key]
         cwd_bptr = cwd_lock.b_addr
         home_bptr = home_lock.b_addr
 
         wait_for_child(task, exec_proxy, sig_mask, "dirs_child")
 
         # both provided locks are released when the child exits
-        assert cwd_bptr not in cwd_key.locks_by_baddr
-        assert home_bptr not in home_key.locks_by_baddr
+        assert cwd_bptr not in lock_mgr.locks_by_baddr
+        assert home_bptr not in lock_mgr.locks_by_baddr
 
         exec_proxy.FreeSignal(sig)
         tags.free()

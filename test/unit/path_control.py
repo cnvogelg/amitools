@@ -165,7 +165,7 @@ def path_control_mount_ram_test(env):
 
 def path_control_mount_instances_test(env, tmp_path):
     # each mount gets its own handler instance with its own packet port, and
-    # unmounting frees just that instance (HANDLER_INSTANCES.md 5)
+    # unmounting frees just that instance
     work = _make_dir(tmp_path, "work")
     work2 = _make_dir(tmp_path, "work2")
     env.ctrl.mount("work:" + str(work))
@@ -277,6 +277,20 @@ def path_control_unmount_open_file_test(env, tmp_path):
     with pytest.raises(PathControlError):
         env.ctrl.unmount("work", force=True)
     env.file_mgr.close(fh)
+    env.ctrl.unmount("work")
+
+
+def path_control_unmount_open_lock_instance_test(env, tmp_path):
+    # the in-use check asks the volume's handler instance directly (the
+    # instance *is* the mount), so no path matching is needed
+    work = _make_dir(tmp_path, "work")
+    env.ctrl.mount("work:" + str(work))
+    instance = env.handler_mgr.get_default_instance("work")
+    lock = SimpleNamespace(ami_path="elsewhere:thing")
+    instance.locks.add(("test", "elsewhere:thing"), lock)
+    with pytest.raises(PathControlError):
+        env.ctrl.unmount("work", force=True)
+    instance.locks.remove(("test", "elsewhere:thing"), lock)
     env.ctrl.unmount("work")
 
 

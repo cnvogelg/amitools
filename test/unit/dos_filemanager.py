@@ -214,7 +214,7 @@ def dos_filemanager_open_console_test():
 
 def dos_filemanager_open_console_instance_test():
     # Open("*")/Open("CONSOLE:") must use the *caller's* console instance, not
-    # the default handler (HANDLER_INSTANCES.md 4)
+    # the default handler
     inst_file_in = _make_handler_file(b"in")
     inst_file_out = _make_handler_file(b"out")
     inst_handler = SimpleNamespace(
@@ -315,6 +315,30 @@ def _make_lock(handler, handler_lock, ami_path="work:file.txt", name="file.txt")
         ami_path=ami_path,
         name=name,
     )
+
+
+def dos_filemanager_registers_in_instance_keyspace_test():
+    from amitools.vamos.handler.base import HandlerInstance
+
+    handler = _make_handler()
+    instance = HandlerInstance("work", handler, kind="volume")
+    handler_mgr = SimpleNamespace(
+        get_instance_by_handler=lambda h: instance if h is handler else None
+    )
+    file_mgr = _make_real_file_mgr(handler_mgr)
+
+    fh = file_mgr.wrap_handler_file(handler, _make_handler_file(), "work:file.txt")
+
+    # the handle's fh_Args key lives in the owning instance's key space
+    assert fh.key is not None
+    assert fh.struct.fh_Args.val == fh.key
+    assert list(instance.files) == [fh]
+    assert instance.files.by_key[fh.key] == [fh]
+    assert file_mgr.get_by_b_addr(fh.b_addr) is fh
+
+    file_mgr._unregister_file(fh)
+    assert list(instance.files) == []
+    assert file_mgr.files_by_b_addr == {}
 
 
 def dos_filemanager_wrap_handler_file_test():

@@ -277,14 +277,41 @@ class VolumeController(_PathController):
         skip = self._dos_list_locks(dos_impl)
         if skip_lock is not None:
             skip.add(id(skip_lock))
-        lock_mgr = dos_impl.lock_mgr
-        for lock_key in lock_mgr.lock_key_map.values():
-            for lock in lock_key.locks_by_baddr.values():
-                if id(lock) in skip:
-                    continue
-                if self._path_on_volume(lock.ami_path, lo_name):
-                    return "lock '%s'" % lock.ami_path
-        for fh in dos_impl.file_mgr.files_by_b_addr.values():
+        instance = self._instance_for_name(lo_name)
+        if instance is not None:
+            # the instance *is* the mount, so every lock/file it owns is on the
+            # volume: no path matching is needed
+            return self._instance_open_use(instance, skip)
+        # a device-only node (a floppy unit with no mounted handler) has no
+        # instance; fall back to matching every open lock/file by path
+        return self._global_open_use(dos_impl, lo_name, skip)
+
+    def _instance_for_name(self, name):
+        """the default handler instance of a volume/device name (or None)"""
+        get = getattr(self.handler_mgr, "get_default_instance", None)
+        if get is None:
+            return None
+        return get(name)
+
+    @staticmethod
+    def _instance_open_use(instance, skip):
+        """a description of an open lock/file the instance owns, or None"""
+        for lock in instance.locks:
+            if id(lock) in skip:
+                continue
+            return "lock '%s'" % lock.ami_path
+        for fh in instance.files:
+            return "file '%s'" % fh.ami_path
+        return None
+
+    def _global_open_use(self, dos_impl, lo_name, skip):
+        """fallback: match every open lock/file against the volume by path"""
+        for lock in dos_impl.lock_mgr.all_locks():
+            if id(lock) in skip:
+                continue
+            if self._path_on_volume(lock.ami_path, lo_name):
+                return "lock '%s'" % lock.ami_path
+        for fh in dos_impl.file_mgr.all_files():
             if self._path_on_volume(fh.ami_path, lo_name):
                 return "file '%s'" % fh.ami_path
         return None
@@ -464,13 +491,12 @@ class AssignController(_PathController):
         """a description of an open lock/file inside the targets, or None"""
         skip = self._dos_list_locks(dos_impl)
         lock_mgr = dos_impl.lock_mgr
-        for lock_key in lock_mgr.lock_key_map.values():
-            for lock in lock_key.locks_by_baddr.values():
-                if id(lock) in skip:
-                    continue
-                if self._is_under(self._volpaths(lock.ami_path), targets):
-                    return "lock '%s'" % lock.ami_path
-        for fh in dos_impl.file_mgr.files_by_b_addr.values():
+        for lock in lock_mgr.all_locks():
+            if id(lock) in skip:
+                continue
+            if self._is_under(self._volpaths(lock.ami_path), targets):
+                return "lock '%s'" % lock.ami_path
+        for fh in dos_impl.file_mgr.all_files():
             if self._is_under(self._volpaths(fh.ami_path), targets):
                 return "file '%s'" % fh.ami_path
         return None
