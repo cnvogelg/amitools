@@ -303,6 +303,77 @@ def dos_bin_process_free_test():
     ctx.cleanup()
 
 
+# ----- BinProcess console instance (step 3) -----
+
+
+class _ConsoleInstance:
+    """a minimal console handler instance: a handler plus its packet port."""
+
+    def __init__(self, port):
+        self.port = port
+        self.handler = SimpleNamespace()
+
+
+class _ConsoleFileMgr:
+    """a file manager with the console-instance API, for the console plumbing."""
+
+    def __init__(self, default_instance):
+        self.default_instance = default_instance
+        self.console_pairs = {}
+
+    def get_console_instance(self, instance=None):
+        if instance is not None:
+            return instance
+        return self.default_instance
+
+    def console_handles(self, instance=None):
+        return self.console_pairs[self.get_console_instance(instance)]
+
+
+def dos_process_console_instance_test():
+    default_inst = _ConsoleInstance(0xC0)
+    ctx = _BinCtx()
+    ctx.file_mgr = _ConsoleFileMgr(default_inst)
+    ctx.dos_lib = SimpleNamespace(
+        lock_mgr=ctx.lock_mgr, handler_mgr=None, file_mgr=ctx.file_mgr
+    )
+    std_in = _FakeFH(0x70)
+    std_out = _FakeFH(0x80)
+    ctx.file_mgr.console_pairs[default_inst] = (std_in, std_out)
+
+    # no instance supplied: the process takes the file manager's default, and
+    # its pr_ConsoleTask is that instance's packet port
+    proc = BinProcess(ctx, "root:prog", "x\n")
+    try:
+        assert proc.ok
+        assert proc.console_instance is default_inst
+        assert proc.input_fh is std_in
+        assert proc.output_fh is std_out
+        assert proc.proc.pr_ConsoleTask.aptr == 0xC0
+        assert proc.proc.pr_CIS.aptr == 0x70 << 2
+        assert proc.proc.pr_COS.aptr == 0x80 << 2
+    finally:
+        proc.free()
+
+    # a supplied instance overrides the default for the task port and handles
+    other_inst = _ConsoleInstance(0xD0)
+    other_in = _FakeFH(0x90)
+    other_out = _FakeFH(0xA0)
+    ctx.file_mgr.console_pairs[other_inst] = (other_in, other_out)
+    proc2 = BinProcess(ctx, "root:prog", "x\n", console_instance=other_inst)
+    try:
+        assert proc2.ok
+        assert proc2.console_instance is other_inst
+        assert proc2.input_fh is other_in
+        assert proc2.output_fh is other_out
+        assert proc2.proc.pr_ConsoleTask.aptr == 0xD0
+        assert proc2.proc.pr_CIS.aptr == 0x90 << 2
+        assert proc2.proc.pr_COS.aptr == 0xA0 << 2
+    finally:
+        proc2.free()
+    ctx.cleanup()
+
+
 # ----- ShellProcess (shell seg + startup packet) -----
 
 

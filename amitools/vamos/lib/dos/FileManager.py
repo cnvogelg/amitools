@@ -51,6 +51,12 @@ class FileManager:
         # port with the decoder that serves that handler)
         self._bind_dispatchers()
 
+        # the console instance a process uses by default (the host console); a
+        # server session passes its own instance instead (HANDLER_INSTANCES.md)
+        self.console_instance = self._default_console_instance()
+        # per-instance console handles for a non-default (per-session) console
+        self._console_handles = {}
+
         # setup std input/output
         self.std_input = self._create_stdin_fh()
         self.std_output = self._create_stdout_fh()
@@ -63,8 +69,40 @@ class FileManager:
         # close stdin/out (cleanup TTY if needed)
         self.std_input.close()
         self.std_output.close()
+        # release any leftover per-session console handles
+        for instance in list(self._console_handles):
+            self.close_console_handles(instance)
         # free the handlers' packet ports
         self._detach_dispatchers()
+
+    # ----- console instance and handles -----
+
+    def _default_console_instance(self):
+        """the manager's default console instance (or None for a bare manager)"""
+        get_default = getattr(self.handler_mgr, "get_default_instance", None)
+        if get_default is None:
+            return None
+        return get_default("console")
+
+    def get_console_instance(self, instance=None):
+        """the console instance to use for a process (the default when None)"""
+        if instance is not None:
+            return instance
+        return self.console_instance
+
+    def _make_file_handle(self, handler, handler_file, read):
+        """wrap a console handler file as the ``<STDIN>``/``<STDOUT>`` handle"""
+        name = "<STDIN>" if read else "<STDOUT>"
+        return FileHandle(
+            handler_file.fobj,
+            name,
+            name,
+            handler=handler,
+            handler_file=handler_file,
+            need_close=handler_file.need_close,
+            auto_flush=handler_file.auto_flush,
+            is_nil=handler_file.is_nil,
+        )
 
     def _create_console_fh(self, read):
         """wrap the console device's input/output as the default DOS handle
@@ -72,7 +110,6 @@ class FileManager:
         The console handler owns the tty and encoding conversions, so the
         default stdin/stdout handles go through it too.
         """
-        name = "<STDIN>" if read else "<STDOUT>"
         if self.handler_mgr is not None:
             try:
                 if read:
@@ -82,19 +119,47 @@ class FileManager:
             except (HandlerError, AttributeError):
                 pass
             else:
-                return FileHandle(
-                    handler_file.fobj,
-                    name,
-                    name,
-                    handler=handler,
-                    handler_file=handler_file,
-                    need_close=handler_file.need_close,
-                    auto_flush=handler_file.auto_flush,
-                    is_nil=handler_file.is_nil,
-                )
+                return self._make_file_handle(handler, handler_file, read)
         # fall back to the raw host streams (e.g. bare test managers)
         obj = sys.stdin.buffer if read else sys.stdout.buffer
+        name = "<STDIN>" if read else "<STDOUT>"
         return FileHandle(obj, name, name, need_close=False, auto_flush=not read)
+
+    def console_handles(self, instance=None):
+        """the ``(input, output)`` DOS handles a process uses for a console
+
+        The default instance reuses the shared ``std_input``/``std_output``; a
+        non-default (per-session) instance gets its own registered pair, cached
+        so every process using the instance shares it. Release the pair with
+        :meth:`close_console_handles` when the instance goes away.
+        """
+        if instance is None:
+            instance = self.console_instance
+        if instance is None or instance is self.console_instance:
+            return self.std_input, self.std_output
+        handles = self._console_handles.get(instance)
+        if handles is None:
+            handler = instance.handler
+            in_fh = self._make_file_handle(handler, handler.find_input(""), True)
+            out_fh = self._make_file_handle(handler, handler.find_output(""), False)
+            self._register_file(in_fh)
+            self._register_file(out_fh)
+            handles = (in_fh, out_fh)
+            self._console_handles[instance] = handles
+        return handles
+
+    def close_console_handles(self, instance):
+        """release a non-default instance's cached console handles
+
+        The shared default pair (``std_input``/``std_output``) is never closed;
+        it is released by :meth:`finish`.
+        """
+        handles = self._console_handles.pop(instance, None)
+        if handles is None:
+            return
+        for fh in handles:
+            self._unregister_file(fh)
+            fh.close()
 
     def _create_stdin_fh(self):
         return self._create_console_fh(read=True)

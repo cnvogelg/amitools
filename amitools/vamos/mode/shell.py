@@ -49,7 +49,9 @@ class ShellMode(ProcessModeBase):
         )
         return binary, self.cmd_line
 
-    def make_process(self, dos_ctx, binary, arg_str, stack_size, cwd):
+    def make_process(
+        self, dos_ctx, binary, arg_str, stack_size, cwd, console_instance=None
+    ):
         # publish the shell config so a command run from this shell can open a
         # new shell (C:NewCLI/C:NewShell) with the same seglist and startup
         # file (see lib/dos/Cli.py:run_user_shell)
@@ -62,4 +64,5 @@ class ShellMode(ProcessModeBase):
             cwd=cwd,
             shell_from=self.shell_from,
             shell_exit=self.shell_exit,
+            console_instance=console_instance,
         )
