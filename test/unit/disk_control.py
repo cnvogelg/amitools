@@ -86,10 +86,8 @@ class _Harness:
 
     def inject_lock(self, ami_path):
         """register a minimal open lock on a path (a device node has no handler)"""
-        key = SimpleNamespace(locks_by_baddr={})
         lock = SimpleNamespace(ami_path=ami_path)
-        key.locks_by_baddr[id(lock)] = lock
-        self.lock_mgr.lock_key_map[("injected", ami_path)] = key
+        self.lock_mgr.locks_by_baddr[id(lock)] = lock
         return lock
 
     def inject_file(self, ami_path):

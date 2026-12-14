@@ -36,6 +36,8 @@ class FileHandle:
         self.handler = handler
         self.handler_file = handler_file
         self.b_addr = 0
+        # the handle's key in its owning instance's file key space (fh_Args)
+        self.key = None
         self.need_close = need_close
         self.auto_flush = auto_flush
         # buffering

@@ -8,6 +8,7 @@ from amitools.vamos.handler import (
     HandlerError,
     PacketDecoder,
 )
+from amitools.vamos.handler.base import KeySpace
 from amitools.vamos.log import log_file
 from amitools.vamos.path.amipath import AmiPath
 
@@ -46,6 +47,8 @@ class FileManager:
         self.lock_mgr = None
 
         self.files_by_b_addr = {}
+        # key space for handles without a handler instance (a bare manager)
+        self._fallback_files = KeySpace()
 
         # every handler gets its own packet port (a dispatcher bundling the
         # port with the decoder that serves that handler)
@@ -169,6 +172,12 @@ class FileManager:
 
     def _register_file(self, fh):
         baddr = fh.alloc_fh(self.alloc)
+        # the owning instance's key space keeps the handle's fh_Args identity
+        # and enumerates the instance's open files
+        keyspace = self._keyspace_for(fh.handler)
+        fh.key = keyspace.add(fh, fh)
+        if fh.key is None:
+            log_file.error("no more file keys! max=%d", len(keyspace))
         self.files_by_b_addr[baddr] = fh
         log_file.info("registered: %s" % fh)
 
@@ -179,9 +188,26 @@ class FileManager:
                 raise ValueError("Invalid File to unregister: %s" % fh)
         else:
             raise ValueError("Invalid File to unregister: %s" % fh)
+        keyspace = self._keyspace_for(fh.handler)
+        keyspace.remove(fh, fh)
         del self.files_by_b_addr[fh.b_addr]
         log_file.info("unregistered: %s" % fh)
         fh.free_fh(self.alloc)
+
+    def _keyspace_for(self, handler):
+        """the key space that owns a handle's identity and fh_Args"""
+        get = getattr(self.handler_mgr, "get_instance_by_handler", None)
+        instance = get(handler) if get is not None else None
+        if instance is not None:
+            return instance.files
+        fallback = getattr(self, "_fallback_files", None)
+        if fallback is None:
+            fallback = self._fallback_files = KeySpace()
+        return fallback
+
+    def all_files(self):
+        """every live handle (the global index)"""
+        return self.files_by_b_addr.values()
 
     def get_input(self):
         return self.std_input

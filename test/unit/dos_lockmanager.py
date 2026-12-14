@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from amitools.vamos.handler import HandlerError, HandlerLock
+from amitools.vamos.handler.base import HandlerInstance, KeySpace
 from amitools.vamos.lib.dos.Lock import Lock
 from amitools.vamos.lib.dos.LockManager import LockManager
 from amitools.vamos.path.amipath import AmiPath
@@ -13,6 +14,7 @@ class _Handler:
         self.freed = []
         self.copied = []
         self.parented = []
+        self.dispatcher = None
 
     def free_lock(self, lock):
         self.freed.append(lock)
@@ -84,17 +86,18 @@ def dos_lockmanager_same_object_shares_key_test(mem_alloc):
     assert mgr.get_by_b_addr(first.b_addr) is first
     assert mgr.get_by_b_addr(second.b_addr) is second
 
-    # releasing one lock keeps the shared slot alive and frees its handler lock
+    # releasing one lock keeps the shared key alive and frees its handler lock
     first_handler_lock = first.handler_lock
     mgr.release_lock(first)
     assert mgr.get_by_b_addr(second.b_addr) is second
-    assert len(mgr.lock_key_map) == 1
+    assert mgr._fallback_keys.num_free() == 1024 - 1
     assert handler.freed == [first_handler_lock]
 
-    # releasing the last lock frees the slot and drops the mapping
+    # releasing the last lock frees the key and drops it from the index
     mgr.release_lock(second)
-    assert not mgr.lock_key_map
-    assert mgr.keys.num_free() == 1024
+    assert not mgr.locks_by_baddr
+    assert not mgr._fallback_keys.by_key
+    assert mgr._fallback_keys.num_free() == 1024
     assert handler.freed == [first_handler_lock, second.handler_lock]
     assert alloc.is_all_free()
 
@@ -109,13 +112,13 @@ def dos_lockmanager_distinct_objects_get_distinct_keys_test(mem_alloc):
 
     assert first.key != second.key
     assert first.key != other_handler.key
-    assert mgr.keys.num_free() == 1024 - 3
+    assert mgr._fallback_keys.num_free() == 1024 - 3
 
     mgr.release_lock(first)
     mgr.release_lock(second)
     mgr.release_lock(other_handler)
-    assert not mgr.lock_key_map
-    assert mgr.keys.num_free() == 1024
+    assert not mgr.locks_by_baddr
+    assert mgr._fallback_keys.num_free() == 1024
     assert alloc.is_all_free()
 
 
@@ -144,7 +147,7 @@ def dos_lockmanager_release_released_lock_is_noop_test(mem_alloc):
     assert mgr.get_by_b_addr(reused.b_addr) is reused
 
     mgr.release_lock(reused)
-    assert not mgr.lock_key_map
+    assert not mgr.locks_by_baddr
     assert alloc.is_all_free()
 
 
@@ -163,7 +166,7 @@ def dos_lockmanager_volume_from_instance_test(mem_alloc):
         ami_abs_path=lambda cwd, path: str(path),
     )
     volume_node = SimpleNamespace(mem=SimpleNamespace(addr=0x2000))
-    instance = SimpleNamespace(volume_node=volume_node, port=0x99)
+    instance = SimpleNamespace(volume_node=volume_node, port=0x99, locks=KeySpace())
     handler = _Handler()
     handler_mgr = SimpleNamespace(
         get_instance_by_handler=lambda h: instance if h is handler else None
@@ -218,6 +221,43 @@ def dos_lockmanager_same_lock_delegates_test(mem_alloc):
     assert alloc.is_all_free()
 
 
+def dos_lockmanager_instance_keyspace_test(mem_alloc):
+    # the owning instance's key space holds the locks and their fl_Key
+    mem, alloc = mem_alloc
+    path_mgr = SimpleNamespace(
+        ami_volume_of_path=lambda ami_path: "SYS",
+        ami_abs_parent_path=_ami_abs_parent_path,
+        ami_name_of_path=_ami_name_of_path,
+        ami_abs_path=lambda cwd, path: str(path),
+    )
+    dos_list = SimpleNamespace(
+        get_entry_by_name=lambda name: SimpleNamespace(mem=SimpleNamespace(addr=0x1000))
+    )
+    handler = _Handler()
+    instance = HandlerInstance("SYS", handler, kind="volume")
+    handler_mgr = SimpleNamespace(
+        get_instance_by_handler=lambda h: instance if h is handler else None
+    )
+    mgr = LockManager(path_mgr, dos_list, alloc, mem, handler_mgr=handler_mgr)
+
+    first = mgr._register_lock(_make_lock(handler, "dir"))
+    second = mgr._register_lock(_make_lock(handler, "dir"))
+
+    # the instance owns the key space: both locks share one key
+    assert first.key == second.key
+    assert list(instance.locks) == [first, second]
+    assert mgr.locks_by_baddr[first.b_addr] is first
+    assert mgr.locks_by_baddr[second.b_addr] is second
+    assert mgr._fallback_keys.by_key == {}
+
+    mgr.release_lock(first)
+    assert list(instance.locks) == [second]
+    mgr.release_lock(second)
+    assert list(instance.locks) == []
+    assert not mgr.locks_by_baddr
+    assert alloc.is_all_free()
+
+
 def dos_lockmanager_without_handler_uses_ami_path_test(mem_alloc):
     mgr, mem, alloc = _make_mgr(mem_alloc)
 
@@ -231,8 +271,8 @@ def dos_lockmanager_without_handler_uses_ami_path_test(mem_alloc):
     mgr.release_lock(first)
     mgr.release_lock(same)
     mgr.release_lock(other)
-    assert not mgr.lock_key_map
-    assert mgr.keys.num_free() == 1024
+    assert not mgr.locks_by_baddr
+    assert mgr._fallback_keys.num_free() == 1024
     assert alloc.is_all_free()
 
 

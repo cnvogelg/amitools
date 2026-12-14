@@ -605,6 +605,9 @@ class KeySpace:
         # key -> list of objects that share it
         self.by_key = {}
 
+    def __len__(self):
+        return len(self.keys)
+
     def num_free(self):
         return self.keys.num_free()
 

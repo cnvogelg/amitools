@@ -1,45 +1,23 @@
-from amitools.util import SlotArray
 from amitools.vamos.handler import HandlerError
+from amitools.vamos.handler.base import KeySpace
 from amitools.vamos.log import log_lock
 from amitools.vamos.error import VamosInternalError
-from amitools.vamos.libstructs import DosListVolumeStruct, FileLockStruct
+from amitools.vamos.libstructs import DosListVolumeStruct
 from amitools.vamos.path.amipath import AmiPath
 from .Lock import Lock
 from .PathPart import expand_progdir_path
 
 
-class LockKey:
-    """manage a set of lock objects that belong to the same key
+class LockManager:
+    """allocate the guest ``struct FileLock`` for a handler's locks
 
-    key identifies the file object within its volume. We use the identity
-    of the handler that owns the object plus the handler lock key, so two
-    locks on the same object share a key (and thus a DOS fl_Key).
+    A lock belongs to the handler that owns the object it refers to, so the
+    owning :class:`~amitools.vamos.handler.base.HandlerInstance` keeps the key
+    space (``fl_Key`` identity and the instance's live locks). This manager only
+    allocates the guest struct and keeps a global ``b_addr -> Lock`` index as
+    the ``get_by_b_addr`` hot path.
     """
 
-    def __init__(self, key):
-        self.key = key
-        self.slot_id = None
-        self.locks_by_baddr = {}
-
-    def __repr__(self):
-        return "LockKey(key={}, slot_id={}, locks={})".format(
-            self.key, self.slot_id, self.locks_by_baddr
-        )
-
-    def add_lock(self, lock):
-        self.locks_by_baddr[lock.b_addr] = lock
-
-    def del_lock(self, lock):
-        del self.locks_by_baddr[lock.b_addr]
-
-    def find_lock_by_baddr(self, b_addr):
-        return self.locks_by_baddr.get(b_addr)
-
-    def is_empty(self):
-        return not self.locks_by_baddr
-
-
-class LockManager:
     def __init__(
         self,
         path_mgr,
@@ -54,11 +32,12 @@ class LockManager:
         self.alloc = alloc
         self.mem = mem
         self.handler_mgr = handler_mgr
-        # we manage keys per file object
-        # each individual file object gets a unique slot = key
-        self.keys = SlotArray(max_locks)
-        # map each file object identity to a lock_key
-        self.lock_key_map = {}
+        # global BPTR -> Lock index (the get_by_b_addr hot path); the owning
+        # instance's key space is the source of truth for identity and for
+        # enumerating the instance's locks
+        self.locks_by_baddr = {}
+        # key space for locks without a handler instance (a bare test manager)
+        self._fallback_keys = KeySpace(max_locks)
 
     def _lock_identity(self, lock):
         """identity of the object a lock points at
@@ -76,6 +55,17 @@ class LockManager:
         if get is None:
             return None
         return get(handler)
+
+    def _keyspace_for(self, handler):
+        """the key space that owns a lock's identity and fl_Key"""
+        instance = self._instance_for(handler)
+        if instance is not None:
+            return instance.locks
+        return self._fallback_keys
+
+    def all_locks(self):
+        """every live lock (the global index)"""
+        return self.locks_by_baddr.values()
 
     def _volume_of_lock(self, lock, instance):
         """the DOS-list volume node a lock belongs to (or None)
@@ -106,22 +96,15 @@ class LockManager:
         else:
             vol_baddr = volume.mem.addr
 
-        # is a key already assigned to this object?
+        # the owning instance's key space groups locks on the same object under
+        # one key (the DOS fl_Key)
         identity = self._lock_identity(lock)
-        lock_key = self.lock_key_map.get(identity)
-        if not lock_key:
-            # allocate new slot id
-            lock_key = LockKey(identity)
-            slot_id = self.keys.alloc(lock_key)
-            log_lock.debug("allocate lock key slot %s for %s", slot_id, identity)
-            if slot_id is None:
-                log_lock.error("no more lock slots! max=%d", len(self.keys))
-                return None
-            lock_key.slot_id = slot_id
-            self.lock_key_map[identity] = lock_key
-        else:
-            slot_id = lock_key.slot_id
-            log_lock.debug("found lock key slot %s for %s", slot_id, identity)
+        keyspace = self._keyspace_for(lock.handler)
+        slot_id = keyspace.add(identity, lock)
+        if slot_id is None:
+            log_lock.error("no more lock keys! max=%d", len(keyspace))
+            return None
+        log_lock.debug("lock key %s for %s", slot_id, identity)
 
         # allocate lock struct and use slot_id for key
         lock.alloc(self.alloc, vol_baddr, slot_id)
@@ -134,28 +117,21 @@ class LockManager:
                 port = dispatcher.port
         lock.struct.fl_Task.aptr = port
 
-        # register lock in key (with baddr allocated above)
-        lock_key.add_lock(lock)
+        self.locks_by_baddr[lock.b_addr] = lock
 
         log_lock.info("registered: %s" % lock)
         return lock
 
     def _unregister_lock(self, lock):
         log_lock.info("unregistered: %s" % lock)
-        # fetch key and lock_key
-        slot_id = lock.key
-        lock_key = self.keys[slot_id]
-        # remove lock in key
-        lock_key.del_lock(lock)
-        # last lock in key?
-        if lock_key.is_empty():
-            del self.lock_key_map[lock_key.key]
-            self.keys.free(slot_id)
+        keyspace = self._keyspace_for(lock.handler)
+        keyspace.remove(self._lock_identity(lock), lock)
 
         # release the handler-side lock object (ACTION_FREE_LOCK)
         if lock.handler is not None and lock.handler_lock is not None:
             lock.handler.free_lock(lock.handler_lock)
 
+        self.locks_by_baddr.pop(lock.b_addr, None)
         # free lock itself
         lock.free(self.alloc)
         del lock
@@ -261,18 +237,12 @@ class LockManager:
     def get_by_b_addr(self, b_addr, none_if_missing=False):
         if b_addr == 0:
             return None
-        else:
-            raw_lock = FileLockStruct(self.mem, b_addr << 2)
-            key = raw_lock.key.val
-            lock_key = self.keys[key]
-            log_lock.debug(
-                "lookup key in baddr=%08x: %s -> lock_key=%r", b_addr, key, lock_key
-            )
-            lock = lock_key.find_lock_by_baddr(b_addr)
-            if lock:
-                return lock
-            else:
-                raise VamosInternalError("lock not found by b_addr?!")
+        lock = self.locks_by_baddr.get(b_addr)
+        if lock is not None:
+            return lock
+        if none_if_missing:
+            return None
+        raise VamosInternalError("lock not found by b_addr?!")
 
     def release_lock(self, lock):
         if lock and lock.b_addr != 0:

@@ -120,15 +120,14 @@ class DiskController:
         skip = self._dos_list_locks(dos_impl)
         lock_mgr = getattr(dos_impl, "lock_mgr", None)
         if lock_mgr is not None:
-            for lock_key in lock_mgr.lock_key_map.values():
-                for lock in lock_key.locks_by_baddr.values():
-                    if id(lock) in skip:
-                        continue
-                    if _path_on_names(str(lock.ami_path), names):
-                        return "lock '%s'" % lock.ami_path
+            for lock in lock_mgr.all_locks():
+                if id(lock) in skip:
+                    continue
+                if _path_on_names(str(lock.ami_path), names):
+                    return "lock '%s'" % lock.ami_path
         file_mgr = getattr(dos_impl, "file_mgr", None)
         if file_mgr is not None:
-            for fh in file_mgr.files_by_b_addr.values():
+            for fh in file_mgr.all_files():
                 if _path_on_names(str(fh.ami_path), names):
                     return "file '%s'" % fh.ami_path
         return None
