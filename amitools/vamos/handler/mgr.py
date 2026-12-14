@@ -19,6 +19,7 @@ from .base import (
     ERROR_RENAME_ACROSS_DEVICES,
     MODE_NEWFILE,
     HandlerError,
+    HandlerInstance,
 )
 from .dispatch import HandlerDispatcher
 from .registry import default_registry
@@ -29,19 +30,59 @@ class HandlerManager:
         self.path_mgr = path_mgr
         self.file_system = file_system or HostFileSystem()
         self.registry = registry if registry is not None else default_registry()
+        # the default handler per volume/device name (the one name-based
+        # dispatch resolves to)
         self.handlers = {}
+        # every live handler instance, keyed by a monotonic id; a volume/device
+        # has one default instance here, a per-open device adds one per Open.
+        # ``instances_by_port`` maps an attached packet port back to its
+        # instance, so a bare port (``pr_ConsoleTask``) resolves to a handler.
+        self.instances = {}
+        self.instances_by_port = {}
+        self._instance_by_handler = {}
+        self._instance_seq = 0
         # the task host of the ``?handler=native`` volumes (step 23); built once
         # the base libraries are open (see attach_native_transport)
         self.native_mgr = None
 
     # ----- registration -----
 
-    def register(self, name, handler):
-        """register a handler for a volume or device name"""
+    def register(self, name, handler, kind="default", owner=None):
+        """register a handler for a volume or device name
+
+        Creates the name's default :class:`HandlerInstance`; the name map keeps
+        pointing at the same handler, so name-based dispatch is unchanged.
+        """
         lo_name = name.lower()
         self.handlers[lo_name] = handler
+        self._add_instance(name, handler, kind=kind, owner=owner)
         log_handler.info("register handler '%s': %s", name, handler)
         return handler
+
+    def _add_instance(self, name, handler, kind="default", owner=None):
+        """create and track a live instance for ``handler``"""
+        instance = HandlerInstance(
+            name,
+            handler,
+            kind=kind,
+            owner=owner,
+            instance_id=self._instance_seq,
+        )
+        self._instance_seq += 1
+        self.instances[instance.instance_id] = instance
+        self._instance_by_handler[handler] = instance
+        return instance
+
+    def _remove_instance(self, handler):
+        """drop the instance tracked for ``handler`` (or None)"""
+        instance = self._instance_by_handler.pop(handler, None)
+        if instance is None:
+            return None
+        if instance.instance_id is not None:
+            self.instances.pop(instance.instance_id, None)
+        if instance.port:
+            self.instances_by_port.pop(instance.port, None)
+        return instance
 
     def bind_volume(self, volume):
         """create and register the handler selected by a volume's config
@@ -70,6 +111,7 @@ class HandlerManager:
     def unregister(self, name):
         handler = self.handlers.pop(name.lower(), None)
         if handler is not None:
+            self._remove_instance(handler)
             log_handler.info("unregister handler '%s'", name)
         return handler
 
@@ -84,10 +126,30 @@ class HandlerManager:
             if handler_shutdown is not None:
                 handler_shutdown()
         self.handlers.clear()
+        self.instances.clear()
+        self.instances_by_port.clear()
+        self._instance_by_handler.clear()
         log_handler.info("handler manager shut down")
 
     def get_handler(self, name):
         return self.handlers.get(str(name).lower())
+
+    # ----- instances -----
+
+    def get_all_instances(self):
+        """every live handler instance, in creation order"""
+        return list(self.instances.values())
+
+    def get_default_instance(self, name):
+        """the default instance registered for a volume/device name (or None)"""
+        handler = self.get_handler(name)
+        if handler is None:
+            return None
+        return self._instance_by_handler.get(handler)
+
+    def get_instance_by_port(self, port):
+        """the handler instance that owns a packet port (or None)"""
+        return self.instances_by_port.get(port)
 
     # ----- packet ports (dispatchers) -----
 
@@ -113,10 +175,17 @@ class HandlerManager:
         handler.dispatcher = HandlerDispatcher(
             port_mgr, mem, "%s handler" % name, decoder
         )
+        self._register_instance_port(handler)
         log_handler.info(
             "attach dispatcher '%s': port=%08x", name, handler.dispatcher.port
         )
         return handler.dispatcher
+
+    def _register_instance_port(self, handler):
+        """map a freshly attached dispatcher port back to its instance"""
+        instance = self._instance_by_handler.get(handler)
+        if instance is not None and instance.port:
+            self.instances_by_port[instance.port] = instance
 
     def detach_dispatcher(self, name):
         """free the packet port of the handler registered as ``name``
@@ -129,6 +198,7 @@ class HandlerManager:
         dispatcher = getattr(handler, "dispatcher", None)
         if dispatcher is None:
             return False
+        self.instances_by_port.pop(dispatcher.port, None)
         dispatcher.free()
         handler.dispatcher = None
         log_handler.info("detach dispatcher '%s'", name)
@@ -201,6 +271,11 @@ class HandlerManager:
         The reverse of :meth:`get_dispatcher`: used by ``ReadLink`` to resolve
         a handler from a bare ``port`` argument.
         """
+        instance = self.instances_by_port.get(port)
+        if instance is not None:
+            return instance.handler
+        # fall back to a scan for a handler whose dispatcher was attached
+        # outside the manager (keeps the lookup robust, not a fast path)
         for handler in self.handlers.values():
             dispatcher = getattr(handler, "dispatcher", None)
             if dispatcher is not None and dispatcher.port == port:

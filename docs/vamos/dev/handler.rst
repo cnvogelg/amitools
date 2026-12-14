@@ -188,6 +188,12 @@ them. It is built once at startup and passed to the DOS layer.
 - Registration: ``register(name, handler)``, ``unregister(name)``,
   ``get_handler(name)`` (case-insensitive), ``get_all_names()``, and
   ``shutdown()`` (calls a handler's ``shutdown`` if it has one).
+- Handler instances: every registered handler gets a ``HandlerInstance`` (a
+  live handler with its own packet port). ``get_all_instances()`` lists them,
+  ``get_default_instance(name)`` returns a name's default instance, and
+  ``get_instance_by_port(port)``/``get_handler_by_port(port)`` map a port back
+  to its handler. A volume has one instance per mount; a per-open device (the
+  console) adds one per ``Open``.
 - ``bind_volume(volume)`` creates and registers the handler selected by a
   volume's ``?handler=<type>`` config option (default ``hostfs``); an unknown
   type raises ``ERROR_ACTION_NOT_KNOWN``.

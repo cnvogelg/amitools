@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,9 @@ from amitools.vamos.handler import (
     build_handler_manager,
     default_registry,
 )
+from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.machine.mock import MockMemory
+from amitools.vamos.mem import MemoryAlloc
 from amitools.vamos.path import PathManager, VamosPathManager
 
 
@@ -168,6 +172,69 @@ def handler_mgr_registry_test(tmp_path):
     assert mgr.is_filesystem("unknown")
     assert mgr.unregister("work") is not None
     assert mgr.get_handler("work") is None
+
+
+def handler_mgr_instance_registry_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    # every registered name has exactly one default instance
+    insts = mgr.get_all_instances()
+    assert len(insts) == 2
+    by_name = {i.name: i for i in insts}
+    assert set(by_name) == {"root", "work"}
+    work_inst = by_name["work"]
+    assert work_inst.kind == "default"
+    assert work_inst.owner is None
+    assert work_inst.handler is mgr.get_handler("work")
+    assert mgr.get_default_instance("work") is work_inst
+    assert mgr.get_default_instance("WORK") is work_inst
+    assert mgr.get_default_instance("nope") is None
+    # a fresh instance has no dispatcher/port yet
+    assert work_inst.dispatcher is None
+    assert work_inst.port == 0
+
+
+def handler_mgr_instance_by_port_test(tmp_path):
+    mem = MockMemory(size_kib=64)
+    alloc = MemoryAlloc(mem)
+    port_mgr = PortManager(alloc)
+    mgr = HandlerManager(SimpleNamespace(), registry=default_registry())
+    handler = HostFileSysHandler("work", str(tmp_path))
+    mgr.register("work", handler)
+
+    class DummyDecoder:
+        def decode(self, pkt):
+            pass
+
+    dispatcher = mgr.bind_dispatcher(
+        "work", port_mgr, mem, lambda h: DummyDecoder()
+    )
+    inst = mgr.get_default_instance("work")
+    assert inst.dispatcher is dispatcher
+    assert inst.port == dispatcher.port
+    # the port maps back to the instance and its handler
+    assert mgr.get_instance_by_port(dispatcher.port) is inst
+    assert mgr.get_handler_by_port(dispatcher.port) is handler
+    assert mgr.get_instance_by_port(0xDEAD) is None
+    assert mgr.get_handler_by_port(0xDEAD) is None
+
+    # detaching drops the port mapping again
+    mgr.detach_dispatcher("work")
+    assert mgr.get_instance_by_port(dispatcher.port) is None
+    assert mgr.get_handler_by_port(dispatcher.port) is None
+    assert inst.port == 0
+
+    mgr.shutdown()
+    assert mgr.get_all_instances() == []
+    assert alloc.is_all_free()
+
+
+def handler_mgr_unregister_instance_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    assert mgr.get_default_instance("work") is not None
+    mgr.unregister("work")
+    # the instance goes away with the handler
+    assert mgr.get_default_instance("work") is None
+    assert {i.name for i in mgr.get_all_instances()} == {"root"}
 
 
 def handler_registry_default_test():
@@ -489,6 +556,7 @@ def handler_mgr_shutdown_test(tmp_path):
     # a handler exposing shutdown() is released and all handlers are dropped
     assert calls == ["closing"]
     assert mgr.get_all_names() == []
+    assert mgr.get_all_instances() == []
 
 
 def handler_mgr_disk_info_test(tmp_path):
