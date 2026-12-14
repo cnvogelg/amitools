@@ -145,6 +145,43 @@ def dos_lockmanager_release_released_lock_is_noop_test(mem_alloc):
     assert alloc.is_all_free()
 
 
+def dos_lockmanager_volume_from_instance_test(mem_alloc):
+    # a volume instance holds its own DOS-list node, so fl_Volume is filled
+    # from the instance without re-resolving the path
+    mem, alloc = mem_alloc
+
+    def boom(*a, **k):
+        raise AssertionError("path->volume walk must not run")
+
+    path_mgr = SimpleNamespace(
+        ami_volume_of_path=boom,
+        ami_abs_parent_path=_ami_abs_parent_path,
+        ami_name_of_path=_ami_name_of_path,
+        ami_abs_path=lambda cwd, path: str(path),
+    )
+    volume_node = SimpleNamespace(mem=SimpleNamespace(addr=0x2000))
+    instance = SimpleNamespace(volume_node=volume_node, port=0x99)
+    handler = _Handler()
+    handler_mgr = SimpleNamespace(
+        get_instance_by_handler=lambda h: instance if h is handler else None
+    )
+    mgr = LockManager(
+        path_mgr, SimpleNamespace(), alloc, mem, handler_mgr=handler_mgr
+    )
+
+    lock = mgr._register_lock(_make_lock(handler, "dir", ami_path="SYS:dir"))
+    assert lock.struct.volume.aptr == 0x2000
+    assert lock.struct.fl_Task.aptr == 0x99
+
+    # a relative path still has no volume, even with an instance
+    rel = mgr._register_lock(_make_lock(handler, "x", ami_path="in.txt"))
+    assert rel.struct.volume.aptr == 0
+
+    mgr.release_lock(rel)
+    mgr.release_lock(lock)
+    assert alloc.is_all_free()
+
+
 def dos_lockmanager_without_handler_uses_ami_path_test(mem_alloc):
     mgr, mem, alloc = _make_mgr(mem_alloc)
 

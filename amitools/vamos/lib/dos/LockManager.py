@@ -70,18 +70,36 @@ class LockManager:
             return (id(lock.handler), lock.handler_lock.key)
         return (None, str(lock.ami_path).lower())
 
-    def _register_lock(self, lock):
-        # look up volume.  A lock built from a relative path (e.g.
-        # DupLockFromFH on an FH that was opened by a name relative to the
-        # current dir) has no volume; fl_Volume stays 0 then.
-        volume_name = None
-        if AmiPath(lock.ami_path).prefix() is not None:
-            volume_name = self.path_mgr.ami_volume_of_path(lock.ami_path)
+    def _instance_for(self, handler):
+        """the live handler instance that owns ``handler`` (or None)"""
+        get = getattr(self.handler_mgr, "get_instance_by_handler", None)
+        if get is None:
+            return None
+        return get(handler)
+
+    def _volume_of_lock(self, lock, instance):
+        """the DOS-list volume node a lock belongs to (or None)
+
+        The instance *is* the mount, so it already holds its own DOS-list
+        node; the path lookup is only the fallback for a handler without an
+        instance (a bare test manager).
+        """
+        if AmiPath(lock.ami_path).prefix() is None:
+            # a lock built from a relative path (e.g. DupLockFromFH on an FH
+            # opened relative to the current dir) has no volume; fl_Volume
+            # stays 0 then
+            return None
+        if instance is not None and instance.volume_node is not None:
+            return instance.volume_node
+        volume_name = self.path_mgr.ami_volume_of_path(lock.ami_path)
         if volume_name is None:
-            volume = None
-        else:
-            log_lock.debug("fl_Volume: looking up volume '%s' of %s", volume_name, lock)
-            volume = self.dos_list.get_entry_by_name(volume_name)
+            return None
+        log_lock.debug("fl_Volume: looking up volume '%s' of %s", volume_name, lock)
+        return self.dos_list.get_entry_by_name(volume_name)
+
+    def _register_lock(self, lock):
+        instance = self._instance_for(lock.handler)
+        volume = self._volume_of_lock(lock, instance)
         if volume is None:
             vol_baddr = 0
             log_lock.debug("lock without volume: lock=%s", lock)
@@ -107,10 +125,14 @@ class LockManager:
 
         # allocate lock struct and use slot_id for key
         lock.alloc(self.alloc, vol_baddr, slot_id)
-        # fl_Task is the packet port of the handler that owns the lock
-        dispatcher = getattr(lock.handler, "dispatcher", None)
-        if dispatcher is not None:
-            lock.struct.fl_Task.aptr = dispatcher.port
+        # fl_Task is the packet port of the handler that owns the lock; the
+        # instance owns that port
+        port = instance.port if instance is not None else 0
+        if not port:
+            dispatcher = getattr(lock.handler, "dispatcher", None)
+            if dispatcher is not None:
+                port = dispatcher.port
+        lock.struct.fl_Task.aptr = port
 
         # register lock in key (with baddr allocated above)
         lock_key.add_lock(lock)
