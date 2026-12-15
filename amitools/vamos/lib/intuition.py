@@ -36,6 +36,7 @@ WA_MaxHeight = WA_Dummy + 0x12
 WA_InnerWidth = WA_Dummy + 0x13
 WA_InnerHeight = WA_Dummy + 0x14
 WA_PubScreenName = WA_Dummy + 0x15
+WA_Activate = WA_Dummy + 0x26
 
 SA_Dummy = 0x80000020
 
@@ -131,6 +132,10 @@ class WindowStruct(AmigaStruct):
         (ULONG, "MoreFlags"),
     ]
 
+
+# Window Flags (intuition/intuition.h)
+WFLG_ACTIVATE = 0x00001000  # when Window opens, it's Active
+WFLG_WINDOWACTIVE = 0x00002000  # this window is the active one
 
 # IDCMP flags for Intuition event handling
 

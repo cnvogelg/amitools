@@ -1,3 +1,5 @@
+import time
+
 from .intuition_gadgets import ClassicGadgets
 from amitools.vamos.display import get_display
 from amitools.vamos.display.base import Rect
@@ -49,6 +51,12 @@ from amitools.vamos.lib.intuition import (
     ScreenStruct,
     NewScreenStruct,
     WA_CustomScreen,
+    WA_Activate,
+    WFLG_ACTIVATE,
+    WFLG_WINDOWACTIVE,
+    IDCMP_ACTIVEWINDOW,
+    IDCMP_INACTIVEWINDOW,
+    IDCMP_INTUITICKS,
 )
 from amitools.vamos.log import log_intui
 from amitools.vamos.machine.regs import (
@@ -85,6 +93,10 @@ IECODE_MBUTTON = 0x6A
 # def ts(label): print(f"{time.perf_counter():.6f} {label}")
 
 
+# Intuition considers an IDCMP_INTUITICKS message about ten times a second
+INTUITICK_PERIOD = 0.1
+
+
 class IntuitionLibrary(ClassicGadgets, LibImpl):
     def __init__(self):
         super().__init__()
@@ -109,6 +121,11 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
         self._idcmp_owners = {}
         self._reply_owners = {}
         self._window_ports = {}
+        # IntuitionBase->ActiveWindow: the window that gets the ticks
+        self._active_window = 0
+        # unreplied IDCMP_INTUITICKS message per window (WINDOWTICKED)
+        self._ticked = {}
+        self._last_tick = None
 
         self.rp_2_win_addr = {}
         self.refresh_pending = set()
@@ -339,6 +356,9 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
             current_ptr = next_ptr
 
         self._close_idcmp(ctx, window_ptr)
+        if self._active_window == window_ptr:
+            # like Intuition, closing the active window leaves none active
+            self._active_window = 0
 
         # Release the port and renderer before the structures and host
         # window they belong to. Attempt all releases if one raises.
@@ -436,6 +456,7 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
         screen = self.default_screen.addr
         idcmp_flags = 0
         amiga_flags = 0
+        activate = None
 
         new_window_ptr = ctx.cpu.r_reg(REG_A0)
         if new_window_ptr != 0:
@@ -489,12 +510,21 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
                 idcmp_flags = data
             elif tag == WA_Flags:
                 amiga_flags = data
+            elif tag == WA_Activate:
+                activate = bool(data)
             elif tag == WA_CustomScreen:
                 screen = data
             else:
                 log_intui.warning(
                     "OpenWindowTagList: unknown tag 0x%08X with data 0x%08X", tag, data
                 )
+
+        # like Intuition's PackBoolTags(), a boolean tag wins over WA_Flags
+        if activate is not None:
+            if activate:
+                amiga_flags |= WFLG_ACTIVATE
+            else:
+                amiga_flags &= ~WFLG_ACTIVATE
 
         log_intui.info(
             "OpenWindowTagList: '%s' at (%d, %d) size (%d x %d)",
@@ -882,7 +912,7 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
             ctx.mem.clear_block(memory.addr, memory.size, 0)
             win = WindowStruct(ctx.mem, memory.addr)
             win.Width.val, win.Height.val = width, height
-            win.Flags.val = amiga_flags
+            win.Flags.val = amiga_flags & ~WFLG_WINDOWACTIVE
             win.MinWidth.val = win.MinHeight.val = 1
             win.MaxWidth.val = win.MaxHeight.val = 0xFFFF
             # Native toolkits use these fields even for non-GimmeZeroZero
@@ -926,6 +956,8 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
             self._register_display()
             self.refresh(ctx, rp_addr)
             rollback.pop_all()
+        if amiga_flags & WFLG_ACTIVATE:
+            self._activate_window(ctx, win.addr)
         return win.addr
 
     def render(self, ctx, window, mouse_x=0, mouse_y=0):
@@ -971,7 +1003,59 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
             pending = self.ingest_event(ctx, event)
             if pending is not None:
                 self.drain_pending_intui_events(ctx, pending)
+        if self.display.interactive:
+            # Intuition's timer: a headless or capture run has no user and
+            # must still end once every task waits, so it gets no ticks
+            self.send_intuitick(ctx)
         return self.display.interactive and bool(self.host_windows)
+
+    def _activate_window(self, ctx, win_addr):
+        """make ``win_addr`` the active window (IntuitionBase->ActiveWindow)
+
+        Like Intuition this moves ``WFLG_WINDOWACTIVE`` and sends
+        IDCMP_INACTIVEWINDOW/IDCMP_ACTIVEWINDOW to the windows that asked.
+        """
+        old = self._active_window
+        if old == win_addr or self.find_window_id(win_addr) is None:
+            return
+        if old and self.find_window_id(old) is not None:
+            WindowStruct(ctx.mem, old).Flags.val &= ~WFLG_WINDOWACTIVE
+            self.queue_idcmp(ctx, old, IDCMP_INACTIVEWINDOW)
+        self._active_window = win_addr
+        WindowStruct(ctx.mem, win_addr).Flags.val |= WFLG_WINDOWACTIVE
+        self.queue_idcmp(ctx, win_addr, IDCMP_ACTIVEWINDOW)
+
+    def ActivateWindow(self, ctx, window):
+        if window:
+            self._activate_window(ctx, window)
+
+    def send_intuitick(self, ctx, now=None):
+        """tick the active window with IDCMP_INTUITICKS
+
+        Intuition considers a tick about ten times a second and sends one
+        only to the active window, only if it asked for IDCMP_INTUITICKS, and
+        only once its previous tick has been replied (WINDOWTICKED).  Returns
+        the message address of a tick that was sent, else None.
+        """
+        if now is None:
+            now = time.monotonic()
+        if self._last_tick is not None and now - self._last_tick < INTUITICK_PERIOD:
+            return None
+        self._last_tick = now
+        win_addr = self._active_window
+        if not win_addr or win_addr in self._ticked:
+            return None
+        if self.find_window_id(win_addr) is None:
+            return None
+        win = WindowStruct(ctx.mem, win_addr)
+        if not win.IDCMPFlags.val & IDCMP_INTUITICKS:
+            return None
+        addr = self.queue_idcmp(
+            ctx, win_addr, IDCMP_INTUITICKS, win.MouseX.val, win.MouseY.val
+        )
+        if addr:
+            self._ticked[win_addr] = addr
+        return addr
 
     def encode_selection(self, idx):
         if len(idx) == 2:
@@ -1005,6 +1089,10 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
         win_addr = self.window_addresses.get(window_id)
         if win_addr is None:
             return None
+
+        if event.kind == "button_down":
+            # a click into a window activates it, gadget or not
+            self._activate_window(ctx, win_addr)
 
         if self._gadget_event(ctx, event, win_addr):
             return None
@@ -1242,6 +1330,8 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
             memory.addr + IntuiMessageStruct.get_size() if rawkey_extra else iaddress
         )
         msg.Class.val = idcmp_flag
+        # every IntuiMessage carries the time of its event
+        msg.Seconds.val, msg.Micros.val = TimerDevice.get_sys_time()
         msg.MouseX.val, msg.MouseY.val = mouse_x, mouse_y
         msg.Code.val = code & 0xFFFF
         msg.Qualifier.val = qualifier
@@ -1255,6 +1345,7 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
             owner["messages"].pop(memory.addr)
             ctx.alloc.free_memory(memory)
             raise
+        return memory.addr
 
     def _release_idcmp_port(self, ctx, owner):
         if owner["closed"] and not owner["messages"]:
@@ -1267,9 +1358,14 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
         value = owner["messages"].pop(addr, None)
         if value is not None:
             ctx.alloc.free_memory(value[0])
+            # a replied tick lets the next one be sent (clearPending)
+            for win_addr, tick_addr in tuple(self._ticked.items()):
+                if tick_addr == addr and self._idcmp_owners.get(win_addr) is owner:
+                    del self._ticked[win_addr]
         self._release_idcmp_port(ctx, owner)
 
     def _close_idcmp(self, ctx, win_addr):
+        self._ticked.pop(win_addr, None)
         owner = self._idcmp_owners.pop(win_addr, None)
         if owner is None:
             return

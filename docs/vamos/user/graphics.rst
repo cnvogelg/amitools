@@ -68,6 +68,15 @@ support category images and changing page sizes in
 native toolkits. Native GUI libraries still need additional BOOPSI and OS
 services; this backend alone does not make ZunePrefs fully operational.
 
+One window is the active one, as on the Amiga: a window opened with
+``WFLG_ACTIVATE`` (or ``WA_Activate``), passed to ``ActivateWindow()``, or
+clicked into. It carries ``WFLG_WINDOWACTIVE``, and windows that ask for them
+get ``IDCMP_ACTIVEWINDOW`` and ``IDCMP_INACTIVEWINDOW``. The active window
+receives ``IDCMP_INTUITICKS`` about ten times a second if it asked for them,
+and never more than one unreplied tick at a time. Ticks need an interactive
+backend: the null and PNG backends have no user, so a program that only waits
+for ticks still ends once every task waits.
+
 Offline PNG backend
 -------------------
 
