@@ -195,13 +195,15 @@ def _check_shell_seg(vrun):
         vrun.add_volume_or_skip("seg", SHELL_SEG_DIR)
 
 
-def _run_shell(vrun, stdin, resident_dir=None):
+def _run_shell(vrun, stdin, resident_dir=None, extra_vargs=None):
     """run the stock shell and feed it ``stdin``; returns (rc, out, err)"""
     _check_shell_seg(vrun)
     seg = "seg:" + SHELL_SEG_NAME
     vargs = ["-x", "--shell-bin", seg]
     if resident_dir is not None:
         vargs += ["--resident-dir", resident_dir]
+    if extra_vargs:
+        vargs += list(extra_vargs)
     return vrun.run_prog(vargs=vargs, stdin=stdin)
 
 
@@ -298,4 +300,373 @@ def command_internal_collision_test(vrun, tmp_path):
     retcode, stdout, stderr = _run_shell(vrun, "vamos version\nendcli\n", str(tmp_path))
     assert stdout == [PROMPT + "user vamos", PROMPT + "PROCESS 1 ENDING"]
     assert stderr == []
+    assert retcode == SHELL_SEG_RETCODE
+
+
+# ----- runtime mount/unmount/assign/unassign -----
+
+
+def _make_work_prog(tmp_path):
+    """a host dir with a runnable Python command, mounted as a volume"""
+    work = tmp_path / "work"
+    work.mkdir()
+    prog = work / "prog.py"
+    prog.write_text(
+        "#!/usr/bin/env python3\n"
+        "def main(ctx, arg_line, prog_name):\n"
+        "    ctx.stdout.writeln('ran from work volume')\n"
+        "    return 0\n"
+    )
+    # the AmigaDOS shell applies the execute gate, so mark it runnable
+    os.chmod(str(prog), 0o755)
+    return str(work)
+
+
+def command_internal_mount_test(vrun, tmp_path):
+    """mount a host volume at run time, use it, list it, then unmount it"""
+    host = _make_work_prog(tmp_path)
+    script = (
+        "vamos mount work:%s\n"
+        "work:prog.py\n"
+        "vamos mount\n"
+        "vamos unmount work\n"
+        "vamos mount\n"
+        "endcli\n"
+    ) % host
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    # the mounted volume is usable ...
+    assert any("ran from work volume" in line for line in stdout)
+    # ... and appears in the bare mount listing exactly once (before unmount)
+    assert stdout.count("work:" + host) == 1
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_assign_test(vrun, tmp_path):
+    """add an assign, run a command through it, then remove it"""
+    host = _make_work_prog(tmp_path)
+    script = (
+        "vamos mount work:%s\n"
+        "vamos assign inc:work:\n"
+        "vamos assign\n"
+        "inc:prog.py\n"
+        "vamos unassign inc\n"
+        "vamos assign\n"
+        "endcli\n"
+    ) % host
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    # the assign resolves to the mounted volume
+    assert any("ran from work volume" in line for line in stdout)
+    # it is listed once (after add, before remove)
+    assert stdout.count("inc:work:") == 1
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_mount_error_test(vrun, tmp_path):
+    """a failed mount and an unknown unmount report and do not end the shell"""
+    script = (
+        "vamos mount ghost:%s/does-not-exist\nvamos unmount ghost\nendcli\n"
+    ) % tmp_path
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    assert any("vamos: can't mount 'ghost'" in line for line in stdout)
+    assert any("vamos: unknown volume 'ghost'" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_unmount_in_use_test(vrun, tmp_path):
+    """an assign into the volume blocks an unmount; ?force warns and proceeds"""
+    host = _make_work_prog(tmp_path)
+    script = (
+        "vamos mount work:%s\n"
+        "vamos assign inc:work:\n"
+        "vamos unmount work\n"
+        "vamos mount\n"
+        "vamos unmount work:?force\n"
+        "vamos mount\n"
+        "endcli\n"
+    ) % host
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    # the plain unmount is refused while the assign points into the volume
+    assert any("vamos: can't unmount 'work'" in line for line in stdout)
+    # the forced unmount succeeds but warns about the dangling assign
+    assert any("dangles" in line for line in stdout)
+    # work is listed by the bare mount after the refused unmount (once)
+    assert stdout.count("work:" + host) == 1
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_unassign_auto_test(vrun, tmp_path):
+    """an auto-assign is only removed with ?auto"""
+    script = "vamos unassign sys\nvamos assign\nendcli\n"
+    retcode, stdout, stderr = _run_shell(vrun, script)
+    assert any("auto-assign" in line for line in stdout)
+    # sys: is still there
+    assert "sys:ram:" in stdout
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+# ----- runtime floppy insert/eject -----
+
+# a resident command that opens trackdisk.device unit 0, reads the boot block
+# and reports the first four bytes plus the unit's disk-change counter. It runs
+# once per shell invocation, so the shell can interleave eject/insert.
+FLOPPY_PROBE = """\
+from amitools.vamos.lib.ScsiDevice import CMD_READ, TD_CHANGENUM
+from amitools.vamos.libstructs import IORequestStruct
+
+
+def main(ctx, arg_line, prog_name):
+    exec_proxy = ctx.exec
+    port = exec_proxy.CreateMsgPort()
+    req_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+    req = IORequestStruct(ctx.mem, req_addr)
+    data = ctx.alloc.alloc_memory(512, label="probe read")
+    try:
+        if exec_proxy.OpenDevice("trackdisk.device", 0, req_addr, 0) != 0:
+            ctx.stdout.writeln("open=fail")
+            return 1
+        req.command.val = CMD_READ
+        req.offset.val = 0
+        req.length.val = 512
+        req.data.val = data.addr
+        exec_proxy.DoIO(req_addr)
+        if req.error.val == 0:
+            ctx.stdout.writeln("read=" + ctx.mem.r_block(data.addr, 4).hex())
+        else:
+            ctx.stdout.writeln("read=err%d" % req.error.val)
+        req.command.val = TD_CHANGENUM
+        req.offset.val = 0
+        req.length.val = 0
+        req.data.val = 0
+        exec_proxy.DoIO(req_addr)
+        ctx.stdout.writeln("change=%d" % req.actual.val)
+        exec_proxy.CloseDevice(req_addr)
+    finally:
+        exec_proxy.DeleteIORequest(req_addr)
+        exec_proxy.DeleteMsgPort(port)
+        ctx.alloc.free_memory(data)
+    return 0
+"""
+
+
+def _make_floppy(path, dos_type):
+    from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+    from amitools.fs.block.BootBlock import BootBlock
+
+    adf = ADFBlockDevice(str(path))
+    adf.create()
+    boot = BootBlock(adf, 0)
+    boot.create(dos_type=dos_type)
+    boot.write()
+    adf.close()
+
+
+def command_internal_floppy_insert_eject_test(vrun, tmp_path):
+    """eject and insert swap the disk in a trackdisk unit at run time
+
+    The shell starts with ``a.adf`` (DOS1, boot magic ``444f5301``) on DF0. A
+    probe reads the boot block and the disk-change counter; after ``vamos
+    eject`` the read fails with the "no disk" error and the counter advanced;
+    after ``vamos insert`` of ``b.adf`` (DOS3) the probe sees the new disk.
+    """
+    from amitools.fs.DosType import DOS1, DOS3
+
+    a = tmp_path / "a.adf"
+    b = tmp_path / "b.adf"
+    _make_floppy(a, DOS1)
+    _make_floppy(b, DOS3)
+    (tmp_path / "probe.py").write_text(FLOPPY_PROBE)
+
+    script = (
+        "probe\n"
+        "vamos eject df0:\n"
+        "probe\n"
+        "vamos insert df0:%s\n"
+        "probe\n"
+        "vamos eject df0:\n"
+        "vamos eject df0:\n"
+        "endcli\n"
+    ) % b
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        script,
+        resident_dir=str(tmp_path),
+        extra_vargs=["--floppy", str(a)],
+    )
+    # a.adf is served with change counter 0
+    assert any("read=444f5301" in line for line in stdout)
+    assert any("change=0" in line for line in stdout)
+    # after the eject the read reports "no disk" and the counter advanced
+    assert any("read=err20" in line for line in stdout)
+    assert any("change=1" in line for line in stdout)
+    # after the insert the probe sees b.adf and the counter advanced again
+    assert any("read=444f5303" in line for line in stdout)
+    assert any("change=2" in line for line in stdout)
+    # a second eject on the now-empty drive is reported
+    assert any("no disk in DF0" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_floppy_insert_cold_start_test(vrun, tmp_path):
+    """insert works without any --floppy: the unit starts empty"""
+    from amitools.fs.DosType import DOS3
+
+    b = tmp_path / "b.adf"
+    _make_floppy(b, DOS3)
+    (tmp_path / "probe.py").write_text(FLOPPY_PROBE)
+
+    script = "probe\nvamos insert df0:%s\nprobe\nendcli\n" % b
+    retcode, stdout, stderr = _run_shell(vrun, script, resident_dir=str(tmp_path))
+    # the empty drive reports "no disk" ...
+    assert any("read=err20" in line for line in stdout)
+    # ... and the inserted disk is served afterwards
+    assert any("read=444f5303" in line for line in stdout)
+    assert any("change=1" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_floppy_num_drives_zero_test(vrun, tmp_path):
+    """--num-floppy-drives 0 removes trackdisk.device entirely"""
+    from amitools.fs.DosType import DOS3
+
+    b = tmp_path / "b.adf"
+    _make_floppy(b, DOS3)
+    (tmp_path / "probe.py").write_text(FLOPPY_PROBE)
+
+    script = "probe\nvamos insert df0:%s\nendcli\n" % b
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        script,
+        resident_dir=str(tmp_path),
+        extra_vargs=["--num-floppy-drives", "0"],
+    )
+    # OpenDevice("trackdisk.device") fails: there is no device at all
+    assert any("open=fail" in line for line in stdout)
+    # and there is no DF0: unit to insert into
+    assert any("no floppy drives configured" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_floppy_num_drives_reduced_test(vrun, tmp_path):
+    """--num-floppy-drives 1 leaves only DF0:"""
+    from amitools.fs.DosType import DOS3
+
+    b = tmp_path / "b.adf"
+    _make_floppy(b, DOS3)
+    (tmp_path / "probe.py").write_text(FLOPPY_PROBE)
+
+    script = "vamos insert df1:%s\nvamos insert df0:%s\nprobe\nendcli\n" % (b, b)
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        script,
+        resident_dir=str(tmp_path),
+        extra_vargs=["--num-floppy-drives", "1"],
+    )
+    # DF1 does not exist when only one drive is configured ...
+    assert any("out of range (0..0)" in line for line in stdout)
+    # ... but DF0 does and the inserted disk is served
+    assert any("read=444f5303" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+# ----- runtime scsi attach/detach -----
+
+# a resident command that opens scsi.device unit 0 and reports the first four
+# bytes of its boot block; it runs once per shell invocation, so the shell can
+# interleave attach/detach.
+SCSI_PROBE = """\
+from amitools.vamos.lib.ScsiDevice import CMD_READ
+from amitools.vamos.libstructs import IORequestStruct
+
+
+def main(ctx, arg_line, prog_name):
+    exec_proxy = ctx.exec
+    port = exec_proxy.CreateMsgPort()
+    req_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+    req = IORequestStruct(ctx.mem, req_addr)
+    data = ctx.alloc.alloc_memory(512, label="probe read")
+    try:
+        if exec_proxy.OpenDevice("scsi.device", 0, req_addr, 0) != 0:
+            ctx.stdout.writeln("open=fail")
+            return 1
+        req.command.val = CMD_READ
+        req.offset.val = 0
+        req.length.val = 512
+        req.data.val = data.addr
+        exec_proxy.DoIO(req_addr)
+        if req.error.val == 0:
+            ctx.stdout.writeln("read=" + ctx.mem.r_block(data.addr, 4).hex())
+        else:
+            ctx.stdout.writeln("read=err%d" % req.error.val)
+        exec_proxy.CloseDevice(req_addr)
+    finally:
+        exec_proxy.DeleteIORequest(req_addr)
+        exec_proxy.DeleteMsgPort(port)
+        ctx.alloc.free_memory(data)
+    return 0
+"""
+
+
+def command_internal_scsi_attach_detach_test(vrun, tmp_path):
+    """attach and detach add/remove a scsi.device unit at run time
+
+    The shell starts with no ``--disk``: scsi.device exists but has no unit, so
+    the probe's ``OpenDevice`` fails. After ``vamos attach`` of a raw ADF the
+    probe reads the boot block; after ``vamos detach`` (by DOS device name) the
+    unit is gone again and the probe fails.
+    """
+    from amitools.fs.DosType import DOS3
+
+    image = tmp_path / "disk.adf"
+    _make_floppy(image, DOS3)
+    (tmp_path / "probe.py").write_text(SCSI_PROBE)
+
+    script = (
+        "probe\n"
+        "vamos attach %s\n"
+        "probe\n"
+        "vamos attach\n"
+        "vamos detach disk\n"
+        "probe\n"
+        "endcli\n"
+    ) % image
+    retcode, stdout, stderr = _run_shell(vrun, script, resident_dir=str(tmp_path))
+    # a cold start has scsi.device but no unit 0, and so does the detached run
+    assert sum(1 for line in stdout if "open=fail" in line) == 2
+    # the bare `vamos attach` lists the attached unit with its DOS name
+    assert any(line.endswith("scsi0:%s (disk)" % image) for line in stdout)
+    # the attached disk is served ...
+    assert any("read=444f5303" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
+    assert retcode == SHELL_SEG_RETCODE
+
+
+def command_internal_scsi_device_disabled_test(vrun, tmp_path):
+    """--no-scsi-device removes scsi.device, so attach is impossible"""
+    from amitools.fs.DosType import DOS3
+
+    image = tmp_path / "disk.adf"
+    _make_floppy(image, DOS3)
+    (tmp_path / "probe.py").write_text(SCSI_PROBE)
+
+    script = "probe\nvamos attach %s\nendcli\n" % image
+    retcode, stdout, stderr = _run_shell(
+        vrun,
+        script,
+        resident_dir=str(tmp_path),
+        extra_vargs=["--no-scsi-device"],
+    )
+    # the device is absent, so OpenDevice fails ...
+    assert any("open=fail" in line for line in stdout)
+    # ... and attach reports the device is disabled
+    assert any("scsi.device is disabled" in line for line in stdout)
+    assert stdout[-1].endswith("PROCESS 1 ENDING")
     assert retcode == SHELL_SEG_RETCODE

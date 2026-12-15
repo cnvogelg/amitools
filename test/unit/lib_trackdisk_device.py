@@ -8,10 +8,13 @@ behaviour, plus the impl/fd scan.
 from types import SimpleNamespace
 
 from amitools.fd import generate_fd, read_lib_fd
+from amitools.vamos.disk.backend import EmptyFloppy
 from amitools.vamos.lib.TrackdiskDevice import TDERR_NotSpecified, TrackdiskDevice
 from amitools.vamos.lib.ScsiDevice import (
     CMD_READ,
     CMD_WRITE,
+    TD_CHANGENUM,
+    TD_CHANGESTATE,
     TDERR_BAD_UNIT_NUM,
     TDERR_WRITE_PROT,
 )
@@ -127,3 +130,50 @@ def trackdisk_device_scans_cleanly_test():
     assert scan.get_error_func_names() == []
     assert "BeginIO" in scan.get_valid_func_names()
     assert "AbortIO" in scan.get_valid_func_names()
+
+
+class ChangeProvider(BackendProvider):
+    """a provider that also answers the disk-change query"""
+
+    def __init__(self, backends, change_num=0):
+        super().__init__(backends)
+        self.change_num = change_num
+
+    def get_change_num(self, unit):
+        return self.change_num
+
+
+def trackdisk_device_reports_disk_change_test():
+    dev = TrackdiskDevice(ChangeProvider({0: Backend()}, change_num=7))
+    ctx = _make_ctx()
+    assert dev.open_dev(ctx, IOR_ADDR, 0, 0) == 0
+
+    ior = _run_io(dev, ctx, TD_CHANGENUM, length=0, data_addr=0)
+    assert ior.error.val == 0
+    assert ior.actual.val == 7
+
+    ior = _run_io(dev, ctx, TD_CHANGESTATE, length=0, data_addr=0)
+    assert ior.error.val == 0
+    assert ior.actual.val == 0  # disk present
+
+
+def trackdisk_device_empty_disk_reports_no_disk_test():
+    dev = TrackdiskDevice(ChangeProvider({0: EmptyFloppy("DF0")}, change_num=3))
+    ctx = _make_ctx()
+    # opening an empty drive succeeds, like a real drive with no disk
+    assert dev.open_dev(ctx, IOR_ADDR, 0, 0) == 0
+
+    ior = _run_io(dev, ctx, CMD_READ)
+    assert ior.error.val == TDERR_NotSpecified
+    assert ior.actual.val == 0
+
+    ior = _run_io(dev, ctx, CMD_WRITE)
+    assert ior.error.val == TDERR_NotSpecified
+
+    ior = _run_io(dev, ctx, TD_CHANGESTATE, length=0, data_addr=0)
+    assert ior.error.val == 0
+    assert ior.actual.val == 1  # no disk
+
+    ior = _run_io(dev, ctx, TD_CHANGENUM, length=0, data_addr=0)
+    assert ior.error.val == 0
+    assert ior.actual.val == 3

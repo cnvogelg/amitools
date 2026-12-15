@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,9 @@ from amitools.vamos.handler import (
     build_handler_manager,
     default_registry,
 )
+from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.machine.mock import MockMemory
+from amitools.vamos.mem import MemoryAlloc
 from amitools.vamos.path import PathManager, VamosPathManager
 
 
@@ -170,6 +174,124 @@ def handler_mgr_registry_test(tmp_path):
     assert mgr.get_handler("work") is None
 
 
+def handler_mgr_instance_registry_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    # every registered name has exactly one default instance
+    insts = mgr.get_all_instances()
+    assert len(insts) == 2
+    by_name = {i.name: i for i in insts}
+    assert set(by_name) == {"root", "work"}
+    work_inst = by_name["work"]
+    assert work_inst.kind == "default"
+    assert work_inst.owner is None
+    assert work_inst.handler is mgr.get_handler("work")
+    assert mgr.get_default_instance("work") is work_inst
+    assert mgr.get_default_instance("WORK") is work_inst
+    assert mgr.get_default_instance("nope") is None
+    # a fresh instance has no dispatcher/port yet
+    assert work_inst.dispatcher is None
+    assert work_inst.port == 0
+
+
+def handler_mgr_instance_by_handler_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    work_inst = mgr.get_default_instance("work")
+    handler = mgr.get_handler("work")
+    assert mgr.get_instance_by_handler(handler) is work_inst
+    assert mgr.get_instance_by_handler(None) is None
+    assert mgr.get_instance_by_handler(object()) is None
+
+
+def handler_mgr_instance_by_port_test(tmp_path):
+    mem = MockMemory(size_kib=64)
+    alloc = MemoryAlloc(mem)
+    port_mgr = PortManager(alloc)
+    mgr = HandlerManager(SimpleNamespace(), registry=default_registry())
+    handler = HostFileSysHandler("work", str(tmp_path))
+    mgr.register("work", handler)
+
+    class DummyDecoder:
+        def decode(self, pkt):
+            pass
+
+    dispatcher = mgr.bind_dispatcher("work", port_mgr, mem, lambda h: DummyDecoder())
+    inst = mgr.get_default_instance("work")
+    assert inst.dispatcher is dispatcher
+    assert inst.port == dispatcher.port
+    # the port maps back to the instance and its handler
+    assert mgr.get_instance_by_port(dispatcher.port) is inst
+    assert mgr.get_handler_by_port(dispatcher.port) is handler
+    assert mgr.get_instance_by_port(0xDEAD) is None
+    assert mgr.get_handler_by_port(0xDEAD) is None
+
+    # detaching drops the port mapping again
+    mgr.detach_dispatcher("work")
+    assert mgr.get_instance_by_port(dispatcher.port) is None
+    assert mgr.get_handler_by_port(dispatcher.port) is None
+    assert inst.port == 0
+
+    mgr.shutdown()
+    assert mgr.get_all_instances() == []
+    assert alloc.is_all_free()
+
+
+def handler_mgr_unregister_instance_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    assert mgr.get_default_instance("work") is not None
+    mgr.unregister("work")
+    # the instance goes away with the handler
+    assert mgr.get_default_instance("work") is None
+    assert {i.name for i in mgr.get_all_instances()} == {"root"}
+
+
+def handler_mgr_create_device_instance_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    built = build_handler_manager(pm)
+    default = built.get_handler("console")
+    assert isinstance(default, ConsoleHandler)
+    # a second, per-open console instance
+    inst = built.create_device_instance("console", kind="device-open")
+    assert inst.kind == "device-open"
+    assert inst.name == "console"
+    assert isinstance(inst.handler, ConsoleHandler)
+    assert inst.handler is not default
+    # the name map still resolves to the default console
+    assert built.get_handler("console") is default
+    assert inst in built.get_all_instances()
+    # an unknown type is refused
+    expect_error(209, built.create_device_instance, "nope", type_name="nope")
+    # freeing drops the instance again
+    built.free_instance(inst)
+    assert inst not in built.get_all_instances()
+    built.shutdown()
+
+
+def handler_mgr_instance_dispatcher_test(tmp_path):
+    mem = MockMemory(size_kib=64)
+    alloc = MemoryAlloc(mem)
+    port_mgr = PortManager(alloc)
+    mgr = HandlerManager(SimpleNamespace(), registry=default_registry())
+    inst = mgr.create_device_instance("console")
+
+    class DummyDecoder:
+        def decode(self, pkt):
+            pass
+
+    dispatcher = mgr.bind_instance_dispatcher(
+        inst, port_mgr, mem, lambda h: DummyDecoder()
+    )
+    assert inst.dispatcher is dispatcher
+    assert mgr.get_instance_by_port(dispatcher.port) is inst
+    assert mgr.get_handler_by_port(dispatcher.port) is inst.handler
+
+    assert mgr.detach_instance_dispatcher(inst) is True
+    assert inst.dispatcher is None
+    assert mgr.get_instance_by_port(dispatcher.port) is None
+    mgr.free_instance(inst)
+    assert mgr.get_all_instances() == []
+    assert alloc.is_all_free()
+
+
 def handler_registry_default_test():
     reg = default_registry()
     assert "hostfs" in reg.get_all_types()
@@ -193,6 +315,27 @@ def handler_mgr_bind_volume_test(tmp_path):
     assert isinstance(handler, HostFileSysHandler)
     assert handler.name == "work"
     assert handler.root_path == str(work)
+
+
+def handler_mgr_bind_volume_instance_test(tmp_path):
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    mgr2 = HandlerManager(pm)
+    vol_mgr = pm.get_vol_mgr()
+    h_root = mgr2.bind_volume(vol_mgr.get_volume("root"))
+    h_work = mgr2.bind_volume(vol_mgr.get_volume("work"))
+    inst_root = mgr2.get_default_instance("root")
+    inst_work = mgr2.get_default_instance("work")
+    # one instance per mount, each its own handler
+    assert inst_root is not inst_work
+    assert inst_root.kind == "volume"
+    assert inst_work.kind == "volume"
+    assert inst_root.handler is h_root
+    assert inst_work.handler is h_work
+    # unregistering a mount frees just that instance
+    mgr2.unregister("work")
+    assert mgr2.get_default_instance("work") is None
+    assert inst_work not in mgr2.get_all_instances()
+    assert inst_root in mgr2.get_all_instances()
 
 
 def handler_mgr_bind_volume_read_only_test(tmp_path):
@@ -489,6 +632,7 @@ def handler_mgr_shutdown_test(tmp_path):
     # a handler exposing shutdown() is released and all handlers are dropped
     assert calls == ["closing"]
     assert mgr.get_all_names() == []
+    assert mgr.get_all_instances() == []
 
 
 def handler_mgr_disk_info_test(tmp_path):

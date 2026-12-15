@@ -199,6 +199,7 @@ def mode_shell_make_process_test(monkeypatch):
             cwd=None,
             shell_from=None,
             shell_exit=False,
+            console_instance=None,
         ):
             built.append(
                 (dos_ctx, binary, arg_str, stack_size, cwd, shell_from, shell_exit)

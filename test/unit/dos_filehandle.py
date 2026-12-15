@@ -38,6 +38,7 @@ def dos_filehandle_alloc_test():
     )
 
     assert fh.alloc_fh(alloc) == fh.b_addr
+    # an unregistered handle has no key space, so fh_Args falls back to b_addr
     assert fh.struct.fh_Args.val == fh.b_addr
     assert fh.struct.fh_Type.aptr == 0x1234
     assert fh.struct.fh_End.val == 1

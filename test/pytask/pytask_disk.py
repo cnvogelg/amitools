@@ -8,6 +8,7 @@ from amitools.fs.rdb.RDisk import RDisk
 from amitools.vamos.lib.ScsiDevice import (
     CMD_READ,
     CMD_WRITE,
+    TDERR_BAD_UNIT_NUM,
     TDERR_WRITE_PROT,
 )
 from amitools.vamos.lib.dos.Error import DOSFALSE, DOSTRUE
@@ -328,3 +329,107 @@ def pytask_floppy_rw_allows_writes_test(vamos_task, tmp_path):
         assert adf.read_block(0) == b"\xa5" * 512
     finally:
         adf.close()
+
+
+def pytask_floppy_num_drives_zero_removes_device_test(vamos_task, tmp_path):
+    """--num-floppy-drives 0 leaves no trackdisk.device at all"""
+
+    def proc(ctx, task):
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+        port = exec_proxy.CreateMsgPort()
+        request_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+        # the device is absent, so OpenDevice fails
+        assert exec_proxy.OpenDevice("trackdisk.device", 0, request_addr, 0) != 0
+        exec_proxy.DeleteIORequest(request_addr)
+        exec_proxy.DeleteMsgPort(port)
+        return 0
+
+    exit_codes = vamos_task.run(
+        [proc],
+        process=True,
+        args=[
+            "--vols-base-dir",
+            str(tmp_path / "volumes"),
+            "--num-floppy-drives",
+            "0",
+        ],
+    )
+    assert exit_codes == [0]
+
+
+def pytask_floppy_num_drives_limits_units_test(vamos_task, tmp_path):
+    """--num-floppy-drives 2 keeps DF0/DF1 and rejects DF2"""
+
+    def proc(ctx, task):
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+        port = exec_proxy.CreateMsgPort()
+        request_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+        # DF1 exists (an empty drive opens) ...
+        assert exec_proxy.OpenDevice("trackdisk.device", 1, request_addr, 0) == 0
+        exec_proxy.CloseDevice(request_addr)
+        # ... but DF2 is outside the configured drives
+        assert exec_proxy.OpenDevice("trackdisk.device", 2, request_addr, 0) != 0
+        exec_proxy.DeleteIORequest(request_addr)
+        exec_proxy.DeleteMsgPort(port)
+        return 0
+
+    exit_codes = vamos_task.run(
+        [proc],
+        process=True,
+        args=[
+            "--vols-base-dir",
+            str(tmp_path / "volumes"),
+            "--num-floppy-drives",
+            "2",
+        ],
+    )
+    assert exit_codes == [0]
+
+
+def pytask_scsi_device_present_cold_test(vamos_task, tmp_path):
+    """scsi.device is installed even with no --disk, so attach works cold"""
+
+    def proc(ctx, task):
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+        port = exec_proxy.CreateMsgPort()
+        request_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+        # the device exists but has no unit 0 (TDERR_BAD_UNIT_NUM)
+        assert exec_proxy.OpenDevice("scsi.device", 0, request_addr, 0) == (
+            TDERR_BAD_UNIT_NUM
+        )
+        exec_proxy.DeleteIORequest(request_addr)
+        exec_proxy.DeleteMsgPort(port)
+        return 0
+
+    exit_codes = vamos_task.run(
+        [proc],
+        process=True,
+        args=["--vols-base-dir", str(tmp_path / "volumes")],
+    )
+    assert exit_codes == [0]
+
+
+def pytask_no_scsi_device_removes_device_test(vamos_task, tmp_path):
+    """--no-scsi-device leaves no scsi.device at all"""
+
+    def proc(ctx, task):
+        exec_proxy = ctx.proxies.get_exec_lib_proxy()
+        port = exec_proxy.CreateMsgPort()
+        request_addr = exec_proxy.CreateIORequest(port, IORequestStruct.get_byte_size())
+        # the device is absent, so OpenDevice fails (device not found, -1 as a
+        # 32-bit return)
+        assert exec_proxy.OpenDevice("scsi.device", 0, request_addr, 0) == 0xFFFFFFFF
+        exec_proxy.DeleteIORequest(request_addr)
+        exec_proxy.DeleteMsgPort(port)
+        return 0
+
+    exit_codes = vamos_task.run(
+        [proc],
+        process=True,
+        args=[
+            "--vols-base-dir",
+            str(tmp_path / "volumes"),
+            "--no-scsi-device",
+        ],
+    )
+    assert exit_codes == [0]

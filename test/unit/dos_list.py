@@ -116,6 +116,131 @@ def dos_list_host_device_volume_pairs_test(mem_alloc):
     assert alloc.is_all_free()
 
 
+def dos_list_publish_unpublish_test(mem_alloc):
+    from types import SimpleNamespace
+    from amitools.vamos.libstructs import DosListVolumeStruct
+
+    mem, alloc = mem_alloc
+    port = 0x444
+    handler_mgr = SimpleNamespace(is_filesystem=lambda name: True)
+    listing = DosList(None, None, mem, alloc, handler_mgr=handler_mgr)
+
+    entry = listing.publish_volume("work", port)
+    assert entry.struct_def is DosListVolumeStruct
+    # the volume entry is visible ...
+    assert listing.get_entry_by_name("work") is entry
+    # ... and paired with a device entry carrying the handler port
+    device = listing.get_entry_by_name("work", LDF_DEVICES)
+    assert device is not None
+    assert device.struct.dol_Task.aptr == port
+    assert entry.struct.dol_Task.aptr == port
+
+    assert listing.unpublish_volume("work") is True
+    assert listing.get_entry_by_name("work") is None
+    assert listing.get_entry_by_name("work", LDF_DEVICES) is None
+    assert listing.unpublish_volume("work") is False
+    assert alloc.is_all_free()
+
+
+def dos_list_publish_binds_volume_node_test(mem_alloc):
+    from types import SimpleNamespace
+
+    mem, alloc = mem_alloc
+    instance = SimpleNamespace(volume_node=None)
+    handler_mgr = SimpleNamespace(
+        is_filesystem=lambda name: True,
+        get_default_instance=lambda name: instance if name == "work" else None,
+    )
+    listing = DosList(None, None, mem, alloc, handler_mgr=handler_mgr)
+
+    entry = listing.publish_volume("work", 0x444)
+    # the volume instance holds its DOS-list node while mounted ...
+    assert instance.volume_node is entry
+    assert listing.unpublish_volume("work") is True
+    # ... and drops it again when the entry goes away
+    assert instance.volume_node is None
+    assert alloc.is_all_free()
+
+
+def dos_list_publish_device_test(mem_alloc):
+    from types import SimpleNamespace
+
+    mem, alloc = mem_alloc
+    handler_mgr = SimpleNamespace(is_filesystem=lambda name: name != "nil")
+    listing = DosList(None, None, mem, alloc, handler_mgr=handler_mgr)
+
+    # a non-filesystem handler is device-only (no volume entry)
+    assert listing.publish_volume("nil", 0x55) is None
+    device = listing.get_entry_by_name("nil", LDF_DEVICES)
+    assert device is not None
+    # no volume entry was created (get_entry_by_name falls back to devices)
+    assert listing.entries_by_name.get("nil") is None
+    assert device.struct.dol_Task.aptr == 0x55
+
+    assert listing.unpublish_volume("nil") is True
+    assert alloc.is_all_free()
+
+
+def dos_list_publish_volume_lock_test(mem_alloc):
+    from types import SimpleNamespace
+
+    mem, alloc = mem_alloc
+    locked = []
+
+    class _LockMgr:
+        def create_lock(self, cur_dir, path, exclusive):
+            lock = SimpleNamespace(
+                mem=SimpleNamespace(addr=0x1000 + len(locked) * 0x100),
+                ami_path=path,
+            )
+            locked.append(lock)
+            return lock
+
+        def release_lock(self, lock):
+            locked.remove(lock)
+
+    handler_mgr = SimpleNamespace(is_filesystem=lambda name: True)
+    listing = DosList(None, None, mem, alloc, handler_mgr=handler_mgr)
+    listing.lock_mgr = _LockMgr()
+
+    entry = listing.publish_volume("work", 0)
+    # the volume entry gets its root lock ...
+    assert len(entry.locks) == 1
+    assert entry.struct.dol_Lock.aptr == 0x1000
+    # ... which unpublish releases again
+    assert listing.unpublish_volume("work") is True
+    assert locked == []
+    assert alloc.is_all_free()
+
+
+def dos_list_add_host_devices_skip_test(mem_alloc):
+    from types import SimpleNamespace
+
+    mem, alloc = mem_alloc
+    ports = {"work": 0x777}
+
+    def get_handler(name):
+        return SimpleNamespace(dispatcher=SimpleNamespace(port=ports[name]))
+
+    handler_mgr = SimpleNamespace(
+        is_filesystem=lambda name: True,
+        get_all_names=lambda: ["work"],
+        get_handler=get_handler,
+    )
+    listing = DosList(None, None, mem, alloc, handler_mgr=handler_mgr)
+    entry = listing.publish_volume("work", 0x999)
+    device = listing.get_entry_by_name("work", LDF_DEVICES)
+
+    # add_host_devices must not add a second device entry nor overwrite the
+    # port of the entry a runtime mount already published
+    listing.add_host_devices()
+    assert listing.get_entry_by_name("work", LDF_DEVICES) is device
+    assert device.struct.dol_Task.aptr == 0x999
+    assert entry.struct.dol_Task.aptr == 0x999
+    listing.free_list()
+    assert alloc.is_all_free()
+
+
 def dos_list_free_guest_startup_test(mem_alloc):
     """a device mounted with MakeDosEntry()/AddDosEntry() reclaims its
     FileSysStartupMsg chain when the DOS list frees the entry."""

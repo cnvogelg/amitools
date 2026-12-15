@@ -8,6 +8,7 @@ from amitools.vamos.handler import (
     HandlerError,
     PacketDecoder,
 )
+from amitools.vamos.handler.base import KeySpace
 from amitools.vamos.log import log_file
 from amitools.vamos.path.amipath import AmiPath
 
@@ -46,10 +47,18 @@ class FileManager:
         self.lock_mgr = None
 
         self.files_by_b_addr = {}
+        # key space for handles without a handler instance (a bare manager)
+        self._fallback_files = KeySpace()
 
         # every handler gets its own packet port (a dispatcher bundling the
         # port with the decoder that serves that handler)
         self._bind_dispatchers()
+
+        # the console instance a process uses by default (the host console); a
+        # server session passes its own instance instead
+        self.console_instance = self._default_console_instance()
+        # per-instance console handles for a non-default (per-session) console
+        self._console_handles = {}
 
         # setup std input/output
         self.std_input = self._create_stdin_fh()
@@ -63,8 +72,40 @@ class FileManager:
         # close stdin/out (cleanup TTY if needed)
         self.std_input.close()
         self.std_output.close()
+        # release any leftover per-session console handles
+        for instance in list(self._console_handles):
+            self.close_console_handles(instance)
         # free the handlers' packet ports
         self._detach_dispatchers()
+
+    # ----- console instance and handles -----
+
+    def _default_console_instance(self):
+        """the manager's default console instance (or None for a bare manager)"""
+        get_default = getattr(self.handler_mgr, "get_default_instance", None)
+        if get_default is None:
+            return None
+        return get_default("console")
+
+    def get_console_instance(self, instance=None):
+        """the console instance to use for a process (the default when None)"""
+        if instance is not None:
+            return instance
+        return self.console_instance
+
+    def _make_file_handle(self, handler, handler_file, read):
+        """wrap a console handler file as the ``<STDIN>``/``<STDOUT>`` handle"""
+        name = "<STDIN>" if read else "<STDOUT>"
+        return FileHandle(
+            handler_file.fobj,
+            name,
+            name,
+            handler=handler,
+            handler_file=handler_file,
+            need_close=handler_file.need_close,
+            auto_flush=handler_file.auto_flush,
+            is_nil=handler_file.is_nil,
+        )
 
     def _create_console_fh(self, read):
         """wrap the console device's input/output as the default DOS handle
@@ -72,7 +113,6 @@ class FileManager:
         The console handler owns the tty and encoding conversions, so the
         default stdin/stdout handles go through it too.
         """
-        name = "<STDIN>" if read else "<STDOUT>"
         if self.handler_mgr is not None:
             try:
                 if read:
@@ -82,19 +122,47 @@ class FileManager:
             except (HandlerError, AttributeError):
                 pass
             else:
-                return FileHandle(
-                    handler_file.fobj,
-                    name,
-                    name,
-                    handler=handler,
-                    handler_file=handler_file,
-                    need_close=handler_file.need_close,
-                    auto_flush=handler_file.auto_flush,
-                    is_nil=handler_file.is_nil,
-                )
+                return self._make_file_handle(handler, handler_file, read)
         # fall back to the raw host streams (e.g. bare test managers)
         obj = sys.stdin.buffer if read else sys.stdout.buffer
+        name = "<STDIN>" if read else "<STDOUT>"
         return FileHandle(obj, name, name, need_close=False, auto_flush=not read)
+
+    def console_handles(self, instance=None):
+        """the ``(input, output)`` DOS handles a process uses for a console
+
+        The default instance reuses the shared ``std_input``/``std_output``; a
+        non-default (per-session) instance gets its own registered pair, cached
+        so every process using the instance shares it. Release the pair with
+        :meth:`close_console_handles` when the instance goes away.
+        """
+        if instance is None:
+            instance = self.console_instance
+        if instance is None or instance is self.console_instance:
+            return self.std_input, self.std_output
+        handles = self._console_handles.get(instance)
+        if handles is None:
+            handler = instance.handler
+            in_fh = self._make_file_handle(handler, handler.find_input(""), True)
+            out_fh = self._make_file_handle(handler, handler.find_output(""), False)
+            self._register_file(in_fh)
+            self._register_file(out_fh)
+            handles = (in_fh, out_fh)
+            self._console_handles[instance] = handles
+        return handles
+
+    def close_console_handles(self, instance):
+        """release a non-default instance's cached console handles
+
+        The shared default pair (``std_input``/``std_output``) is never closed;
+        it is released by :meth:`finish`.
+        """
+        handles = self._console_handles.pop(instance, None)
+        if handles is None:
+            return
+        for fh in handles:
+            self._unregister_file(fh)
+            fh.close()
 
     def _create_stdin_fh(self):
         return self._create_console_fh(read=True)
@@ -103,6 +171,13 @@ class FileManager:
         return self._create_console_fh(read=False)
 
     def _register_file(self, fh):
+        # the owning instance's key space keeps the handle's fh_Args identity
+        # and enumerates the instance's open files; the key is assigned before
+        # the struct is allocated so alloc_fh can store it in fh_Args
+        keyspace = self._keyspace_for(fh.handler)
+        fh.key = keyspace.add(fh, fh)
+        if fh.key is None:
+            log_file.error("no more file keys! max=%d", len(keyspace))
         baddr = fh.alloc_fh(self.alloc)
         self.files_by_b_addr[baddr] = fh
         log_file.info("registered: %s" % fh)
@@ -114,9 +189,26 @@ class FileManager:
                 raise ValueError("Invalid File to unregister: %s" % fh)
         else:
             raise ValueError("Invalid File to unregister: %s" % fh)
+        keyspace = self._keyspace_for(fh.handler)
+        keyspace.remove(fh, fh)
         del self.files_by_b_addr[fh.b_addr]
         log_file.info("unregistered: %s" % fh)
         fh.free_fh(self.alloc)
+
+    def _keyspace_for(self, handler):
+        """the key space that owns a handle's identity and fh_Args"""
+        get = getattr(self.handler_mgr, "get_instance_by_handler", None)
+        instance = get(handler) if get is not None else None
+        if instance is not None:
+            return instance.files
+        fallback = getattr(self, "_fallback_files", None)
+        if fallback is None:
+            fallback = self._fallback_files = KeySpace()
+        return fallback
+
+    def all_files(self):
+        """every live handle (the global index)"""
+        return self.files_by_b_addr.values()
 
     def get_input(self):
         return self.std_input
@@ -183,9 +275,40 @@ class FileManager:
             lock.handler, handler_file, lock.ami_path, name=lock.name
         )
 
-    def _open_via_handler(self, ami_path, f_mode, cwd):
+    def _console_handler(self, ami_path, console_instance):
+        """the instance handler when ``ami_path`` names the instance's device
+
+        ``Open("*")``/``Open("CONSOLE:")`` refers to the *caller's* console, so
+        the open goes through that process's console instance rather than the
+        default one. Returns None for any other path or when there is no
+        instance (the default handler is used).
+        """
+        if console_instance is None:
+            return None
+        path_str = str(ami_path)
+        pos = path_str.find(":")
+        if pos <= 0:
+            return None
+        if path_str[:pos].lower() != console_instance.name.lower():
+            return None
+        return console_instance.handler
+
+    def _open_on_handler(self, handler, ami_path, f_mode):
+        """open a path directly on a handler (a console instance)"""
+        rel_path = str(ami_path).split(":", 1)[1]
+        if f_mode in _READ_MODES:
+            return handler.find_input(rel_path)
+        mode = _DOS_MODES.get(f_mode, MODE_OLDFILE)
+        return handler.find_output(rel_path, mode)
+
+    def _open_via_handler(self, ami_path, f_mode, cwd, console_instance=None):
+        # a console open on the caller's instance bypasses the default handler
+        console_handler = self._console_handler(ami_path, console_instance)
         try:
-            if f_mode in _READ_MODES:
+            if console_handler is not None:
+                handler = console_handler
+                handler_file = self._open_on_handler(handler, ami_path, f_mode)
+            elif f_mode in _READ_MODES:
                 handler, handler_file = self.handler_mgr.find_input(ami_path, cwd=cwd)
             else:
                 mode = _DOS_MODES.get(f_mode, MODE_OLDFILE)
@@ -197,7 +320,7 @@ class FileManager:
             return None
         return self.wrap_handler_file(handler, handler_file, ami_path)
 
-    def open(self, lock, ami_path, f_mode, home_dir=None):
+    def open(self, lock, ami_path, f_mode, home_dir=None, console_instance=None):
         cwd = lock.ami_path if lock is not None else None
         # '*' is the AmigaDOS console device
         if str(ami_path) == "*":
@@ -212,7 +335,7 @@ class FileManager:
         # wrap_handler_file), so do not register it a second time here: a
         # second _register_file would allocate another FileHandleStruct and
         # leak the first one.
-        return self._open_via_handler(ami_path, f_mode, cwd)
+        return self._open_via_handler(ami_path, f_mode, cwd, console_instance)
 
     def close(self, fh):
         fh.close()
@@ -300,18 +423,28 @@ class FileManager:
 
         The decoder is scoped to the handler: ``volume_handler`` names it (for
         ZERO-lock path packets) and the decoder rejects fh/lock packets whose
-        handle belongs to a different handler.
+        handle belongs to a different handler. A file handle's id is the
+        handler's own key (``fh_Args``), so the fh resolvers look it up in
+        *this* handler's instance key space, like a real handler would.
         """
+        instance = self._instance_for(handler)
         return PacketDecoder(
             self.mem,
-            resolve_fh=self._resolve_fh,
+            resolve_fh=lambda fh_key: self._resolve_fh(instance, fh_key),
             resolve_lock=self._resolve_lock,
             volume_handler=lambda: handler,
             register_lock=self._register_handler_lock,
             register_file=self._register_handler_file,
             release_lock=self._release_lock,
-            release_file=self._release_file,
+            release_file=lambda fh_key: self._release_file(instance, fh_key),
         )
+
+    def _instance_for(self, handler):
+        """the live handler instance that owns ``handler`` (or None)"""
+        get = getattr(self.handler_mgr, "get_instance_by_handler", None)
+        if get is None:
+            return None
+        return get(handler)
 
     def _bind_dispatchers(self):
         """give every handler its own packet port (see HandlerManager)"""
@@ -326,11 +459,17 @@ class FileManager:
 
     # ----- packet resolvers (injected into the decoder) -----
 
-    def _resolve_fh(self, fh_id):
-        try:
-            fh = self.get_by_b_addr(fh_id)
-        except (ValueError, VamosInternalError):
-            raise HandlerError(ERROR_INVALID_LOCK)
+    def _file_for_key(self, instance, fh_key):
+        """the handle the instance holds under ``fh_key`` (or None)"""
+        if instance is None:
+            return None
+        handles = instance.files.by_key.get(fh_key)
+        if not handles:
+            return None
+        return handles[0]
+
+    def _resolve_fh(self, instance, fh_key):
+        fh = self._file_for_key(instance, fh_key)
         if fh is None or fh.handler is None or fh.handler_file is None:
             raise HandlerError(ERROR_INVALID_LOCK)
         return fh.handler, fh.handler_file, fh.ami_path
@@ -356,7 +495,7 @@ class FileManager:
 
     def _register_handler_file(self, handler, handler_file, ami_path):
         fh = self.wrap_handler_file(handler, handler_file, ami_path)
-        return fh.b_addr
+        return fh.key
 
     def _release_lock(self, lock_id):
         if self.lock_mgr is None:
@@ -369,11 +508,8 @@ class FileManager:
             raise HandlerError(ERROR_INVALID_LOCK)
         self.lock_mgr.release_lock(lock)
 
-    def _release_file(self, fh_id):
-        try:
-            fh = self.get_by_b_addr(fh_id)
-        except (ValueError, VamosInternalError):
-            raise HandlerError(ERROR_INVALID_LOCK)
+    def _release_file(self, instance, fh_key):
+        fh = self._file_for_key(instance, fh_key)
         if fh is None:
             raise HandlerError(ERROR_INVALID_LOCK)
         self.close(fh)

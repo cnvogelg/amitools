@@ -25,6 +25,7 @@ log_file = logging.getLogger("file")
 log_lock = logging.getLogger("lock")
 log_doslist = logging.getLogger("doslist")
 log_handler = logging.getLogger("handler")
+log_disk = logging.getLogger("disk")
 
 log_dos = logging.getLogger("dos")
 log_bcpl = logging.getLogger("bcpl")
@@ -57,6 +58,7 @@ loggers = [
     log_lock,
     log_doslist,
     log_handler,
+    log_disk,
     log_segload,
     log_cmd,
     log_dos,

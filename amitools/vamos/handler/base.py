@@ -9,6 +9,7 @@ code so the DOS layer can map them to ``IoErr``. A future ``PacketHandler``
 can turn these back into real DOS packets.
 """
 
+from amitools.util import SlotArray
 from amitools.vamos.lib.dos.action import DosAction
 
 # --- DOS-compatible error codes -------------------------------------------
@@ -584,3 +585,131 @@ class FileSystemHandler(Handler):
 
     def remove_notify(self, notify):
         pass
+
+
+class KeySpace:
+    """the small integer key space of one live handler instance
+
+    An AmigaDOS handler owns the objects it hands out and identifies them by a
+    handler-chosen key (``fl_Key`` for locks, ``fh_Args`` for files). vamos
+    gives each object *identity* a unique integer key within its instance;
+    objects that name the same identity (e.g. two locks on the same directory)
+    share one key. :attr:`by_key` lists the objects per key, so the key space is
+    also the instance's enumeration of its live objects.
+    """
+
+    def __init__(self, max_keys=1024):
+        self.keys = SlotArray(max_keys)
+        # object identity -> key
+        self.by_identity = {}
+        # key -> list of objects that share it
+        self.by_key = {}
+
+    def __len__(self):
+        return len(self.keys)
+
+    def num_free(self):
+        return self.keys.num_free()
+
+    def alloc_key(self, identity):
+        """allocate a key for a new object identity (None if no key is free)
+
+        Keys are 1-based so that 0 can mean "no key" in the guest struct
+        (``fl_Key``/``fh_Args``).
+        """
+        slot = self.keys.alloc(identity)
+        if slot is None:
+            return None
+        key = slot + 1
+        self.by_identity[identity] = key
+        self.by_key[key] = []
+        return key
+
+    def free_key(self, identity):
+        """drop the key of an identity once its last object is gone"""
+        key = self.by_identity.pop(identity, None)
+        if key is None:
+            return None
+        self.by_key.pop(key, None)
+        self.keys.free(key - 1)
+        return key
+
+    def key_of(self, identity):
+        return self.by_identity.get(identity)
+
+    def add(self, identity, obj):
+        """add ``obj`` under ``identity``; return its key or None if full"""
+        key = self.key_of(identity)
+        if key is None:
+            key = self.alloc_key(identity)
+            if key is None:
+                return None
+        self.by_key[key].append(obj)
+        return key
+
+    def remove(self, identity, obj):
+        """remove ``obj``; free the key when no object uses it anymore"""
+        key = self.key_of(identity)
+        if key is None:
+            return None
+        objs = self.by_key.get(key)
+        if objs is not None and obj in objs:
+            objs.remove(obj)
+            if not objs:
+                self.free_key(identity)
+        return key
+
+    def __iter__(self):
+        for objs in self.by_key.values():
+            yield from objs
+
+
+class HandlerInstance:
+    """a live handler: one :class:`Handler` with its own packet port.
+
+    A *factory* (the type registry) can create several instances of one handler
+    type: a volume gets one instance per mount and a per-open device (the
+    console) gets one instance per ``Open``. The instance ties a name to a live
+    handler and, once attached, to its packet port. The *default* instance of a
+    name is also the one the manager's name map resolves to, so name-based
+    dispatch keeps working unchanged.
+
+    The instance also owns the objects the handler handed out: :attr:`locks`
+    and :attr:`files` are its :class:`KeySpace`s (the ``fl_Key``/``fh_Args``
+    identity of every live lock/file), and :attr:`volume_node` is the DOS-list
+    volume the instance is mounted as (a volume instance only).
+    """
+
+    def __init__(self, name, handler, kind="default", owner=None, instance_id=None):
+        self.name = name
+        self.handler = handler
+        # "default": the instance a name resolves to; "volume": one per mount;
+        # "device-open": one per Open; "device-shared": one for all opens
+        self.kind = kind
+        # the process that owns a per-open instance (or None for shared ones)
+        self.owner = owner
+        # monotonic id assigned by the owning HandlerManager
+        self.instance_id = instance_id
+        # the instance's own key spaces: it owns the locks/files it handed out
+        self.locks = KeySpace()
+        self.files = KeySpace()
+        # the DOS-list volume node this instance is mounted as (or None)
+        self.volume_node = None
+
+    @property
+    def dispatcher(self):
+        """the instance's packet-port dispatcher (or None until attached)"""
+        return self.handler.dispatcher
+
+    @property
+    def port(self):
+        """the instance's packet port (0 until a dispatcher is attached)"""
+        dispatcher = self.handler.dispatcher
+        return dispatcher.port if dispatcher is not None else 0
+
+    def __repr__(self):
+        return "<HandlerInstance %s kind=%s handler=%s>" % (
+            self.name,
+            self.kind,
+            self.handler,
+        )

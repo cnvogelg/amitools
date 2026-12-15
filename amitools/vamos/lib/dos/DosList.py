@@ -66,6 +66,8 @@ class DosListEntry:
         self.locks = []
         self.alist = []
         self.assigns = []
+        # the assign config (``?create``, ...) carried through to assign_mgr
+        self.cfg = {}
         self.exclusive = False
         self.inhibited = False
         self.unit = None
@@ -161,6 +163,10 @@ class DosList:
             # skip it here so the two do not create a duplicate
             if self._is_native(volume.name):
                 continue
+            # a volume published at run time already has its paired device
+            # entry; keep it (and its port) instead of adding a second one
+            if self.get_device_by_name(volume.name) is not None:
+                continue
             port = self._handler_port(volume.name)
             self.add_device(volume.name, startup_bptr=0, task=port)
             _struct_write(volume.struct, "dol_Task", port)
@@ -173,10 +179,53 @@ class DosList:
                     continue
                 self.add_device(name, startup_bptr=0, task=self._handler_port(name))
 
+    def publish_volume(self, name, port):
+        """Publish a volume/device mounted at run time.
+
+        A filesystem handler gets a ``DLT_VOLUME`` entry (with its root lock)
+        plus a paired ``DLT_DEVICE`` entry backed by the handler's packet
+        ``port``; a non-filesystem device gets a device-only entry. Returns the
+        volume entry, or ``None`` for a device-only publish.
+        """
+        if self.get_entry_by_name(name) is not None:
+            raise ValueError("DOS list entry already exists: %s" % name)
+        if self._is_filesystem(name):
+            entry = self.add_volume(name)
+            if getattr(self, "lock_mgr", None) is not None:
+                self._add_locks_for_entry(entry)
+            self.add_device(name, startup_bptr=0, task=port)
+            _struct_write(entry.struct, "dol_Task", port)
+            log_doslist.info("publish volume: %s", entry)
+            return entry
+        # a non-filesystem device (NIL:, CONSOLE:, ...) is device-only
+        entry = self.add_device(name, startup_bptr=0, task=port)
+        log_doslist.info("publish device: %s", entry)
+        return None
+
+    def unpublish_volume(self, name):
+        """Remove a run-time volume/device and free both of its entries.
+
+        Returns True if anything was removed.
+        """
+        key = name.lower()
+        volume = self.entries_by_name.get(key)
+        device = self.devices_by_name.get(key)
+        if volume is None and device is None:
+            return False
+        if device is not None:
+            self.remove_entry(device)
+            self.free_entry(device)
+        if volume is not None:
+            self.remove_entry(volume)
+            self.free_entry(volume)
+        log_doslist.info("unpublish volume: %s", name)
+        return True
+
     def free_entry(self, entry):
         """Free a detached entry and its DOS-list-owned allocations."""
         if entry in self.entries:
             raise ValueError("DOS list entry must be removed before it is freed")
+        self._unbind_volume_instance(entry)
         lock_mgr = getattr(self, "lock_mgr", None)
         if lock_mgr is not None:
             for lock in entry.locks:
@@ -274,7 +323,34 @@ class DosList:
         entry.owns_startup = type(struct) is DosListDeviceStruct
         self._register_entry(entry)
         self._link_tail(entry)
+        if type(struct) is DosListVolumeStruct:
+            self._bind_volume_instance(entry)
         return entry
+
+    def _bind_volume_instance(self, entry):
+        """link a volume entry to its handler instance (for ``fl_Volume``)
+
+        A volume instance *is* the mount, so it holds its own DOS-list node.
+        The DOS layer then fills a lock's ``fl_Volume`` from the instance
+        instead of re-resolving the path.
+        """
+        get_default = getattr(self.handler_mgr, "get_default_instance", None)
+        if get_default is None:
+            return
+        instance = get_default(entry.name)
+        if instance is not None:
+            instance.volume_node = entry
+
+    def _unbind_volume_instance(self, entry):
+        """drop the instance's volume node when its entry goes away"""
+        if entry.struct_def is not DosListVolumeStruct:
+            return
+        get_default = getattr(self.handler_mgr, "get_default_instance", None)
+        if get_default is None:
+            return
+        instance = get_default(entry.name)
+        if instance is not None and instance.volume_node is entry:
+            instance.volume_node = None
 
     def add_volume(self, name):
         entry = DosListEntry(name, DosListVolumeStruct)
@@ -283,6 +359,7 @@ class DosList:
         _struct_write(entry.struct, "dol_Task", 1)  # something != 0
         entry.name = name
         entry.assigns = [name + ":"]
+        self._bind_volume_instance(entry)
         return entry
 
     def add_assign(self, name, assign_names, append=True):
@@ -456,14 +533,15 @@ class DosList:
         paths = list(entry.assigns)
         if not paths:
             paths = [str(lock.ami_path) for lock in entry.locks]
-        self.assign_mgr.set_assign(entry.name, paths)
+        self.assign_mgr.set_assign(entry.name, paths, entry.cfg)
 
-    def set_assign_paths(self, name, paths):
-        """create/conver an assign pointing at the given Amiga paths.
+    def set_assign_paths(self, name, paths, cfg=None):
+        """create/convert an assign pointing at the given Amiga paths.
 
         AssignLate()/AssignPath() delegate here. An existing assign is
         replaced; a volume/device of the same name is left alone and None is
-        returned.
+        returned. ``cfg`` is the assign config (``?create``, ...) preserved
+        on the assign entry and mirrored into the path manager.
         """
         entry = self.get_entry_by_name(name)
         if entry is not None and not self.is_assign_entry(entry):
@@ -471,6 +549,7 @@ class DosList:
         if entry is not None:
             self.remove_assign(name)
         entry = self.add_assign(name, list(paths), append=False)
+        entry.cfg = dict(cfg) if cfg else {}
         entry.locks = []
         _struct_write(entry.struct, "dol_List", 0)
         for path in paths:
@@ -543,37 +622,39 @@ class DosList:
                 mem_obj.free()
             alist_addr = nextaddr
 
+    def _add_locks_for_entry(self, entry):
+        """create the DOS list locks of one entry (primary + assign list)"""
+        lock_mgr = self.lock_mgr
+        first = True
+        assign_last = None
+        for dirs in entry.assigns:
+            lock = lock_mgr.create_lock(None, dirs, False)
+            if lock is None:
+                log_doslist.warning("%s does not exist", dirs)
+            else:
+                entry.locks.append(lock)
+                if first:
+                    _struct_write(entry.struct, "dol_Lock", lock.mem.addr)
+                    first = False
+                else:
+                    assign_entry = self.alloc.alloc_astruct(
+                        AssignListStruct, label="AssignList"
+                    )
+                    entry.alist.append(assign_entry)
+                    assign_entry.al_Next.aptr = 0
+                    assign_entry.al_Lock.aptr = lock.mem.addr
+                    if assign_last is not None:
+                        assign_last.al_Next.aptr = assign_entry.addr
+                    else:
+                        _struct_write(entry.struct, "dol_List", assign_entry.addr)
+                    assign_last = assign_entry
+
     # after creating the device list, the volume and assign
     # locks have to be added.
     def add_locks(self, lock_mgr):
         self.lock_mgr = lock_mgr
         for entry in self.entries:
-            first = True
-            assign_last = None
-            _struct_read(entry.struct, "dol_Name")
-            # print "*** Entry %s, Name address is %s,%s" %
-            # (entry.mem,name_addr,self.mem.r_bstr(name_addr))
-            for dirs in entry.assigns:
-                lock = lock_mgr.create_lock(None, dirs, False)
-                if lock is None:
-                    log_doslist.warning("%s does not exist", dirs)
-                else:
-                    entry.locks.append(lock)
-                    if first:
-                        _struct_write(entry.struct, "dol_Lock", lock.mem.addr)
-                        first = False
-                    else:
-                        assign_entry = self.alloc.alloc_astruct(
-                            AssignListStruct, label="AssignList"
-                        )
-                        entry.alist.append(assign_entry)
-                        assign_entry.al_Next.aptr = 0
-                        assign_entry.al_Lock.aptr = lock.mem.addr
-                        if assign_last is not None:
-                            assign_last.al_Next.aptr = assign_entry.addr
-                        else:
-                            _struct_write(entry.struct, "dol_List", assign_entry.addr)
-                        assign_last = assign_entry
+            self._add_locks_for_entry(entry)
 
     def get_entry_by_b_addr(self, baddr):
         if baddr not in self.entries_by_b_addr:

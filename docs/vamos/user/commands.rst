@@ -113,6 +113,90 @@ a small guaranteed set of helpers even without ``--resident-dir``. The first is
     1.SYS:> vamos version
     0.9.2
 
+The same command mounts and unmounts volumes and adds/removes assigns while
+vamos is running, using the same spec notation as the command line:
+
+.. code-block:: text
+
+    1.SYS:> vamos mount work:/host/path/to/work
+    1.SYS:> vamos assign inc:work:include
+    1.SYS:> vamos unmount work
+
+``vamos mount <name>:<source>?<options>`` takes the same volume spec as the
+``-V`` / ``--volume`` option (see :doc:`options`), so a host directory, ``ram``,
+an ADF/HDF/RDB image, ``nil``/``console`` and the ``?create`` / ``?ro`` /
+``?handler=`` options all work. A host path that contains spaces is passed
+quoted. Only the in-process handlers (``hostfs``, ``ram``, ``adfs``, ``nil``,
+``console``) can be created at run time; the ``native`` and ``packet``
+transport handlers are rejected with an error.
+
+``vamos unmount <name>`` (also spelled ``umount`` or ``dismount``) removes a
+volume. It refuses while the volume is in use: an open lock or file on it, the
+current directory, or an assign that points into it. ``vamos unmount
+<name>:?force`` bypasses the current-directory and assign checks (leaving such
+assigns dangling and printing a warning) but still refuses while a lock or file
+is open on the volume.
+
+``vamos assign <name>:<amiga-path>[+path]`` adds or replaces an assign using
+the ``-a`` / ``--assign`` notation; a ``+``-joined multi-assign may be created
+from scratch. ``vamos unassign <name>`` removes one. A startup auto-assign
+(``c:``, ``s:``, ``libs:``, ``devs:``, ``t:`` or ``sys:``) is only removed with
+``vamos unassign <name>:?auto``.
+
+Called without a spec, ``vamos mount`` lists the mounted volumes and ``vamos
+assign`` lists the assigns, one ``NAME:path`` line per path, like the AmigaDOS
+``Assign`` command.
+
+``vamos insert`` and ``vamos eject`` drive the ``trackdisk.device`` units
+(``DF0:``..``DF3:`` by default; see ``--num-floppy-drives``) at run time, at the
+block-device level rather than the volume level of ``mount`` / ``unmount``:
+
+.. code-block:: text
+
+    1.SYS:> vamos insert df0:/host/path/to/game.adf
+    1.SYS:> vamos eject df0:
+
+``vamos insert <unit>:<image>?<options>`` puts an ADF/ADZ/HDF image into a
+trackdisk unit. The unit is ``dfN`` or a bare ``N`` (``0`` up to the configured
+drive count minus one); the image takes the same ``?rw`` / ``?ro`` / ``?name=``
+options as ``--floppy``. Every unit always exists, empty by default, so
+``insert`` works even on a cold start with no ``--floppy``. The unit's
+``DF<unit>:`` device node is published on the first insert.
+
+``vamos eject <unit>[:?force]`` removes the disk. Like the button on a real
+drive it always succeeds; if a guest still holds the disk, its next access
+reports the "no disk" error (``TDERR_NotSpecified``) and a warning is printed.
+``?force`` suppresses that warning. Each insert and eject advances the unit's
+disk-change counter, which ``TD_CHANGENUM`` reports.
+
+Called without an argument, both list the units, one ``DF<unit>:<image>`` line
+each (``<empty>`` for an empty drive).
+
+``vamos attach`` and ``vamos detach`` do the same for the ``scsi.device`` hard
+disks, at the block-device level:
+
+.. code-block:: text
+
+    1.SYS:> vamos attach /host/path/to/work.hdf
+    1.SYS:> vamos detach 0
+
+``vamos attach <image>?<options>`` opens a disk image and adds it as a new
+``scsi.device`` unit. The image takes the same ``IMAGE?key=val`` spec as
+``--disk`` (``?rw``/``?ro``, ``?part=``, ``?name=``, ``?bs=``, ...); the unit is
+auto-assigned from the lowest free number unless ``?unit=N`` pins it. An RDB
+image publishes its partitions as DOS devices, a raw image a single whole-disk
+device. ``scsi.device`` always exists (unless ``--no-scsi-device`` is given), so
+``attach`` works even on a cold start with no ``--disk``.
+
+``vamos detach <unit|name>[:?force]`` removes the unit and un-publishes its DOS
+devices, so a guest that still holds one loses the device. The argument is the
+scsi unit (``N`` or ``scsiN``) or a DOS device name the unit published (``DH0``).
+When the unit is in use (an open lock or file on one of its volumes) a warning
+is printed; ``?force`` silences it.
+
+Called without an argument, both list the scsi units, one
+``scsi<unit>:<image> (<names>)`` line each.
+
 The second is ``Execute``: it runs a shell script (a file with the ``s``
 protection bit, named directly or through ``execute``) on shells that have no
 built-in ``Execute`` of their own, such as the AmigaOS 2.x-3.1.4 shells. The

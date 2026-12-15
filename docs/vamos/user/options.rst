@@ -116,12 +116,18 @@ path. Options that accept lists can be repeated or take comma-separated values.
 
     See :doc:`../dev/handler` for the handler layer and how to write your own.
 
+    A volume can also be added while vamos is running, from the emulated shell:
+    ``vamos mount NAME:SOURCE`` uses the same spec (see :doc:`commands`).
+
 ``-a NAME:AMIGA-PATH``, ``--assign NAME:AMIGA-PATH``
     Define an Amiga assign. Use ``+`` to add paths to a multi-assign.
 
     .. code-block:: text
 
         vamos -a c:sys:c -a include:sys:include myprog
+
+    An assign can also be added or removed while vamos is running with ``vamos
+    assign`` / ``vamos unassign`` (see :doc:`commands`).
 
 ``-p PATH``, ``--path PATH``
     Set the command search path; comma-separate Amiga paths.
@@ -192,6 +198,11 @@ Disks
     gzipped floppy (``.adz``) is decompressed into memory and re-compressed when
     it is closed; a gzipped HDF stays read-only.
 
+    ``scsi.device`` is always installed (even with no ``--disk``), so a disk can
+    be added while vamos runs with ``vamos attach`` and removed with ``vamos
+    detach`` (see :doc:`commands`). The device can be turned off entirely with
+    ``--no-scsi-device``.
+
 Floppies
 --------
 
@@ -226,6 +237,43 @@ Floppies
     Floppies are read-only by default, matching ``--disk``; ``?rw`` opts into
     writes. A read-only image reports ``TD_PROTSTATUS`` and rejects every
     write with a write-protect error.
+
+    A disk can also be swapped while vamos runs with ``vamos insert`` / ``vamos
+    eject`` (see :doc:`commands`). All four units exist whether or not a floppy
+    is configured, so a run with no ``--floppy`` still has empty ``DF0:``..
+    ``DF3:`` drives to insert into; I/O on an empty drive reports the "no disk"
+    error (``TDERR_NotSpecified``) and each insert/eject advances the unit's
+    ``TD_CHANGENUM`` counter. The number of drives is controlled by
+    ``--num-floppy-drives``.
+
+Floppy drives
+-------------
+
+``--num-floppy-drives N``
+    Set how many ``trackdisk.device`` floppy drives exist, ``0`` to ``4``
+    (default ``4``): ``DF0:`` up to ``DF<N-1>:``. ``--num-floppy-drives 0``
+    removes ``trackdisk.device`` entirely, so ``OpenDevice("trackdisk.device")``
+    fails and no ``DFx:`` unit exists. A ``--floppy`` image or ``vamos insert``
+    unit outside the configured range is an error.
+
+    .. code-block:: text
+
+        vamos --num-floppy-drives 2 -F wb.adf myprog
+
+SCSI device
+-----------
+
+``--no-scsi-device``
+    Do not install ``scsi.device`` (``scsi_device=false`` in the ``disk``
+    section). ``OpenDevice("scsi.device")`` then fails and no ``--disk`` image
+    can be exposed: a ``--disk`` value is a configuration error, and the runtime
+    ``vamos attach`` / ``vamos detach`` commands report that the device is
+    disabled. Without this option ``scsi.device`` always exists (with no units
+    until a ``--disk`` or ``vamos attach`` adds one).
+
+    .. code-block:: text
+
+        vamos --no-scsi-device -F wb.adf myprog
 
 Program and process
 -------------------

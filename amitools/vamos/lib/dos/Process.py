@@ -53,12 +53,15 @@ class ProcessBase(DosProcess):
         cwd=None,
         cwd_lock=None,
         load_error=True,
+        console_instance=None,
     ):
         """bin_file  Amiga path to binary for process
         arg_str   Shell-style parameter string with trailing newline
         load_error  log a missing binary at error level; a caller that
                     handles the miss itself (e.g. the SYS_UserShell fallback)
                     passes False to keep the log quiet
+        console_instance  the console instance this process talks to; defaults
+                    to the host console (a server session passes its own)
         """
         self.ctx = ctx
         self.bin_file = bin_file
@@ -68,10 +71,21 @@ class ProcessBase(DosProcess):
         # fully built; None while it is still being set up or if it failed
         self.cli_num = None
 
-        if input_fh is None:
-            input_fh = self.ctx.dos_lib.file_mgr.get_input()
-        if output_fh is None:
-            output_fh = self.ctx.dos_lib.file_mgr.get_output()
+        file_mgr = self.ctx.dos_lib.file_mgr
+        # the console instance this process talks to: its pr_ConsoleTask and its
+        # standard handles come from it. The host default unless a caller (a
+        # server session) supplies its own.
+        self.console_instance = None
+        if file_mgr is not None:
+            get_console_instance = getattr(file_mgr, "get_console_instance", None)
+            if get_console_instance is not None:
+                self.console_instance = get_console_instance(console_instance)
+        if input_fh is None or output_fh is None:
+            default_in, default_out = file_mgr.console_handles(self.console_instance)
+            if input_fh is None:
+                input_fh = default_in
+            if output_fh is None:
+                output_fh = default_out
         self.input_fh = input_fh
         self.output_fh = output_fh
 
@@ -376,6 +390,14 @@ class ProcessBase(DosProcess):
         dispatcher = get_dispatcher(name)
         return dispatcher.port if dispatcher is not None else 0
 
+    def _console_task_port(self):
+        """the packet port of the process's console instance (0 if none)"""
+        instance = self.console_instance
+        if instance is not None and instance.port:
+            return instance.port
+        # no instance (a bare test context): fall back to the default console
+        return self._handler_port("console")
+
     def init_task_struct(self, input_fh, output_fh):
         task = self.proc
         # Inject arguments into input stream (Needed for C:Execute)
@@ -384,8 +406,8 @@ class ProcessBase(DosProcess):
         task.pr_CLI.aptr = self.ucli.addr
         task.pr_CIS.aptr = input_fh.b_addr << 2  # compensate BCPL auto-conversion
         task.pr_COS.aptr = output_fh.b_addr << 2  # compensate BCPL auto-conversion
-        # setup console task: the console handler's packet port
-        task.pr_ConsoleTask.aptr = self._handler_port("console")
+        # setup console task: the process's console instance's packet port
+        task.pr_ConsoleTask.aptr = self._console_task_port()
         # setup file sys task: the handler of the process's current volume
         volume = self.ctx.path_mgr.ami_volume_of_path(self.home_lock.ami_path)
         task.pr_FileSystemTask.aptr = self._handler_port(volume)
@@ -468,6 +490,7 @@ class BinProcess(ProcessBase):
         stack_size=4096,
         cwd=None,
         cwd_lock=None,
+        console_instance=None,
     ):
         super().__init__(
             ctx,
@@ -478,6 +501,7 @@ class BinProcess(ProcessBase):
             stack_size=stack_size,
             cwd=cwd,
             cwd_lock=cwd_lock,
+            console_instance=console_instance,
         )
 
     def _add_program_regs(self, regs):
@@ -519,6 +543,7 @@ class ShellProcess(ProcessBase):
         shell_exit=False,
         cmd_stream_fh=None,
         load_error=True,
+        console_instance=None,
     ):
         # set before super().__init__(): it builds the CLI and calls
         # _setup_cli_input, which reads these
@@ -541,6 +566,7 @@ class ShellProcess(ProcessBase):
             cwd=cwd,
             cwd_lock=cwd_lock,
             load_error=load_error,
+            console_instance=console_instance,
         )
 
     def _setup_entry(self):

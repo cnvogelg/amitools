@@ -10,7 +10,7 @@ from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
 from amitools.fs.blkdev.DiskGeometry import DiskGeometry
 from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
 from amitools.fs.rdb.RDisk import RDisk
-from amitools.vamos.disk import DiskImage, DiskSession
+from amitools.vamos.disk import DiskImage, DiskSession, EmptyFloppy
 from amitools.vamos.disk import backend as backend_module
 from amitools.vamos.lib.dos.DosList import DosList
 from amitools.vamos.libstructs import FileSysStartupMsgStruct
@@ -461,6 +461,95 @@ def disk_session_floppy_name_override_test(tmp_path):
         session.close()
 
 
+def disk_session_insert_eject_floppy_test(tmp_path):
+    first = tmp_path / "a.adf"
+    second = tmp_path / "b.adf"
+    _make_adf(first)
+    _make_adf(second)
+    session = DiskSession()
+    try:
+        # every trackdisk unit exists, but starts empty
+        assert session.floppy_units() == (0, 1, 2, 3)
+        assert session.has_floppy(0) is False
+        assert session.get_change_num(0) == 0
+
+        assert session.insert_floppy(0, first) == 0
+        assert session.has_floppy(0) is True
+        assert session.get_change_num(0) == 1
+        assert session.get_backend(0, "trackdisk.device").image == first
+
+        # re-inserting swaps the disk and advances the change counter
+        session.insert_floppy(0, second)
+        assert session.get_change_num(0) == 2
+        assert session.get_backend(0, "trackdisk.device").image == second
+
+        session.eject_floppy(0)
+        assert session.has_floppy(0) is False
+        assert session.get_change_num(0) == 3
+        assert session.get_backend(0, "trackdisk.device") is None
+    finally:
+        session.close()
+
+
+def disk_session_insert_floppy_read_write_test(tmp_path):
+    ro = tmp_path / "ro.adf"
+    rw = tmp_path / "rw.adf"
+    _make_adf(ro)
+    _make_adf(rw)
+    session = DiskSession()
+    try:
+        session.insert_floppy(0, ro)
+        assert session.get_backend(0, "trackdisk.device").read_only is True
+        session.insert_floppy(0, str(rw) + "?rw")
+        assert session.get_backend(0, "trackdisk.device").read_only is False
+    finally:
+        session.close()
+
+
+def disk_session_empty_floppy_backend_test():
+    session = DiskSession()
+    backend = session.get_trackdisk_backend(0)
+    assert isinstance(backend, EmptyFloppy)
+    assert backend.has_disk is False
+    # the same empty backend is served again (stable identity)
+    assert session.get_trackdisk_backend(0) is backend
+    # only a unit outside 0..3 is unknown
+    assert session.get_trackdisk_backend(4) is None
+    assert session.get_trackdisk_backend(-1) is None
+
+
+def disk_session_floppy_unit_bounds_test(tmp_path):
+    adf = tmp_path / "floppy.adf"
+    _make_adf(adf)
+    session = DiskSession()
+    try:
+        with pytest.raises(ValueError, match="out of range"):
+            session.insert_floppy(4, adf)
+        with pytest.raises(ValueError, match="no disk"):
+            session.eject_floppy(0)
+    finally:
+        session.close()
+
+
+def disk_session_add_dos_unit_test(tmp_path):
+    adf = tmp_path / "workbench.adf"
+    _make_adf(adf)
+    dos, dos_list = _dos_impl()
+    session = DiskSession()
+    try:
+        session.insert_floppy(0, adf)
+        assert session.add_dos_unit(dos, 0) == "DF0"
+        entry = dos_list.get_device_by_name("DF0")
+        assert entry is not None
+        startup = FileSysStartupMsgStruct(dos.mem, entry.struct.dol_Startup.val << 2)
+        assert startup.fssm_Device.str == "trackdisk.device"
+        assert startup.fssm_Unit.val == 0
+        # a node is only published once
+        assert session.add_dos_unit(dos, 0) is None
+    finally:
+        session.close()
+
+
 @pytest.mark.parametrize("read_only", [True, False])
 def disk_image_windows_lock_does_not_overlap_data_test(
     tmp_path, monkeypatch, read_only
@@ -511,3 +600,245 @@ def disk_image_windows_lock_does_not_overlap_data_test(
     second.close()
     assert locks == {}
     assert image_path.stat().st_size == image_size
+
+
+def disk_session_num_floppy_drives_default_test():
+    session = DiskSession()
+    try:
+        assert session.num_floppy_drives == 4
+        assert session.floppy_units() == (0, 1, 2, 3)
+    finally:
+        session.close()
+
+
+def disk_session_num_floppy_drives_reduces_units_test(tmp_path):
+    adf = tmp_path / "floppy.adf"
+    _make_adf(adf)
+    session = DiskSession(num_floppy_drives=2)
+    try:
+        assert session.floppy_units() == (0, 1)
+        assert session.get_trackdisk_backend(1) is not None
+        # DF2 is outside the configured drives
+        assert session.get_trackdisk_backend(2) is None
+        assert session.get_backend(2, "trackdisk.device") is None
+        with pytest.raises(ValueError, match="out of range"):
+            session.insert_floppy(2, adf)
+        with pytest.raises(ValueError, match="out of range"):
+            session.add_floppy(str(adf) + "?unit=2")
+        # the configured units still work
+        assert session.insert_floppy(1, adf) == 1
+    finally:
+        session.close()
+
+
+def disk_session_num_floppy_drives_zero_test(tmp_path):
+    adf = tmp_path / "floppy.adf"
+    _make_adf(adf)
+    session = DiskSession(num_floppy_drives=0)
+    try:
+        assert session.num_floppy_drives == 0
+        assert session.floppy_units() == ()
+        assert session.get_trackdisk_backend(0) is None
+        with pytest.raises(ValueError, match="no floppy drives"):
+            session.add_floppy(adf)
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("num", [-1, 5, True, "2"])
+def test_disk_session_num_floppy_drives_invalid(num):
+    with pytest.raises(ValueError):
+        DiskSession(num_floppy_drives=num)
+
+
+def test_disk_session_from_config_num_floppy_drives():
+    session = DiskSession.from_config({"num_floppy_drives": 2})
+    try:
+        assert session.num_floppy_drives == 2
+        assert session.floppy_units() == (0, 1)
+    finally:
+        session.close()
+    # a missing key keeps the default of four drives
+    session = DiskSession.from_config({"disks": [], "floppies": []})
+    try:
+        assert session.num_floppy_drives == 4
+    finally:
+        session.close()
+    session = DiskSession.from_config(None)
+    try:
+        assert session.num_floppy_drives == 4
+    finally:
+        session.close()
+
+
+# ----- runtime scsi attach/detach -----
+
+
+def _make_rdb_named(path, name):
+    raw = RawBlockDevice(str(path), read_only=False, block_bytes=512)
+    raw.create(320)
+    rdisk = RDisk(raw)
+    rdisk.create(DiskGeometry(10, 1, 32), rdb_cyls=1)
+    rdisk.add_partition(FSString(name), (1, 9), dos_type=DosType.DOS3)
+    raw.flush()
+    rdisk.close()
+    raw.close()
+
+
+class _FakeLibMgr:
+    def __init__(self):
+        self.impls = {}
+
+    def add_impl_cls(self, name, impl_cls):
+        self.impls[name] = impl_cls
+
+    def remove_impl_cls(self, name):
+        self.impls.pop(name, None)
+
+
+class _FakeSLM:
+    def __init__(self):
+        self.lib_mgr = _FakeLibMgr()
+
+
+def disk_session_scsi_device_default_test():
+    session = DiskSession()
+    try:
+        assert session.scsi_device is True
+    finally:
+        session.close()
+
+
+def disk_session_installs_scsi_device_always_test():
+    # scsi.device is installed even with no units, so attach works cold
+    session = DiskSession()
+    try:
+        slm = _FakeSLM()
+        session.install_devices(slm)
+        assert "scsi.device" in slm.lib_mgr.impls
+        assert "trackdisk.device" in slm.lib_mgr.impls
+    finally:
+        session.close()
+
+
+def disk_session_no_scsi_device_removes_it_test():
+    session = DiskSession(scsi_device=False)
+    try:
+        slm = _FakeSLM()
+        session.install_devices(slm)
+        assert "scsi.device" not in slm.lib_mgr.impls
+        assert "trackdisk.device" in slm.lib_mgr.impls
+    finally:
+        session.close()
+
+
+def disk_session_attach_detach_disk_test(tmp_path):
+    first = tmp_path / "a.hdf"
+    second = tmp_path / "b.hdf"
+    _make_rdb_named(first, "DH0")
+    _make_rdb_named(second, "DH1")
+    session = DiskSession()
+    try:
+        assert session.scsi_units() == ()
+        assert session.has_scsi_unit(0) is False
+
+        assert session.attach_disk(first) == 0
+        assert session.has_scsi_unit(0) is True
+        assert session.get_backend(0, "scsi.device").image == first
+        assert session.attach_disk(second) == 1
+        assert session.scsi_units() == (0, 1)
+
+        session.detach_disk(0)
+        assert session.has_scsi_unit(0) is False
+        assert session.get_backend(0, "scsi.device") is None
+        assert session.scsi_units() == (1,)
+    finally:
+        session.close()
+
+
+def disk_session_attach_pinned_unit_test(tmp_path):
+    first = tmp_path / "a.hdf"
+    second = tmp_path / "b.hdf"
+    _make_rdb_named(first, "DH0")
+    _make_rdb_named(second, "DH1")
+    session = DiskSession()
+    try:
+        assert session.attach_disk(str(first) + "?unit=2") == 2
+        # the pinned unit is reserved, so the next auto unit is 0
+        assert session.attach_disk(second) == 0
+        with pytest.raises(ValueError, match="already configured"):
+            session.attach_disk(str(first) + "?unit=2")
+    finally:
+        session.close()
+
+
+def disk_session_attach_disabled_test(tmp_path):
+    first = tmp_path / "a.hdf"
+    _make_rdb_named(first, "DH0")
+    session = DiskSession(scsi_device=False)
+    try:
+        with pytest.raises(ValueError, match="disabled"):
+            session.attach_disk(first)
+    finally:
+        session.close()
+
+
+def disk_session_detach_unknown_unit_test():
+    session = DiskSession()
+    try:
+        with pytest.raises(ValueError, match="no disk"):
+            session.detach_disk(0)
+    finally:
+        session.close()
+
+
+def disk_session_remove_dos_unit_test(tmp_path):
+    first = tmp_path / "a.hdf"
+    second = tmp_path / "b.hdf"
+    _make_rdb_named(first, "DH0")
+    _make_rdb_named(second, "DH1")
+    dos, dos_list = _dos_impl()
+    session = DiskSession()
+    try:
+        session.attach_disk(first)
+        session.attach_disk(second)
+        session.add_dos_unit(dos, 0, "scsi.device")
+        session.add_dos_unit(dos, 1, "scsi.device")
+        assert session.dos_unit_names(0, "scsi.device") == ("DH0",)
+        assert session.dos_unit_names(1, "scsi.device") == ("DH1",)
+        assert session.find_scsi_unit_by_dos_name("DH1") == 1
+        assert session.find_scsi_unit_by_dos_name("dh0:") == 0
+        assert session.find_scsi_unit_by_dos_name("nope") is None
+
+        # removing one unit's node leaves the other intact
+        session.remove_dos_unit(dos, 0, "scsi.device")
+        assert dos_list.get_device_by_name("DH0") is None
+        assert dos_list.get_device_by_name("DH1") is not None
+        assert session.dos_unit_names(0, "scsi.device") == ()
+        # removing an already-removed unit is a no-op
+        session.remove_dos_unit(dos, 0, "scsi.device")
+    finally:
+        session.close()
+
+
+def test_disk_session_scsi_device_invalid():
+    with pytest.raises(ValueError):
+        DiskSession(scsi_device="yes")
+
+
+def test_disk_session_from_config_scsi_device():
+    session = DiskSession.from_config({"scsi_device": False})
+    try:
+        assert session.scsi_device is False
+    finally:
+        session.close()
+    session = DiskSession.from_config(None)
+    try:
+        assert session.scsi_device is True
+    finally:
+        session.close()
+
+
+def test_disk_session_from_config_disks_need_scsi_device():
+    with pytest.raises(ValueError, match="scsi.device"):
+        DiskSession.from_config({"disks": ["a.hdf"], "scsi_device": False})

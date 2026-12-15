@@ -7,14 +7,14 @@ from .cmdcore import CommandManager
 from .cmdcore.resident import ResidentCommands, register_commands
 from .machine import Machine, MemoryMap, Runtime
 from .log import log_main, log_setup, log_help
-from .path import VamosPathManager, SysPathResolver
+from .path import VamosPathManager, SysPathResolver, VolumeController, AssignController
 from .handler import build_handler_manager
 from .trace import TraceManager
 from .libmgr import SetupLibManager
 from .schedule import Scheduler
 from .profiler import MainProfiler
 from .mode import ModeContext, ModeSetup, ProcArgs
-from .disk import DiskSession
+from .disk import DiskSession, DiskController
 
 RET_CODE_CONFIG_ERROR = 1000
 
@@ -99,7 +99,11 @@ def main(
 
     # A disk session is a separate resource from host-directory volumes.
     # It stays empty unless at least one --disk option was supplied.
-    disk_session = DiskSession.from_config(mp.get_disk_dict())
+    try:
+        disk_session = DiskSession.from_config(mp.get_disk_dict())
+    except ValueError as exc:
+        log_main.error("disk setup failed: %s", exc)
+        return error_code
 
     # setup main profiler
     main_profiler = MainProfiler()
@@ -226,8 +230,34 @@ def main(
         # stub for a Python command, so both proc mode (a directly loaded
         # ``*.py``) and shell mode (RunCommand/LoadSeg) resolve commands
         # through the same registry, traps and module cache
+        # the runtime mount/assign controllers drive the live path, handler
+        # and DOS layers; dos_impl only exists once the base libs are open, so
+        # it is resolved lazily
+        mount_ctrl = VolumeController(
+            path_mgr,
+            handler_mgr,
+            get_dos_impl=lambda: getattr(slm, "dos_impl", None),
+            get_dos_ctx=lambda: slm.dos_ctx,
+        )
+        assign_ctrl = AssignController(
+            path_mgr,
+            handler_mgr,
+            get_dos_impl=lambda: getattr(slm, "dos_impl", None),
+            get_dos_ctx=lambda: slm.dos_ctx,
+        )
+        # the runtime floppy controller drives the trackdisk.device units
+        disk_ctrl = DiskController(
+            disk_session,
+            get_dos_impl=lambda: getattr(slm, "dos_impl", None),
+        )
         cmd_mgr = CommandManager(
-            machine, slm.alloc, runner, proxies=slm.get_lib_proxy_mgr()
+            machine,
+            slm.alloc,
+            runner,
+            proxies=slm.get_lib_proxy_mgr(),
+            mount=mount_ctrl,
+            assign=assign_ctrl,
+            disk=disk_ctrl,
         )
         slm.seg_loader.set_command_manager(cmd_mgr)
 
@@ -247,9 +277,13 @@ def main(
         # free the command stubs and traps while exec/dos are still alive
         slm.add_pre_shutdown_callback(lambda lib_mgr: cmd_mgr.shutdown())
 
+        # scsi.device is always installed (unless disabled with
+        # --no-scsi-device) so a runtime `vamos attach` reaches it from a cold
+        # start; trackdisk.device is always the real device (its units exist,
+        # empty), required for a runtime `vamos insert` to reach a unit that had
+        # no --floppy at startup.
+        disk_session.install_devices(slm)
         if disk_session.has_units():
-            disk_session.install_devices(slm)
-
             # publish the RDB partitions before the native handler transports
             # start, so a native volume whose mount name matches its partition
             # adopts that node instead of creating a duplicate (HANDLER.md 24c)

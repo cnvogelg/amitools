@@ -43,7 +43,10 @@ class ProcessModeBase(BaseMode):
         log_proc.info("cwd:    %s", cwd)
 
         # setup main proc
-        proc = self.make_process(dos_ctx, binary, arg_str, stack_size, cwd)
+        console_instance = getattr(mode_ctx, "console_instance", None)
+        proc = self.make_process(
+            dos_ctx, binary, arg_str, stack_size, cwd, console_instance
+        )
         if not proc.ok:
             return None
         self.setup_vars(dos_ctx, proc, proc_cfg.vars)
@@ -52,7 +55,9 @@ class ProcessModeBase(BaseMode):
     def make_process_args(self, mode_ctx, cmd_cfg):
         raise NotImplementedError
 
-    def make_process(self, dos_ctx, binary, arg_str, stack_size, cwd):
+    def make_process(
+        self, dos_ctx, binary, arg_str, stack_size, cwd, console_instance=None
+    ):
         raise NotImplementedError
 
     def setup_vars(self, dos_ctx, proc, var_specs):
@@ -96,5 +101,14 @@ class ProcMode(ProcessModeBase):
             return None
         return mode_ctx.proc_args.make_cmd_args(cmd_cfg)
 
-    def make_process(self, dos_ctx, binary, arg_str, stack_size, cwd):
-        return BinProcess(dos_ctx, binary, arg_str, stack_size=stack_size, cwd=cwd)
+    def make_process(
+        self, dos_ctx, binary, arg_str, stack_size, cwd, console_instance=None
+    ):
+        return BinProcess(
+            dos_ctx,
+            binary,
+            arg_str,
+            stack_size=stack_size,
+            cwd=cwd,
+            console_instance=console_instance,
+        )

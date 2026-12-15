@@ -73,8 +73,15 @@ def open_file(dos, ctx, name_ptr, mode):
         log_dos.warning("open: invalid mode=%d!", mode)
         f_mode = "wb+"
 
+    # Open("*")/Open("CONSOLE:") refers to the *caller's* console: resolve it
+    # from the running process's pr_ConsoleTask instance
+    console_instance = getattr(ctx.process, "console_instance", None)
     fh = dos.file_mgr.open(
-        dos.get_current_dir(ctx), name, f_mode, home_dir=dos.get_home_dir(ctx)
+        dos.get_current_dir(ctx),
+        name,
+        f_mode,
+        home_dir=dos.get_home_dir(ctx),
+        console_instance=console_instance,
     )
     log_dos.info("Open: name='%s' (%s/%d/%s) -> %s", name, mode_name, mode, f_mode, fh)
 
