@@ -273,7 +273,7 @@ def romtool_rom_key_test(toolrun, tmpdir):
 
     # -k points at the real key -> the lookup succeeds
     out = toolrun.run_checked("romtool", "-k", key, "query", enc_rom)
-    assert out[0].startswith("rom @f80000")
+    assert out[0].startswith("rom @00f80000")
 
 
 def romtool_combine_test(toolrun, tmpdir):
