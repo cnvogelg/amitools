@@ -9,6 +9,7 @@ from amitools.fs.FSString import FSString
 from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
 from amitools.fs.blkdev.DiskGeometry import DiskGeometry
 from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
+from amitools.fs.block.rdb.RDBlock import RDBlock
 from amitools.fs.rdb.RDisk import RDisk
 from amitools.vamos.disk import DiskImage, DiskSession, EmptyFloppy
 from amitools.vamos.disk import backend as backend_module
@@ -171,13 +172,15 @@ def disk_image_holds_exclusive_host_lock_test(tmp_path, read_only):
     second.close()
 
 
-def disk_image_releases_lock_when_failed_backend_close_raises_test(tmp_path):
+def disk_image_releases_lock_when_failed_backend_close_raises_test(
+    tmp_path, monkeypatch
+):
     image = DiskImage(tmp_path / "disk.hdf")
     image.host_lock = MagicMock()
     raw = MagicMock()
     raw.close.side_effect = IOError("close failed")
     image._open_raw = MagicMock(return_value=raw)
-    image._scan_for_rdb = MagicMock(return_value=None)
+    monkeypatch.setattr(RDBlock, "find", MagicMock(return_value=None))
 
     with pytest.raises(IOError, match="no RDB"):
         image.open()

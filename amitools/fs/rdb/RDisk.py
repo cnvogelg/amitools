@@ -1,17 +1,59 @@
 from ..block.Block import Block
 from ..block.rdb.PartitionBlock import PartitionBlock, PartitionDosEnv
-from ..block.rdb.RDBlock import RDBDriveID, RDBLogicalDrive, RDBPhysicalDrive, RDBlock
+from ..block.rdb.RDBlock import (
+    RDB_SCAN_BLOCK_BYTES,
+    RDBDriveID,
+    RDBLogicalDrive,
+    RDBPhysicalDrive,
+    RDBlock,
+    is_valid_rdb_block_size,
+)
 import amitools.util.ByteSize as ByteSize
 import amitools.fs.DosType as DosType
 from .FileSystem import FileSystem
 from .Partition import Partition
 
 
+def open_rdb_blkdev(open_raw, block_bytes=RDB_SCAN_BLOCK_BYTES):
+    """open a raw device at the block size of the RDB it holds
+
+    open_raw(block_bytes) returns a raw block device, opened with that block
+    size. The RDB is looked for in the first blocks of a device opened with
+    block_bytes; if it declares another block size, the device is opened
+    again with that size and the RDB looked for once more.
+
+    Returns (blkdev, rdb). rdb is None if no RDB was found; blkdev is then
+    the device opened with block_bytes. Raises IOError if the RDB declares a
+    block size no device can be opened with.
+    """
+    blkdev = open_raw(block_bytes)
+    try:
+        rdb = RDBlock.find(blkdev)
+        if rdb is None or rdb.block_size == blkdev.block_bytes:
+            return blkdev, rdb
+        if not is_valid_rdb_block_size(rdb.block_size):
+            raise IOError(
+                "RDB at block %d has invalid block size %d"
+                % (rdb.blk_num, rdb.block_size)
+            )
+        rdb_bs = rdb.block_size
+        blkdev.close()
+        blkdev = None
+        blkdev = open_raw(rdb_bs)
+        return blkdev, RDBlock.find(blkdev)
+    except Exception:
+        if blkdev is not None:
+            blkdev.close()
+        raise
+
+
 class RDisk:
-    def __init__(self, rawblk):
+    def __init__(self, rawblk, rdb=None):
+        """rdb is the RDBlock already read from rawblk, if any: open() then
+        uses it instead of looking for the RDB itself"""
         self.rawblk = rawblk
         self.valid = False
-        self.rdb = None
+        self.rdb = rdb
         self.parts = []
         self.fs = []
         self.used_blks = []
@@ -19,17 +61,22 @@ class RDisk:
         self.block_bytes = 0
 
     def peek_block_size(self):
-        self.rdb = RDBlock(self.rawblk)
-        if not self.rdb.read():
+        """the block size the RDB declares, None if there is no RDB
+
+        Prefer open_rdb_blkdev(), which also opens the device again with
+        that size.
+        """
+        self.rdb = RDBlock.find(self.rawblk)
+        if self.rdb is None:
             self.valid = False
             return None
         return self.rdb.block_size
 
     def open(self):
-        # read RDB
+        # find the RDB: it may be in any of the first blocks of the disk
         if not self.rdb:
-            self.rdb = RDBlock(self.rawblk)
-            if not self.rdb.read():
+            self.rdb = RDBlock.find(self.rawblk)
+            if self.rdb is None:
                 self.valid = False
                 return False
 
@@ -201,7 +248,7 @@ class RDisk:
         for i in range(self.max_blks):
             blk = None
             # check partitions
-            if i == 0:
+            if i == self.rdb.blk_num:
                 blk = "RD"
             else:
                 for p in self.parts:
@@ -535,11 +582,12 @@ class RDisk:
     # ----- manage rdb blocks -----
 
     def _has_free_rdb_blocks(self, num):
-        return (len(self.used_blks) + num) <= self.max_blks
+        return len(self.get_free_blocks()) >= num
 
     def get_free_blocks(self):
+        # blocks before the RDB are not ours: block 0 may hold e.g. an MBR
         res = []
-        for i in range(self.max_blks):
+        for i in range(self.rdb.blk_num, self.max_blks):
             if i not in self.used_blks:
                 res.append(i)
         return res
