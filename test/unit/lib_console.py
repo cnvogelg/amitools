@@ -1,12 +1,100 @@
+"""Tests for the ``console.device`` LibImpl adapter (lib/ConsoleDevice.py)."""
+
 import importlib
 from types import SimpleNamespace
 
 import pytest
 
+from amitools.vamos.console.backend import AnsiBackend
+from amitools.vamos.console.device import (
+    CD_ASKDEFAULTKEYMAP,
+    CMD_READ,
+    CMD_WRITE,
+    CONU_LIBRARY_ADDR,
+    IOERR_ABORTED,
+    IOERR_OPENFAIL,
+    IOF_QUICK,
+    KEYMAP_SIZE,
+    ConsoleUnit,
+    ConsoleUnitConfig,
+)
 from amitools.vamos.lib.ConsoleDevice import ConsoleDevice
 from amitools.vamos.libstructs import IORequestStruct
 from amitools.vamos.machine import Code, REG_A0, REG_A1, REG_A2, REG_A6, REG_D0, REG_D1
 from amitools.vamos.machine.mock import MockMemory
+from amitools.vamos.mem import MemoryAlloc
+
+
+class _FakeBackend(AnsiBackend):
+    """a recording backend (no tty): the unit passes the bytes through.
+
+    It does not call ``HostBackend.__init__`` -- it overrides the whole
+    transport -- but inherits the deterministic ANSI capabilities.
+    """
+
+    def __init__(self, read_data=b"", tty=False):
+        self._tty = tty
+        self.read_data = bytearray(read_data)
+        self.written = bytearray()
+        self.closed = False
+
+    def is_tty_in(self):
+        return self._tty
+
+    def is_tty_out(self):
+        return self._tty
+
+    def is_interactive(self):
+        return True
+
+    def is_door(self):
+        return False
+
+    def out_encoding(self):
+        return None
+
+    def in_encoding(self):
+        return None
+
+    def fileno(self):
+        return None
+
+    def read(self, size=-1):
+        data = bytes(self.read_data)
+        self.read_data = bytearray()
+        return data
+
+    def read1(self, size=-1):
+        return self.read(size)
+
+    def write(self, data):
+        self.written.extend(data)
+        return len(data)
+
+    def flush(self):
+        pass
+
+    def set_mode(self, mode):
+        return True
+
+    def wait_for_char(self, timeout):
+        return bool(self.read_data)
+
+    def after_write(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+
+def _make_ctx():
+    mem = MockMemory()
+    alloc = MemoryAlloc(mem, addr=0x1000, alignment=8)
+    return SimpleNamespace(mem=mem, alloc=alloc), alloc
+
+
+def _make_lib(backend):
+    return ConsoleDevice(make_unit=lambda number, flags: ConsoleUnit(backend))
 
 
 @pytest.mark.parametrize(
@@ -112,6 +200,208 @@ def console_unsupported_and_cyclic_events_test():
     assert lib.RawKeyConvert(ctx, 0x100, 0x200, 10, 0) == -1
 
 
+def console_device_adapter_open_close_test():
+    ctx, alloc = _make_ctx()
+    backend = _FakeBackend()
+    lib = _make_lib(backend)
+    request = alloc.alloc_astruct(IORequestStruct)
+    try:
+        # a windowed unit opens a console and binds io_Unit
+        assert lib.open_dev(ctx, request.addr, 0, 0) == 0
+        assert request.unit.aptr != 0
+        lib.close_dev(ctx, request.addr)
+        assert request.unit.aptr == 0
+        assert backend.closed is True
+        # the library unit opens no console and reports the -1 unit
+        assert lib.open_dev(ctx, request.addr, 0xFFFFFFFF, 0) == 0
+        assert request.unit.aptr == CONU_LIBRARY_ADDR
+        lib.close_dev(ctx, request.addr)
+        assert request.unit.aptr == 0
+        # an unknown unit number fails with IOERR_OPENFAIL
+        assert lib.open_dev(ctx, request.addr, 2, 0) == IOERR_OPENFAIL
+        assert request.unit.aptr == 0
+    finally:
+        lib.finish_lib(ctx)
+        request.free()
+    assert alloc.is_all_free()
+
+
+def console_device_adapter_write_read_test():
+    ctx, alloc = _make_ctx()
+    backend = _FakeBackend(read_data=b"key")
+    lib = _make_lib(backend)
+    request = alloc.alloc_astruct(IORequestStruct)
+    try:
+        lib.open_dev(ctx, request.addr, 0, 0)
+        # CMD_WRITE reports io_Actual, zeroes io_Length and advances io_Data
+        ctx.mem.w_block(0x200, b"hi")
+        request.command.val = CMD_WRITE
+        request.length.val = 2
+        request.data.val = 0x200
+        assert lib.BeginIO(ctx, request.addr) == 0
+        assert request.error.val == 0
+        assert request.actual.val == 2
+        assert request.length.val == 0
+        assert request.data.val == 0x202
+        assert request.flags.val & IOF_QUICK
+        assert bytes(backend.written) == b"hi"
+        # CMD_READ fills the buffer with the pending input
+        request.command.val = CMD_READ
+        request.length.val = 8
+        request.data.val = 0x300
+        assert lib.BeginIO(ctx, request.addr) == 0
+        assert request.error.val == 0
+        assert request.actual.val == 3
+        assert ctx.mem.r_block(0x300, 3) == b"key"
+    finally:
+        lib.close_dev(ctx, request.addr)
+        lib.finish_lib(ctx)
+        request.free()
+    assert alloc.is_all_free()
+
+
+def console_device_adapter_keymap_test():
+    ctx, alloc = _make_ctx()
+    lib = _make_lib(_FakeBackend())
+    request = alloc.alloc_astruct(IORequestStruct)
+    try:
+        lib.open_dev(ctx, request.addr, 0, 0)
+        ctx.mem.w_block(0x400, b"\x00" * KEYMAP_SIZE)
+        request.command.val = CD_ASKDEFAULTKEYMAP
+        request.length.val = KEYMAP_SIZE
+        request.data.val = 0x400
+        assert lib.BeginIO(ctx, request.addr) == 0
+        assert request.error.val == 0
+        assert ctx.mem.r_block(0x400, KEYMAP_SIZE) != b"\x00" * KEYMAP_SIZE
+    finally:
+        lib.close_dev(ctx, request.addr)
+        lib.finish_lib(ctx)
+        request.free()
+    assert alloc.is_all_free()
+
+
+def console_device_adapter_abort_io_test():
+    ctx, alloc = _make_ctx()
+    lib = _make_lib(_FakeBackend())
+    request = alloc.alloc_astruct(IORequestStruct)
+    try:
+        assert lib.AbortIO(ctx, request.addr) == 0
+        assert request.error.val == IOERR_ABORTED
+        assert request.actual.val == 0
+        assert request.flags.val & IOF_QUICK
+        # a NULL request is accepted
+        assert lib.AbortIO(ctx, 0) == 0
+    finally:
+        lib.finish_lib(ctx)
+        request.free()
+    assert alloc.is_all_free()
+
+
+def console_device_adapter_input_handler_test():
+    lib = ConsoleDevice(make_unit=lambda number, flags: None)
+    ctx = SimpleNamespace(mem=MockMemory())
+    # CDInputHandler accepts the event chain and returns it unchanged
+    assert lib.CDInputHandler(ctx, 0x1234, 0) == 0x1234
+
+
+def console_device_adapter_shared_config_test(monkeypatch):
+    # console.device reads the shared ConsoleUnitConfig off the ctx and builds
+    # its unit honoring it (backend selector, buffer mode, break signals)
+    import amitools.vamos.lib.ConsoleDevice as cd_mod
+
+    seen = {}
+
+    def fake_backend(**kwargs):
+        seen.update(kwargs)
+        return _FakeBackend()
+
+    monkeypatch.setattr(cd_mod, "get_host_backend", fake_backend)
+    ctx, alloc = _make_ctx()
+    ctx.console = ConsoleUnitConfig(
+        backend="ansi", medium_mode=False, ctrl_signals=False, raw_console=True
+    )
+    ctx.scheduler = SimpleNamespace(get_running_task=lambda: None)
+    lib = ConsoleDevice()
+    request = alloc.alloc_astruct(IORequestStruct)
+    try:
+        assert lib.open_dev(ctx, request.addr, 0, 0) == 0
+        # the backend selector and the transport flags reach get_host_backend
+        assert seen["backend"] == "ansi"
+        assert seen["capture_signals"] is False
+        assert seen["raw_console"] is True
+        # the built unit carries the config's buffer mode and a break handler
+        # derived from the scheduler
+        (state,) = lib._engine._units.values()
+        assert state.console.medium_mode is False
+        assert state.console.break_handler is not None
+    finally:
+        lib.close_dev(ctx, request.addr)
+        lib.finish_lib(ctx)
+        request.free()
+    assert alloc.is_all_free()
+
+
+def console_device_adapter_shared_geometry_test(monkeypatch):
+    # console.device reads the shared window geometry and report queue off the
+    # ctx and hands them to its unit, so a window status request made through
+    # the device is answered on the same read stream as the CONSOLE: handler
+    import amitools.vamos.lib.ConsoleDevice as cd_mod
+    from amitools.vamos.console.geometry import ConsoleGeometry, ReplyQueue
+
+    monkeypatch.setattr(
+        cd_mod, "get_host_backend", lambda **kwargs: _FakeBackend(tty=True)
+    )
+    ctx, alloc = _make_ctx()
+    geometry = ConsoleGeometry(rows=24, cols=80)
+    reply = ReplyQueue()
+    ctx.console = ConsoleUnitConfig(ctrl_signals=False)
+    ctx.console_geometry = geometry
+    ctx.console_reply = reply
+    lib = ConsoleDevice()
+    request = alloc.alloc_astruct(IORequestStruct)
+    try:
+        assert lib.open_dev(ctx, request.addr, 0, 0) == 0
+        (state,) = lib._engine._units.values()
+        assert state.console.geometry is geometry
+        assert state.console.reply_queue is reply
+        # CSI 0 q is answered into the shared reply queue
+        state.console.write(b"\x9b0 q")
+        assert reply.pop() == b"\x9b1;1;24;80 r"
+    finally:
+        lib.close_dev(ctx, request.addr)
+        lib.finish_lib(ctx)
+        request.free()
+    assert alloc.is_all_free()
+
+
+def console_device_adapter_no_config_defaults_test(monkeypatch):
+    # without a shared config on the ctx the auto backend and the defaults are
+    # used (the standalone/embedder path)
+    import amitools.vamos.lib.ConsoleDevice as cd_mod
+
+    seen = {}
+
+    def fake_backend(**kwargs):
+        seen.update(kwargs)
+        return _FakeBackend()
+
+    monkeypatch.setattr(cd_mod, "get_host_backend", fake_backend)
+    ctx, alloc = _make_ctx()
+    lib = ConsoleDevice()
+    request = alloc.alloc_astruct(IORequestStruct)
+    try:
+        assert lib.open_dev(ctx, request.addr, 0, 0) == 0
+        assert seen["backend"] is None
+        (state,) = lib._engine._units.values()
+        assert state.console.medium_mode is True
+        assert state.console.break_handler is None
+    finally:
+        lib.close_dev(ctx, request.addr)
+        lib.finish_lib(ctx)
+        request.free()
+    assert alloc.is_all_free()
+
+
 def console_native_vector_and_device_lifecycle_test(tmp_path):
     main = importlib.import_module("amitools.vamos.main")
     allocations = []
@@ -124,11 +414,20 @@ def console_native_vector_and_device_lifecycle_test(tmp_path):
         block = ctx.alloc.alloc_memory(64)
         try:
             device = SimpleNamespace(str="console.device")
-            assert exec_lib.OpenDevice(ctx, device, 0, request.addr, 0) == -1
+            # an unknown unit number is refused (no console is opened)
+            assert exec_lib.OpenDevice(ctx, device, 2, request.addr, 0) == -1
             assert request.io_Device.aptr == 0
             assert request.io_Error.val == -1
+            # the library unit opens the conversion vectors
             assert exec_lib.OpenDevice(ctx, device, 0xFFFFFFFF, request.addr, 0) == 0
             assert request.io_Error.val == 0
+            # the shared console objects are published on the console.device
+            # context only, not on the shared exec context
+            dev_ctx = mode.dos_ctx.lib_mgr.vlib_mgr.ctx_map["console.device"]
+            assert dev_ctx.console is not None
+            assert dev_ctx.console_geometry is not None
+            assert dev_ctx.console_reply is not None
+            assert not hasattr(ctx, "console")
             # Call the real device vector through the generated FD stubs.
             ctx.mem.w_block(block.addr, bytes.fromhex("4eaeffd04e75"))
             event, dest = block.addr + 8, block.addr + 40

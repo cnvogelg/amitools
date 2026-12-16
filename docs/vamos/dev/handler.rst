@@ -372,10 +372,16 @@ Built-in handlers
     root (for ``Lock("NIL:")``/``GetDeviceProc``).
 
 ``console`` -- ``ConsoleHandler``
-    ``CONSOLE:`` (and its alias ``*``) on the host standard input/output. It
-    owns the tty (termios) handling and the ESC/CSI and Latin-1 to UTF-8
-    conversions; the DOS layer only sees a plain byte stream. Like ``NIL:`` it
-    is a device and only exposes a lock on the device root.
+    ``CONSOLE:`` (and its alias ``*``) on the host standard input/output. The
+    handler is thin: it builds one bidirectional
+    :class:`~amitools.vamos.console.device.ConsoleUnit` (the console.device
+    engine: the buffer modes, the ESC/CSI translation and the line editor) over
+    a host :class:`~amitools.vamos.console.backend.HostBackend` and drives it
+    through DOS packets. The backend is the whole host side -- the host tty, a
+    raw door or a redirected stream -- so the DOS layer only sees a plain byte
+    stream. Like ``NIL:`` it is a device and only exposes a lock on the device
+    root. The engine and the ``console.device`` LibImpl that shares it are
+    described in :doc:`console`.
 
     The console is the one *per-open* device in the instance model: a process
     talks to its own console instance, named by its ``pr_ConsoleTask``, and

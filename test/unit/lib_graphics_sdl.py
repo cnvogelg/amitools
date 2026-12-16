@@ -13,6 +13,7 @@ def graphics_native_sdl_window_and_render_test(monkeypatch):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     import sdl2
     from amitools.fd import read_lib_fd
+    from amitools.vamos.display import get_display
     from amitools.vamos.lib.graphics import RastPortStruct
     from amitools.vamos.lib.intuition import WA_Width, WA_Height, WindowStruct
     from amitools.vamos.libmgr import SetupLibManager
@@ -310,7 +311,7 @@ def graphics_native_sdl_window_and_render_test(monkeypatch):
         intuition._window_scales[window_id] = (2, 3.75)
 
         def receive(event, expected):
-            pending = intuition.ingest_event(ctx, ctx.display.convert_event(event))
+            pending = intuition.ingest_event(ctx, get_display(ctx).convert_event(event))
             if expected is None:
                 assert pending is None
                 return

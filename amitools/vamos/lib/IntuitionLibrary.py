@@ -1,5 +1,5 @@
 from .intuition_gadgets import ClassicGadgets
-from amitools.vamos.display import get_display
+from amitools.vamos.display import get_display, get_display_config
 from amitools.vamos.display.base import Rect
 from contextlib import ExitStack
 from amitools.vamos.libtypes import TagList, MsgPort, Message, List, Node
@@ -124,14 +124,15 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
     def setup_lib(self, ctx, base_addr):
         # log_dos.info("setup intuition.library")
         self.alloc = ctx.alloc
+        display_config = get_display_config(ctx)
         self.display = get_display(ctx)
         self._scheduler = getattr(ctx, "scheduler", None)
         self._pump_callback = lambda: self._pump_display(ctx)
         self._idle_callback = lambda: self._pump_display(ctx, wait=True)
         self._display_registered = False
         self._boopsi_ctx = ctx
-        self.display_scale = getattr(ctx, "display_scale", (1, 1))
-        self.display_aspect = getattr(ctx, "display_aspect", "square")
+        self.display_scale = display_config.scale
+        self.display_aspect = display_config.aspect
 
         # Register with ExecLibrary
         ctx.exec_lib.intuition_lib = self

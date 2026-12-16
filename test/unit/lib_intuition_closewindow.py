@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from amitools.vamos.display import create_display
+from amitools.vamos.display import DisplayConfig, create_display, get_display
 from amitools.vamos.label import LabelManager
 from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
 from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
@@ -123,7 +123,7 @@ class WindowContext:
         self.graphics.topaz_font = self.font.get_addr()
         self.intuition = IntuitionLibrary()
         # this suite exercises the SDL backend; the default is now headless
-        self.display = create_display("sdl")
+        self.display = DisplayConfig(create_display("sdl"))
         self.intuition.setup_lib(self, 0)
         self.exec_lib.intuition_lib = self.intuition
         self.intuition.alloc = self.alloc
@@ -377,13 +377,13 @@ def intuition_close_window_direct_late_message_test(ctx, monkeypatch):
 def intuition_close_window_queued_event_during_host_close_test(ctx):
     target = ctx.open()
     window_id = ctx.intuition.find_window_id(target)
-    close = ctx.display.close_window
+    close = get_display(ctx).close_window
 
     def close_with_event(window):
         assert ctx.intuition.ingest_event(ctx, ctx.resize(window_id)) is None
         close(window)
 
-    ctx.display.close_window = close_with_event
+    get_display(ctx).close_window = close_with_event
     ctx.close(target)
     ctx.close_all()
 
@@ -426,7 +426,8 @@ def intuition_close_window_missing_host_test(ctx):
     target = ctx.open()
     window_id = ctx.intuition.find_window_id(target)
     ctx.intuition.host_windows.pop(window_id)
-    ctx.display.close_window(ctx.display.windows[window_id])
+    display = get_display(ctx)
+    display.close_window(display.windows[window_id])
     ctx.close(target)
     assert [event for event in ctx.events if event == ("window", window_id)] == [
         ("window", window_id)

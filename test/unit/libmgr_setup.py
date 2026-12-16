@@ -63,6 +63,35 @@ def libmgr_setup_lifecycle_callbacks_test():
     assert events.count(("pre", slm)) == 2
 
 
+def libmgr_setup_ctx_setup_test():
+    """the ctx_setup hook is installed on the lib manager and runs per context"""
+    machine = Machine()
+    runtime = Runtime(machine)
+    mem_map = MemoryMap(machine)
+    mem_map.setup_ram_allocator()
+    scheduler = Scheduler(machine)
+    seen = []
+
+    def ctx_setup(name, ctx):
+        ctx.custom = name
+        seen.append(name)
+
+    slm = SetupLibManager(
+        machine, mem_map, runtime.run, scheduler, PathManager(), ctx_setup=ctx_setup
+    )
+    slm.setup()
+    # the hook is installed on the lib manager and ran for the shared contexts,
+    # under each name they are registered with
+    assert slm.lib_mgr.vlib_mgr.ctx_setup is ctx_setup
+    assert "exec.library" in seen
+    assert "dos.library" in seen
+    assert slm.exec_ctx.custom in seen
+    assert slm.dos_ctx.custom in seen
+    slm.open_base_libs()
+    slm.close_base_libs()
+    slm.cleanup()
+
+
 def libmgr_setup_shutdown_helper_test(monkeypatch):
     machine = Machine()
     runtime = Runtime(machine)

@@ -202,6 +202,22 @@ protection bit, named directly or through ``execute``) on shells that have no
 built-in ``Execute`` of their own, such as the AmigaOS 2.x-3.1.4 shells. The
 AmigaOS 3.2 shell ships its own ``Execute`` and uses that instead.
 
+The third is ``vamos-test``: a diagnostic helper that exercises a subsystem it
+runs on and describes each step, so the behaviour can be checked by hand.
+``vamos-test console`` drives the console.device control language described in
+the RKRM (*Devices*, chapter 4 *Console Device*) through ordinary ``Write()`` /
+``Read()`` calls on ``Output()`` / ``Input()`` -- ESC sequences, glyph
+rendering, cursor movement, screen editing, tabulation, colour and the device
+status reports:
+
+.. code-block:: text
+
+    1.SYS:> vamos-test console
+
+It asks you to press Return between the interactive steps. ``--auto`` (or
+``-y``) skips those steps, and ``--keys`` also checks the special-key input
+reports (the console is switched to raw mode for that one section).
+
 Use ``--no-internal-commands`` to skip them. The built-in commands are
 registered first, so a ``--resident-dir`` command (or a file on the command
 path) with the same name takes precedence; built-ins are a fallback, not an

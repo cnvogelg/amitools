@@ -281,3 +281,34 @@ def libcore_mgr_add_impl_of_loaded_lib_test():
     mgr.add_impl_cls("vamostest.library", VamosTestLibrary)
     assert mgr.shutdown() == 0
     assert alloc.is_all_free()
+
+
+def libcore_mgr_ctx_setup_test():
+    import types
+
+    machine, alloc, mgr = setup_env()
+    seen = []
+
+    def ctx_setup(name, ctx):
+        # runs after the global extra attrs, so it may override them
+        ctx.hooked = name
+        ctx.foo = "hooked"
+        seen.append(name)
+
+    mgr.set_ctx_setup(ctx_setup)
+    # a registered context is customized when it is added, under its name
+    ctx = types.SimpleNamespace()
+    mgr.add_ctx("my.library", ctx)
+    assert ctx.hooked == "my.library"
+    assert ctx.foo == "hooked"
+    # an auto-created context (for a lib the manager builds) is customized too
+    mgr.bootstrap_exec()
+    test_vlib = mgr.make_lib_name("vamostest.library")
+    assert test_vlib.ctx.hooked == "vamostest.library"
+    assert test_vlib.ctx.foo == "hooked"
+    assert "my.library" in seen and "vamostest.library" in seen
+    # removing the hook stops the customization
+    mgr.set_ctx_setup(None)
+    mgr.ctx_map.pop("my.library")
+    assert mgr.shutdown() == 0
+    assert alloc.is_all_free()

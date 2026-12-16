@@ -205,8 +205,8 @@ def dos_filemanager_open_console_test():
     fh = file_mgr.open(None, "*", "rw")
 
     assert calls == [("console:", MODE_READWRITE)]
-    assert fh.obj.obj is sys.stdout.buffer
-    assert fh.obj.direction == "out"
+    assert fh.obj.backend.out_obj is sys.stdout.buffer
+    assert fh.handler_file.direction == "out"
     assert fh.need_close is False
     assert fh.auto_flush is True
     assert fh.is_nil is False

@@ -21,9 +21,11 @@ def command_builtin_discovered_test():
     """the built-in dir publishes its commands and skips __init__/_helpers"""
     ctx = Context()
     register_commands(ctx.resident, _cmd_cfg())
-    # both built-in commands are registered as resident commands
+    # the built-in commands are registered as resident commands
     assert ctx.find("vamos") != 0
     assert ctx.find("Execute") != 0
+    # a hyphenated file name is published unchanged (loaded by path, not imported)
+    assert ctx.find("vamos-test") != 0
     # the package's __init__ is not a command
     assert ctx.find("__init__") == 0
     ctx.cleanup()

@@ -523,6 +523,45 @@ Libraries and devices
 
         vamos --no-globvec myprog
 
+Console
+-------
+
+``--console-backend BACKEND``, ``-G BACKEND``
+    Select the host backend the ``CONSOLE:`` ESC-code translator uses. ``auto``
+    (the default) picks the best available: terminfo on a Unix terminal, or
+    virtual-terminal processing on Windows, then plain ANSI, then the dumb
+    fallback. ``term``, ``ansi`` and ``dumb`` force that backend without
+    probing, and fail with an error if it is not available (for example
+    ``term`` when there is no terminfo entry and no Windows VT support).
+    ``full`` selects the curses full-screen console, which interprets the
+    Amiga stream into an in-memory screen and repaints it on the host's
+    alternate screen, so programs that address the screen directly (move the
+    cursor, erase regions, scroll, colour cells) render correctly. It needs the
+    host ``curses`` module and a real terminal and fails with an error
+    otherwise.
+
+    .. code-block:: text
+
+        vamos --console-backend term myprog
+        vamos -G dumb myprog
+        vamos --console-backend full myprog
+
+    The option is also available as the ``backend`` key in the ``console``
+    config section. See the capabilities section in :doc:`console`.
+
+``--console-palette COLOURS``
+    Set the Amiga console colours: eight comma separated host colour indices
+    (``0``-``255``) for the Amiga colour registers ``0``-``7``. An empty value
+    selects the built-in Workbench approximation. See the colour palette
+    section in :doc:`console`.
+
+    .. code-block:: text
+
+        vamos --console-palette 7,0,15,4,9,10,14,13 myprog
+
+    The option is also available as the ``palette`` key in the ``console``
+    config section.
+
 ``--no-medium-mode``
     Disable the medium-mode console. The ``CONSOLE:`` handler then reports
     ``SetMode(2)`` as unsupported, so a shell that would otherwise use medium
@@ -535,7 +574,7 @@ Libraries and devices
 
         vamos --no-medium-mode --shell-bin Shell-Seg myprog
 
-    The option is also available as the ``medium_mode`` key in the ``dos``
+    The option is also available as the ``medium_mode`` key in the ``console``
     config section.
 
 ``--no-ctrl-signals``
@@ -553,7 +592,7 @@ Libraries and devices
         vamos --no-ctrl-signals myprog
 
     The option is also available as the ``ctrl_signals`` key (``on``/``off``)
-    in the ``dos`` config section.
+    in the ``console`` config section.
 
 ``--raw-console``
     Treat the console as a raw BBS door connection: a byte stream of single
@@ -571,7 +610,7 @@ Libraries and devices
         vamos --raw-console -V door:doors/mydoor -- MyDoor
 
     The option is also available as the ``raw_console`` key (``on``/``off``)
-    in the ``dos`` config section.
+    in the ``console`` config section.
 
 Every handler is reachable through its own packet port, so every file system
 volume -- a host directory or an in-memory ``ram`` volume -- has a DOS device

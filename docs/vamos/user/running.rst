@@ -154,9 +154,9 @@ With a shell that supports medium mode (the 3.2 V47 shell) this enables:
 
     vamos -x --shell-bin wb:l/Shell-Seg
 
-Pass ``--no-medium-mode`` (or set ``medium_mode=false`` in the ``dos`` config
-section) to turn medium mode off: the console then answers ``SetMode(2)`` as
-unsupported and the shell stays in the cooked console (see :doc:`options`).
+Pass ``--no-medium-mode`` (or set ``medium_mode=false`` in the ``console``
+config section) to turn medium mode off: the console then answers ``SetMode(2)``
+as unsupported and the shell stays in the cooked console (see :doc:`options`).
 
 Break signals
 ~~~~~~~~~~~~~
@@ -174,7 +174,7 @@ over the interactive input from the start: it keeps the host terminal raw and
 runs its own line editor, which also does the cooked line editing and echo.
 Programs that never touch the console keep the host terminal untouched.
 
-Pass ``--no-ctrl-signals`` (or set ``ctrl_signals=off`` in the ``dos`` config
+Pass ``--no-ctrl-signals`` (or set ``ctrl_signals=off`` in the ``console`` config
 section) to keep the old behaviour: the host terminal owns the input until
 medium mode is used, and ``Ctrl+C`` interrupts the host process (``vamos``
 itself) instead of signalling the emulated process.
@@ -194,8 +194,8 @@ is no line editing. Many doors (Grotte, Battle Grounds) rely on that and never
 call ``SetMode()``, so on the default cooked console they wait for a key that
 the host line editor holds back until ``Return``.
 
-Pass ``--raw-console`` (or set ``raw_console=on`` in the ``dos`` config section)
-to run such a door. On a terminal the console starts raw and stays raw, so
+Pass ``--raw-console`` (or set ``raw_console=on`` in the ``console`` config
+section) to run such a door. On a terminal the console starts raw and stays raw, so
 ``Ctrl+C`` reaches the door as the byte ``0x03``. The door can also be run
 behind a pipe or socket, the way a BBS or a telnet server hands over a
 connection: the console is then interactive, ``WaitForChar()`` polls the

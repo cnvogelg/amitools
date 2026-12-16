@@ -10,6 +10,11 @@ can turn these back into real DOS packets.
 """
 
 from amitools.util import SlotArray
+from amitools.vamos.console.modes import (
+    SCREEN_MODE_COOKED,  # noqa: F401  (re-exported for handler users)
+    SCREEN_MODE_MEDIUM,  # noqa: F401
+    SCREEN_MODE_RAW,  # noqa: F401
+)
 from amitools.vamos.lib.dos.action import DosAction
 
 # --- DOS-compatible error codes -------------------------------------------
@@ -48,11 +53,9 @@ MODE_NEWFILE = 1006
 MODE_READWRITE = 1004
 
 # --- AmigaDOS console modes (SetMode() / ACTION_SCREEN_MODE dp_Arg1) --------
-# The values are the raw ``mode`` argument of SetMode()/ACTION_SCREEN_MODE.
-
-SCREEN_MODE_COOKED = 0  # "well done": line-buffered, the console edits/echoes
-SCREEN_MODE_RAW = 1  # raw input, no echo or editing
-SCREEN_MODE_MEDIUM = 2  # cooked input, plus CSI for TAB/arrows in a real console
+# The constants live with the rest of the console machinery in
+# :mod:`amitools.vamos.console.modes`; they are re-exported here so the handler
+# API keeps a single import point (``handler -> console``).
 
 # --- AmigaDOS record lock modes (dos/record.h) -----------------------------
 
