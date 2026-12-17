@@ -40,6 +40,7 @@ def remote_server_main_config_default_test():
     assert config.detect_timeout_ms == 500
     assert config.one_shot is False
     assert config.idle_timeout == 0
+    assert config.max_clients == 0
     assert config.max_frame == 65536
 
 
@@ -62,6 +63,8 @@ def remote_server_main_config_cli_test():
             "--one-shot",
             "--idle-timeout",
             "30",
+            "--max-clients",
+            "4",
             "--max-frame",
             "4096",
         )
@@ -76,6 +79,7 @@ def remote_server_main_config_cli_test():
     assert config.detect_timeout_ms == 100
     assert config.one_shot is True
     assert config.idle_timeout == 30
+    assert config.max_clients == 4
     assert config.max_frame == 4096
 
 

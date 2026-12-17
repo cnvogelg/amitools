@@ -26,10 +26,13 @@ from amitools.vamos.remote.channel import FrameChannel
 from amitools.vamos.remote.protocol import (
     CAP_EDITOR,
     CAP_RAW_TTY,
+    CLOSE_ERROR,
     ERR_BAD_MESSAGE,
     ERR_HANDSHAKE_TIMEOUT,
+    ERR_IDLE_TIMEOUT,
     ERR_PROTO_MISMATCH,
     ERR_SESSION_DENIED,
+    ERR_TOO_MANY_CLIENTS,
     MSG_CLOSE,
     MSG_ERROR,
     MSG_EXIT,
@@ -48,6 +51,7 @@ from amitools.vamos.remote.protocol import (
     ProtocolError,
 )
 from amitools.vamos.remote.server import session
+from amitools.vamos.remote.server import main as server_main
 from amitools.vamos.remote.server.console import (
     RawConsoleStream,
     RawRemoteBackend,
@@ -61,14 +65,18 @@ from amitools.vamos.remote.server.main import (
     serve,
 )
 from amitools.vamos.remote.server.session import (
+    Session,
     build_process,
     check_kind,
     console_policy,
+    finish_session,
     make_proc_cfg,
     read_handshake,
     run_session_tasks,
     serve_connection,
+    start_session,
 )
+from amitools.vamos.schedule import RunResult, SchedulerEvent, TaskState
 
 
 @pytest.fixture
@@ -173,8 +181,12 @@ def _patch_make_process(monkeypatch, store):
 
 
 class _FakeTask:
-    def __init__(self, name):
+    def __init__(self, name, state=TaskState.TS_ADDED):
         self.name = name
+        self.state = state
+
+    def get_state(self):
+        return self.state
 
 
 class _FakeScheduler:
@@ -183,6 +195,22 @@ class _FakeScheduler:
         self.waiting_tasks = []
         self.cur_task = None
         self.removed = []
+        self.event_callbacks = []
+
+    def add_event_callback(self, cb):
+        self.event_callbacks.append(cb)
+
+    def remove_event_callback(self, cb):
+        if cb in self.event_callbacks:
+            self.event_callbacks.remove(cb)
+
+    def add_task(self, task):
+        self.ready_tasks.append(task)
+        self._report(SchedulerEvent.Type.ADD_TASK, task)
+
+    def _report(self, typ, task):
+        for cb in self.event_callbacks:
+            cb(SchedulerEvent(typ, task))
 
     def rem_task(self, task):
         self.removed.append(task)
@@ -410,18 +438,60 @@ def remote_session_run_tasks_empty_test():
 
 def remote_session_run_tasks_purges_test():
     sched = _FakeScheduler()
-    before = _FakeTask("before")
-    sched.ready_tasks = [before]
+    main = _FakeTask("main")
     leftover = _FakeTask("child")
 
     def run_session(task_list):
-        # a background task started during the session is new since before
-        sched.ready_tasks.append(leftover)
+        # a child started during the session is inherited via ADD_TASK
+        sched.cur_task = main
+        sched.add_task(leftover)
         return [0]
 
     rt = SimpleNamespace(scheduler=sched, run_session=run_session)
-    assert run_session_tasks(rt, _FakeSchedProc()) == 0
+    assert run_session_tasks(rt, _FakeSchedProc(main)) == 0
     assert sched.removed == [leftover]
+
+
+# ---------------------------------------------------------------------------
+# the per-session task set
+# ---------------------------------------------------------------------------
+
+
+def remote_session_tasks_adopts_child_test():
+    # a child added while the session's main task is current joins the set
+    sched = _FakeScheduler()
+    main = _FakeTask("main")
+    tasks = session.SessionTasks(sched, main)
+    child = _FakeTask("child")
+    sched.cur_task = main
+    sched.add_task(child)
+    assert tasks.tasks == {main, child}
+    tasks.close()
+
+
+def remote_session_tasks_ignores_foreign_test():
+    # a task added by another session's task is not adopted
+    sched = _FakeScheduler()
+    main = _FakeTask("main")
+    tasks = session.SessionTasks(sched, main)
+    sched.cur_task = _FakeTask("other")
+    sched.add_task(_FakeTask("child"))
+    assert tasks.tasks == {main}
+    tasks.close()
+
+
+def remote_session_tasks_remove_leftovers_test():
+    sched = _FakeScheduler()
+    main = _FakeTask("main")
+    tasks = session.SessionTasks(sched, main)
+    child = _FakeTask("child")
+    sched.cur_task = main
+    sched.add_task(child)
+    # the main task already terminated; only the child is removed
+    main.state = TaskState.TS_REMOVED
+    tasks.remove_leftovers()
+    assert sched.removed == [child]
+    tasks.close()
 
 
 # ---------------------------------------------------------------------------
@@ -517,7 +587,7 @@ def _session_runtime(exit_code=0, out=b""):
         return [exit_code]
 
     rt = SimpleNamespace(
-        dos_cfg=_dos_cfg(),
+        console_config=_dos_cfg(),
         proc_cfg=_base_cfg(),
         scheduler=sched,
         deliver_break=breaks.append,
@@ -613,10 +683,44 @@ def remote_session_serve_framed_denied_test(monkeypatch, pair):
     assert frame.type == MSG_CLOSE
 
 
+def remote_session_start_full_refuses_test(monkeypatch, pair):
+    # a framed client is refused with ERROR + CLOSE when the server is full,
+    # and no console instance is handed out for it
+    srv, cli = pair
+    rt, instances, _breaks = _session_runtime()
+    monkeypatch.setattr(session, "build_process", lambda *a, **k: _fake_proc())
+    config = ServerConfig()
+
+    cc = FrameChannel(cli)
+    cc.send_magic()
+    cc.write_frame(MSG_HELLO, protocol.pack_hello(PROTO_VERSION, 0, "cli"))
+    cc.write_frame(MSG_SESSION, protocol.pack_session(SESSION_SHELL, ""))
+
+    assert start_session(srv, rt, config, full=True) is None
+    assert instances == []
+    frame = cc.read_frame()
+    assert frame.type == MSG_ERROR
+    code, _msg = protocol.unpack_error(frame.payload)
+    assert code == ERR_TOO_MANY_CLIENTS
+    frame = cc.read_frame()
+    assert frame.type == MSG_CLOSE
+    assert protocol.unpack_close(frame.payload) == CLOSE_ERROR
+
+
+def remote_session_start_full_raw_refuses_test(pair):
+    # a raw connection is simply dropped when the server is full
+    srv, cli = pair
+    rt, instances, _breaks = _session_runtime()
+    config = ServerConfig()
+    cli.sendall(b"hello!!")  # not MAGIC -> raw
+    assert start_session(srv, rt, config, full=True) is None
+    assert instances == []
+
+
 def remote_session_serve_framed_raw_policy_test(monkeypatch, pair):
     srv, cli = pair
     rt, _instances, _breaks = _session_runtime()
-    rt.dos_cfg = _dos_cfg(raw_console=True)
+    rt.console_config = _dos_cfg(raw_console=True)
     monkeypatch.setattr(session, "build_process", lambda *a, **k: _fake_proc())
     config = ServerConfig()
 
@@ -651,7 +755,7 @@ def remote_session_serve_raw_test(monkeypatch, pair):
         return [0]
 
     rt = SimpleNamespace(
-        dos_cfg=_dos_cfg(),
+        console_config=_dos_cfg(),
         scheduler=sched,
         deliver_break=lambda mask: None,
         run_session=run_session,
@@ -716,14 +820,9 @@ def remote_session_build_runtime_test():
 
 def remote_session_serve_one_shot_test(monkeypatch):
     log = []
-    rt, _instances, _breaks = _session_runtime()
-
-    def build(runtime, kind, cmdline, console_instance=None):
-        log.append("build")
-        return _fake_proc()
-
-    monkeypatch.setattr(session, "build_process", build)
-    monkeypatch.setattr(session, "run_session_tasks", lambda rt, proc: 0)
+    rt = _loop_runtime()
+    session_a = _prepared_session("A", [lambda: log.append("A")])
+    _patch_start_session(monkeypatch, [session_a])
     config = ServerConfig(host="127.0.0.1", port=0, one_shot=True)
     ready = {}
 
@@ -748,7 +847,7 @@ def remote_session_serve_one_shot_test(monkeypatch):
         finally:
             conn.close()
         assert thread.is_alive() is False
-        assert log == ["build"]
+        assert log == ["A"]
     finally:
         thread.join(timeout=5)
 
@@ -786,3 +885,386 @@ def remote_session_raw_backend_passthrough_test(pair):
     backend = session._make_backend(stream, 0, False, True)
     assert backend.set_mode(SCREEN_MODE_RAW) is True
     assert backend.set_mode(SCREEN_MODE_MEDIUM) is False
+
+
+# ---------------------------------------------------------------------------
+# the scheduler-driven server loop
+# ---------------------------------------------------------------------------
+
+
+class _LoopScheduler:
+    """a minimal scheduler for the server-loop tests (round-robin slices)."""
+
+    def __init__(self):
+        self.ready_tasks = []
+        self.waiting_tasks = []
+        self.cur_task = None
+        self.config = SimpleNamespace(slice_cycles=1000)
+        self.event_callbacks = []
+        self.removed = []
+
+    def add_event_callback(self, cb):
+        self.event_callbacks.append(cb)
+
+    def remove_event_callback(self, cb):
+        if cb in self.event_callbacks:
+            self.event_callbacks.remove(cb)
+
+    def add_task(self, task):
+        self.ready_tasks.append(task)
+        self._report(SchedulerEvent.Type.ADD_TASK, task)
+
+    def run_until_idle(self, max_cycles=None):
+        # one slice per ready task, round-robin, until all have terminated
+        progressed = True
+        while progressed:
+            progressed = False
+            for task in list(self.ready_tasks):
+                self.cur_task = task
+                done = task.run_slice()
+                self.cur_task = None
+                if done:
+                    self.ready_tasks.remove(task)
+                    self._report(SchedulerEvent.Type.REMOVE_TASK, task)
+                else:
+                    progressed = True
+        return RunResult.DONE
+
+    def rem_task(self, task):
+        self.removed.append(task)
+        if task in self.ready_tasks:
+            self.ready_tasks.remove(task)
+
+    def _report(self, typ, task):
+        for cb in self.event_callbacks:
+            cb(SchedulerEvent(typ, task))
+
+
+class _LoopTask:
+    """a fake scheduler task: runs ``steps`` slices, then terminates."""
+
+    def __init__(self, name, steps):
+        self.name = name
+        self._steps = list(steps)
+        self.state = TaskState.TS_ADDED
+        self.exit_code = None
+        self.error = None
+
+    def get_state(self):
+        return self.state
+
+    def get_exit_code(self):
+        return self.exit_code
+
+    def get_error(self):
+        return self.error
+
+    def run_slice(self):
+        if self._steps:
+            self._steps.pop(0)()
+            return False
+        self.state = TaskState.TS_REMOVED
+        self.exit_code = 0
+        return True
+
+
+class _LoopProc:
+    def __init__(self, task):
+        self._task = task
+        self.freed = False
+
+    def get_sched_task(self):
+        return self._task
+
+    def free(self):
+        self.freed = True
+
+
+class _FakeChannel:
+    def __init__(self):
+        self.closed = False
+
+    def write_frame(self, *args, **kwargs):
+        pass
+
+    def close(self):
+        self.closed = True
+
+
+def _loop_runtime():
+    sched = _LoopScheduler()
+    freed = []
+    rt = SimpleNamespace(
+        scheduler=sched,
+        free_console_instance=lambda inst: freed.append(inst),
+    )
+    rt.freed = freed
+    return rt
+
+
+def _prepared_session(name, steps, framed=False):
+    task = _LoopTask(name, steps)
+    proc = _LoopProc(task)
+    return Session(_FakeChannel(), framed, SESSION_PROC, object(), object(), proc)
+
+
+def _patch_start_session(monkeypatch, prepared):
+    def fake_start_session(sock, runtime, config, **kwargs):
+        return prepared.pop(0)
+
+    monkeypatch.setattr(server_main, "start_session", fake_start_session)
+
+
+def _accept_n(server, n, timeout=1.0):
+    """accept up to ``n`` pending connections.
+
+    On loopback the kernel accept queue can lag the client's ``connect()``, so a
+    single non-blocking ``accept`` may still see nothing; retry briefly.
+    """
+    total = 0
+    deadline = time.monotonic() + timeout
+    while total < n and time.monotonic() < deadline:
+        total += server.accept_pending()
+        if total >= n:
+            break
+        time.sleep(0.005)
+    return total
+
+
+def remote_session_server_two_sessions_test(monkeypatch):
+    # two sessions are live at once and interleave on the shared scheduler
+    log = []
+    rt = _loop_runtime()
+    a = _prepared_session("A", [lambda: log.append("A1"), lambda: log.append("A2")])
+    b = _prepared_session("B", [lambda: log.append("B1"), lambda: log.append("B2")])
+    _patch_start_session(monkeypatch, [a, b])
+
+    config = ServerConfig(host="127.0.0.1", port=0)
+    listen = make_listen_socket(config)
+    listen.setblocking(False)
+    host, port = listen.getsockname()
+    server = server_main.Server(rt, config, listen)
+    c1 = socket.create_connection((host, port))
+    c2 = socket.create_connection((host, port))
+    try:
+        assert _accept_n(server, 2) == 2
+        assert len(server.sessions) == 2
+        # both sessions run on the shared scheduler and interleave by slice
+        server.run_slice()
+        server.reap_sessions()
+        assert server.sessions == []
+        assert log == ["A1", "B1", "A2", "B2"]
+        # each session freed its console instance and its process
+        assert len(rt.freed) == 2
+        assert a.proc.freed is True
+        assert b.proc.freed is True
+    finally:
+        c1.close()
+        c2.close()
+        listen.close()
+
+
+def remote_session_server_stop_test():
+    # stop() ends the loop and unblocks the accept
+    rt = _loop_runtime()
+    config = ServerConfig(host="127.0.0.1", port=0)
+    listen = make_listen_socket(config)
+    server = server_main.Server(rt, config, listen)
+    assert server.running is True
+    server.stop()
+    assert server.running is False
+    assert server._wait(0.01) is False
+
+
+def remote_session_server_max_clients_test(monkeypatch):
+    # a connection past max_clients is refused before a session is built
+    rt = _loop_runtime()
+    a = _prepared_session("A", [lambda: None])
+    calls = []
+
+    def fake_start_session(sock, runtime, config, full=False, **kwargs):
+        calls.append(full)
+        return None if full else a
+
+    monkeypatch.setattr(server_main, "start_session", fake_start_session)
+    config = ServerConfig(host="127.0.0.1", port=0, max_clients=1)
+    listen = make_listen_socket(config)
+    listen.setblocking(False)
+    host, port = listen.getsockname()
+    server = server_main.Server(rt, config, listen)
+    c1 = socket.create_connection((host, port))
+    c2 = socket.create_connection((host, port))
+    try:
+        assert _accept_n(server, 2) == 2
+        # the first connection was accepted, the second saw full=True
+        assert calls == [False, True]
+        assert server.sessions == [a]
+    finally:
+        c1.close()
+        c2.close()
+        listen.close()
+
+
+def remote_session_server_reap_idle_test(monkeypatch):
+    # a session parked in WAIT whose keepalive lapsed is reaped
+    rt = _loop_runtime()
+    a = _prepared_session("A", [lambda: None])
+    a.sched_task.state = TaskState.TS_WAIT
+    a.last_rx = time.monotonic() - 100
+    _patch_start_session(monkeypatch, [a])
+    config = ServerConfig(host="127.0.0.1", port=0, idle_timeout=1)
+    listen = make_listen_socket(config)
+    listen.setblocking(False)
+    host, port = listen.getsockname()
+    server = server_main.Server(rt, config, listen)
+    c1 = socket.create_connection((host, port))
+    try:
+        assert _accept_n(server, 1) == 1
+        server.reap_idle()
+        assert server.sessions == []
+        assert a.close_reason == (ERR_IDLE_TIMEOUT, "idle timeout")
+        assert a.proc.freed is True
+        assert len(rt.freed) == 1
+    finally:
+        c1.close()
+        listen.close()
+
+
+def remote_session_server_reap_keeps_running_test(monkeypatch):
+    # a running session is never reaped by idleness, even with a stale last_rx
+    rt = _loop_runtime()
+    a = _prepared_session("A", [lambda: None])
+    a.sched_task.state = TaskState.TS_RUN
+    a.last_rx = time.monotonic() - 100
+    _patch_start_session(monkeypatch, [a])
+    config = ServerConfig(host="127.0.0.1", port=0, idle_timeout=1)
+    listen = make_listen_socket(config)
+    listen.setblocking(False)
+    host, port = listen.getsockname()
+    server = server_main.Server(rt, config, listen)
+    c1 = socket.create_connection((host, port))
+    try:
+        assert _accept_n(server, 1) == 1
+        server.reap_idle()
+        assert server.sessions == [a]
+    finally:
+        c1.close()
+        listen.close()
+
+
+class _PollStream:
+    """a session stream with a real fileno; records poll()/flush() calls"""
+
+    def __init__(self, fd, pending=False):
+        self._fd = fd
+        self._pending = pending
+        self.polls = 0
+        self.flushes = 0
+
+    def fileno(self):
+        return self._fd
+
+    def has_pending_output(self):
+        return self._pending
+
+    def poll(self):
+        self.polls += 1
+        return True
+
+    def flush_output(self):
+        self.flushes += 1
+        self._pending = False
+
+
+def remote_session_server_poll_once_test(monkeypatch):
+    # poll_once selects on the session sockets and feeds a readable stream
+    rt = _loop_runtime()
+    a = _prepared_session("A", [lambda: None])
+    _patch_start_session(monkeypatch, [a])
+    config = ServerConfig(host="127.0.0.1", port=0)
+    listen = make_listen_socket(config)
+    listen.setblocking(False)
+    host, port = listen.getsockname()
+    server = server_main.Server(rt, config, listen)
+    r, w = socket.socketpair()
+    a.stream = _PollStream(r.fileno())
+    c1 = socket.create_connection((host, port))
+    try:
+        assert _accept_n(server, 1) == 1
+        assert a.stream.polls == 0
+        # nothing readable: poll_once does not feed the stream
+        server.poll_once(0.0)
+        assert a.stream.polls == 0
+        # make the session socket readable
+        w.sendall(b"x")
+        server.poll_once(0.1)
+        assert a.stream.polls == 1
+    finally:
+        c1.close()
+        r.close()
+        w.close()
+        listen.close()
+
+
+def remote_session_server_poll_once_flushes_test(monkeypatch):
+    # poll_once flushes a session that has queued output
+    rt = _loop_runtime()
+    a = _prepared_session("A", [lambda: None])
+    _patch_start_session(monkeypatch, [a])
+    config = ServerConfig(host="127.0.0.1", port=0)
+    listen = make_listen_socket(config)
+    listen.setblocking(False)
+    host, port = listen.getsockname()
+    server = server_main.Server(rt, config, listen)
+    r, w = socket.socketpair()
+    a.stream = _PollStream(r.fileno(), pending=True)
+    c1 = socket.create_connection((host, port))
+    try:
+        assert _accept_n(server, 1) == 1
+        server.poll_once(0.1)
+        assert a.stream.flushes == 1
+        assert a.stream.has_pending_output() is False
+    finally:
+        c1.close()
+        r.close()
+        w.close()
+        listen.close()
+
+
+class _DrainStream:
+    """a stream that records when its queued output is drained"""
+
+    def __init__(self, log):
+        self.log = log
+
+    def drain_output(self):
+        self.log.append("drain")
+
+
+class _LogChannel:
+    def __init__(self, log):
+        self.log = log
+        self.closed = False
+
+    def write_frame(self, msg_type, payload=b"", flags=0):
+        self.log.append(("exit", msg_type))
+
+    def close(self):
+        self.closed = True
+        self.log.append("close")
+
+
+def remote_session_finish_drains_before_exit_test():
+    # queued output is flushed before the EXIT frame; the console is freed and
+    # the channel is closed last
+    log = []
+    stream = _DrainStream(log)
+    channel = _LogChannel(log)
+    sess = Session(channel, True, SESSION_PROC, stream, object(), object())
+    sess.exit_code = 3
+    runtime = SimpleNamespace(free_console_instance=lambda inst: log.append("free"))
+    finish_session(sess, runtime)
+    assert log == ["drain", ("exit", MSG_EXIT), "free", "close"]
+    # a second finish is a no-op
+    finish_session(sess, runtime)
+    assert log == ["drain", ("exit", MSG_EXIT), "free", "close"]

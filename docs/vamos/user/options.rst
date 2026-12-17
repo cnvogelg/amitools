@@ -867,7 +867,14 @@ default. The default port is ``6800``. See :doc:`running` for the workflow.
     Exit after the first session.
 
 ``--idle-timeout SEC``
-    Keepalive idle timeout (default 0 = off).
+    Reap a session that is waiting for input whose client has not sent
+    anything for this many seconds (default 0 = off). A session whose process
+    is still running is never reaped.
+
+``--max-clients N``
+    Maximum number of live sessions (default 0 = unlimited). A connection
+    accepted past the limit is refused with a protocol error (``ERROR`` +
+    ``CLOSE``); a raw connection is simply dropped.
 
 ``--max-frame N``
     Maximum protocol frame payload (default 65536).
@@ -908,6 +915,7 @@ the configuration file:
     detect_timeout_ms=500
     one_shot=false
     idle_timeout=0
+    max_clients=0
     max_frame=65536
 
     [client]

@@ -19,6 +19,7 @@ def cfg_server_ini_default_test():
             "detect_timeout_ms": 500,
             "one_shot": False,
             "idle_timeout": 0,
+            "max_clients": 0,
             "max_frame": 65536,
         }
     }
@@ -39,6 +40,7 @@ def cfg_server_ini_test():
             "detect_timeout_ms": 100,
             "one_shot": True,
             "idle_timeout": 30,
+            "max_clients": 4,
             "max_frame": 4096,
         }
     }
@@ -56,6 +58,7 @@ def cfg_server_ini_test():
             "detect_timeout_ms": 100,
             "one_shot": True,
             "idle_timeout": 30,
+            "max_clients": 4,
             "max_frame": 4096,
         }
     }
@@ -85,6 +88,8 @@ def cfg_server_args_test():
             "--one-shot",
             "--idle-timeout",
             "30",
+            "--max-clients",
+            "4",
             "--max-frame",
             "4096",
         ]
@@ -103,6 +108,7 @@ def cfg_server_args_test():
             "detect_timeout_ms": 100,
             "one_shot": True,
             "idle_timeout": 30,
+            "max_clients": 4,
             "max_frame": 4096,
         }
     }

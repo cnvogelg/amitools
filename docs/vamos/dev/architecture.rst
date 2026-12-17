@@ -79,8 +79,18 @@ server-side and the process's ``pr_ConsoleTask`` and standard handles point at
 that console. The client only moves bytes and applies the server's
 ``SET_MODE`` to its own tty. A connection that does not open with the ``MAGIC``
 banner is treated as a *raw* stream (``telnet``/``nc``) and runs the server's
-default session kind over a byte passthrough backend. See
-:doc:`../user/running` for the user-facing workflow.
+default session kind over a byte passthrough backend.
+
+The server runs every session on the one shared scheduler: it accepts new
+connections between slices and services the session sockets between them
+(``Server.poll_once``), so several clients are live at once. A session's console
+I/O yields rather than blocking the thread -- a read parks the reading task on a
+private signal bit that the loop wakes when input or EOF arrives, a write queues
+to a bounded per-session buffer the loop flushes with non-blocking sends -- and a
+``BREAK`` frame is routed to the task reading that console (not the scheduler's
+current task). ``[server] max_clients`` refuses a connection past the limit and
+``[server] idle_timeout`` reaps a session parked in ``WAIT`` whose client stopped
+sending. See :doc:`../user/running` for the user-facing workflow.
 
 Packages
 --------

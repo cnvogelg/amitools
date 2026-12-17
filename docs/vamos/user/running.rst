@@ -255,6 +255,17 @@ later sessions. The current directory does *not* persist: every session starts
 in the directory the server was started from. Every session has its own console,
 so a break (``Ctrl+C``) reaches only the session that reads that console.
 
+Several clients can be connected at the same time. Each session's process runs
+as a task on the one shared scheduler and its console I/O yields, so a session
+waiting at a prompt (or a slow client) does not stall the others. The machine
+and the DOS state are shared, but every session has its own current directory
+and its own console. Two sessions that write the same floppy or hard-disk image
+can still interleave at a yield point, so treat a shared writable image as
+single-user. ``[server] max_clients`` (``--max-clients``) caps how many sessions
+may be live at once (a connection past the limit is refused) and
+``[server] idle_timeout`` (``--idle-timeout``) reaps a session that is waiting
+for input after its client stops sending; see :doc:`options`.
+
 The server also accepts *raw* connections with no protocol banner, for example
 from ``telnet`` or ``nc``. Such a connection runs the default session kind from
 ``[server] session`` (a shell by default) with a raw console, so it can be

@@ -32,6 +32,7 @@ class ServerParser(Parser):
                 "detect_timeout_ms": 500,
                 "one_shot": False,
                 "idle_timeout": 0,
+                "max_clients": 0,
                 "max_frame": 65536,
             }
         }
@@ -95,6 +96,12 @@ class ServerParser(Parser):
                     type=int,
                     help="keepalive idle timeout in seconds (0 = off)",
                 ),
+                "max_clients": Argument(
+                    "--max-clients",
+                    action="store",
+                    type=int,
+                    help="maximum concurrent sessions (0 = unlimited)",
+                ),
                 "max_frame": Argument(
                     "--max-frame",
                     action="store",
@@ -116,6 +123,7 @@ class ServerParser(Parser):
                 "detect_timeout_ms": ["server", "detect_timeout_ms"],
                 "one_shot": ["server", "one_shot"],
                 "idle_timeout": ["server", "idle_timeout"],
+                "max_clients": ["server", "max_clients"],
                 "max_frame": ["server", "max_frame"],
             }
         }
