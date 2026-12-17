@@ -1,0 +1,104 @@
+"""``[client]`` config section and the ``vamos-rcli`` parser.
+
+``ClientParser`` holds the ``[client]`` section (read from ``.vamosrc`` and the
+command line).  ``VamosClientParser`` is the standalone ``vamos-rcli`` top-level
+parser: it reuses the shared :class:`~amitools.vamos.cfg.LogParser` and adds the
+client section, a ``--ping-interval`` keepalive option and the positional
+command line used by ``--proc``.
+
+Like the server it is a standalone tool parser: the client needs no machine
+configuration (it never builds a runtime), so it only has the logging and
+client sections plus its own command line.
+"""
+
+from ..cfgcore import Argument, MainParser, Parser
+from .log import LogParser
+
+
+class ClientParser(Parser):
+    def __init__(self, ini_prefix=None):
+        def_cfg = {
+            "client": {
+                "host": "127.0.0.1",
+                "port": 6800,
+                "unix": "",
+                "proc": False,
+            }
+        }
+        arg_cfg = {
+            "client": {
+                "host": Argument(
+                    "-H",
+                    "--host",
+                    action="store",
+                    help="server host (default 127.0.0.1; env VAMOS_HOST)",
+                ),
+                "port": Argument(
+                    "-p",
+                    "--port",
+                    action="store",
+                    type=int,
+                    help="server port (default 6800; env VAMOS_PORT)",
+                ),
+                "unix": Argument(
+                    "--unix",
+                    action="store",
+                    help="connect to a unix socket path instead of TCP",
+                ),
+                "proc": Argument(
+                    "--proc",
+                    action="store_true",
+                    help="run one command (raw passthrough) instead of a shell",
+                ),
+            }
+        }
+        ini_trafo = {
+            "client": {
+                "host": ["client", "host"],
+                "port": ["client", "port"],
+                "unix": ["client", "unix"],
+                "proc": ["client", "proc"],
+            }
+        }
+        Parser.__init__(
+            self,
+            "client",
+            def_cfg,
+            arg_cfg,
+            "client",
+            "vamos client options",
+            ini_trafo,
+            ini_prefix,
+        )
+
+
+class VamosClientParser(MainParser):
+    """the standalone ``vamos-rcli`` parser: logging + ``[client]``."""
+
+    def __init__(self, debug=None):
+        MainParser.__init__(self, debug)
+        # logging
+        self.log = LogParser("vamos")
+        self.add_parser(self.log)
+        # client
+        self.client = ClientParser()
+        self.add_parser(self.client)
+        # the command line for --proc (Amiga paths only)
+        self.get_arg_parser().add_argument(
+            "args",
+            nargs="*",
+            help="command line for --proc (Amiga paths only)",
+        )
+        self.get_arg_parser().add_argument(
+            "--ping-interval",
+            action="store",
+            type=float,
+            default=None,
+            help="keepalive PING interval in seconds (default: off)",
+        )
+
+    def get_log_dict(self):
+        return self.log.get_cfg_dict()
+
+    def get_client_dict(self):
+        return self.client.get_cfg_dict()

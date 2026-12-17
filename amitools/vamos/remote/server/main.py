@@ -16,10 +16,10 @@ import socket
 from dataclasses import dataclass, field
 
 from amitools.vamos.lib.dos.Process import SHELL_SEG_DEFAULT
-from amitools.vamos.log import log_main
+from amitools.vamos.log import log_help, log_main, log_setup
 from amitools.vamos.remote import protocol
-from amitools.vamos.remote.protocol import SESSION_SHELL
-from amitools.vamos.runtime import VamosRuntime
+from amitools.vamos.remote.protocol import SESSION_PROC, SESSION_SHELL
+from amitools.vamos.runtime import RET_CODE_CONFIG_ERROR, VamosRuntime
 
 from .console import null_backend_factory
 from .session import serve_connection
@@ -74,6 +74,37 @@ def build_runtime(mp):
     :mod:`amitools.vamos.remote.server.session`).
     """
     return VamosRuntime(mp, console_backend_factory=null_backend_factory)
+
+
+def config_from_parser(parser):
+    """build a :class:`ServerConfig` from a parsed ``vamosd`` parser.
+
+    The precedence is command line -> ``VAMOS_HOST``/``VAMOS_PORT`` -> the
+    ``[server]`` config default.
+    """
+    opts = parser.get_args()
+    scfg = parser.get_server_dict()["server"]
+    host = opts.host or os.environ.get("VAMOS_HOST") or scfg.host
+    if opts.port is not None:
+        port = opts.port
+    else:
+        port = int(os.environ.get("VAMOS_PORT") or scfg.port)
+    unix = (opts.unix if opts.unix is not None else scfg.unix) or None
+    session = SESSION_PROC if scfg.session == "proc" else SESSION_SHELL
+    return ServerConfig(
+        host=host,
+        port=port,
+        unix=unix,
+        backlog=scfg.backlog,
+        session=session,
+        allow_shell=scfg.allow_shell,
+        allow_proc=scfg.allow_proc,
+        raw_fallback=scfg.raw_fallback,
+        detect_timeout_ms=scfg.detect_timeout_ms,
+        one_shot=scfg.one_shot,
+        idle_timeout=scfg.idle_timeout,
+        max_frame=scfg.max_frame,
+    )
 
 
 def check_shell_seg(runtime, config):
@@ -144,3 +175,33 @@ def serve(runtime, config, on_ready=None):
             except OSError:
                 pass
     return 0
+
+
+def main(cfg_files=None, args=None, cfg_dict=None):
+    """``vamosd`` entry point: parse the config and serve sessions.
+
+    The parser is a :class:`~amitools.vamos.cfg.VamosServerParser`: the full
+    machine/runtime configuration (minus the ``vamos`` run-mode options) plus
+    the ``[server]`` section, so it is used both for the server options and to
+    build the shared runtime.
+    """
+    from amitools.vamos.cfg import VamosServerParser
+
+    parser = VamosServerParser()
+    if not parser.parse(cfg_files, args, cfg_dict):
+        return RET_CODE_CONFIG_ERROR
+    log_cfg = parser.get_log_dict().logging
+    if not log_setup(log_cfg):
+        log_help()
+        return RET_CODE_CONFIG_ERROR
+
+    config = config_from_parser(parser)
+    runtime = build_runtime(parser)
+    try:
+        if not runtime.setup():
+            return RET_CODE_CONFIG_ERROR
+        if not check_shell_seg(runtime, config):
+            return RET_CODE_CONFIG_ERROR
+        return serve(runtime, config)
+    finally:
+        runtime.teardown()
