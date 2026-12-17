@@ -106,7 +106,7 @@ def console_factory(name, path, cfg, file_system):
             ctrl_signals=cfg.get("ctrl_signals", True) if cfg else True,
             raw_console=cfg.get("raw_console", False) if cfg else False,
             palette=cfg.get("palette") if cfg else None,
-            scale=cfg.get("scale", 4) if cfg else 4,
+            scale=cfg.get("scale", 2) if cfg else 2,
             aspect=cfg.get("aspect", "4:3") if cfg else "4:3",
         )
     break_handler = cfg.get("break_handler") if cfg else None

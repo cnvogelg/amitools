@@ -11,7 +11,7 @@ The window is sized from the console geometry and two presentation options,
 like the graphics backend's ``--display-scale`` / ``--display-aspect``:
 
 * ``scale`` (``--console-scale``) is the integer pixel replication factor
-  (default 4);
+  (default 2);
 * ``aspect`` (``--console-aspect``) is the pixel aspect, ``square`` or ``4:3``
   (the default). The ratio is normalised so the larger component is 1, i.e.
   ``4:3`` makes each cell 4 wide by 3 tall.
@@ -36,9 +36,9 @@ from .keymap import console_key
 # how long a blocking read waits for an SDL event before checking again
 BLOCK_MS = 20
 
-# the console window presentation defaults: scale 4, a 4:3 pixel aspect and an
+# the console window presentation defaults: scale 2, a 4:3 pixel aspect and an
 # initial 80x50 console (see --console-scale / --console-aspect)
-DEFAULT_SCALE = 4
+DEFAULT_SCALE = 2
 DEFAULT_ASPECT = (1.0, 0.75)  # "4:3"
 DEFAULT_ROWS = 50
 DEFAULT_COLS = 80
@@ -173,6 +173,11 @@ def render_screen(
     The common SGR attributes are rendered: reverse, bold (faux), dim,
     underline, strike-through and invisible. Returns ``width * height * 4``
     bytes.
+
+    Every distinct cell (its character, colours and attributes) is composed
+    once into its ``ch`` pixel rows and cached, so a screen of repeated cells
+    (the usual case: spaces, a filled editor, a log) is blitted row by row
+    instead of being redrawn pixel by pixel.
     """
     cw, ch = font.width, font.height
     width = screen.cols * cw
@@ -180,37 +185,56 @@ def render_screen(
     buf = bytearray(width * height * 4)
     fg_default = colors[default_fg] if default_fg is not None else (0, 0, 0)
     bg_default = colors[default_bg] if default_bg is not None else (0, 0, 0)
+    # key (char, fg, bg, attr, cursor) -> the cell's ``ch`` pixel rows
+    cache = {}
 
-    def draw(row, col, char, fg, bg, attr, cursor):
-        fgrgb = colors[fg] if fg is not None else fg_default
-        bgrgb = colors[bg] if bg is not None else bg_default
-        if attr & (1 << _SGR_REVERSE) or cursor:
-            fgrgb, bgrgb = bgrgb, fgrgb
-        if attr & (1 << _SGR_DIM):
-            fgrgb = _dim(fgrgb)
-        if attr & (1 << _SGR_INVISIBLE):
-            fgrgb = bgrgb
-        x0 = col * cw
-        y0 = row * ch
-        _fill(buf, width, x0, y0, cw, ch, bgrgb)
-        _glyph(buf, width, x0, y0, char, fgrgb, font)
-        if attr & (1 << _SGR_BOLD):
-            _glyph(buf, width, x0, y0, char, fgrgb, font, dx=1)
-        if attr & (1 << _SGR_UNDERLINE):
-            _hline(buf, width, x0, y0 + ch - 1, cw, fgrgb)
-        if attr & (1 << _SGR_STRIKE):
-            _hline(buf, width, x0, y0 + ch // 2, cw, fgrgb)
+    def cell_rows(char, fg, bg, attr, cursor):
+        key = (char, fg, bg, attr, cursor)
+        rows = cache.get(key)
+        if rows is None:
+            fgrgb = colors[fg] if fg is not None else fg_default
+            bgrgb = colors[bg] if bg is not None else bg_default
+            if attr & (1 << _SGR_REVERSE) or cursor:
+                fgrgb, bgrgb = bgrgb, fgrgb
+            if attr & (1 << _SGR_DIM):
+                fgrgb = _dim(fgrgb)
+            if attr & (1 << _SGR_INVISIBLE):
+                fgrgb = bgrgb
+            cell = bytearray(cw * ch * 4)
+            _fill(cell, cw, 0, 0, cw, ch, bgrgb)
+            _glyph(cell, cw, 0, 0, char, fgrgb, font)
+            if attr & (1 << _SGR_BOLD):
+                _glyph(cell, cw, 0, 0, char, fgrgb, font, dx=1)
+            if attr & (1 << _SGR_UNDERLINE):
+                _hline(cell, cw, 0, ch - 1, cw, fgrgb)
+            if attr & (1 << _SGR_STRIKE):
+                _hline(cell, cw, 0, ch // 2, cw, fgrgb)
+            rows = [bytes(cell[y * cw * 4 : (y + 1) * cw * 4]) for y in range(ch)]
+            cache[key] = rows
+        return rows
 
+    if screen.cursor_visible:
+        cursor_row = min(screen.row, screen.rows - 1)
+        cursor_col = min(screen.col, screen.cols - 1)
+    else:
+        cursor_row = cursor_col = -1
+    row_len = width * ch * 4
     for row in range(screen.rows):
         cells = screen.buf[row]
-        for col in range(screen.cols):
-            char, fg, bg, attr = cells[col]
-            draw(row, col, char, fg, bg, attr, False)
-    if screen.cursor_visible:
-        row = min(screen.row, screen.rows - 1)
-        col = min(screen.col, screen.cols - 1)
-        char, fg, bg, attr = screen.buf[row][col]
-        draw(row, col, char, fg, bg, attr, True)
+        segs = [
+            cell_rows(
+                cells[col][0],
+                cells[col][1],
+                cells[col][2],
+                cells[col][3],
+                row == cursor_row and col == cursor_col,
+            )
+            for col in range(screen.cols)
+        ]
+        # assemble the text row one pixel row at a time, then blit it whole
+        buf[row * row_len : (row + 1) * row_len] = b"".join(
+            b"".join(segs[col][y] for col in range(screen.cols)) for y in range(ch)
+        )
     return bytes(buf)
 
 

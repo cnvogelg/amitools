@@ -324,10 +324,10 @@ What the host terminal can do is asked for through ``HostBackend``:
   a resizable SDL window with the bundled Topaz font. It is the ``sdl`` backend
   and needs the optional ``sdl2`` bindings. It starts as an 80x50 console and
   SDL key events are mapped onto the Amiga console input. The window is sized
-  like the graphics output: ``--console-scale`` (default ``4``) is the integer
+  like the graphics output: ``--console-scale`` (default ``2``) is the integer
   pixel replication factor and ``--console-aspect`` (default ``4:3``) is the
   pixel aspect, so the window is ``columns * 8 * scale * aspect_x`` by
-  ``rows * 8 * scale * aspect_y`` pixels (a cell is 32x24 px by default).
+  ``rows * 8 * scale * aspect_y`` pixels (a cell is 16x12 px by default).
   Resizing the window only changes the console in whole columns/rows: the window
   snaps to an exact cell multiple.
 

@@ -26,8 +26,8 @@ class ConsoleParser(Parser):
                 # the SDL console window: the integer pixel replication factor
                 # and the pixel aspect. The window is columns * font_x * scale
                 # * aspect_x by rows * font_y * scale * aspect_y; the defaults
-                # give 80x50 cells at 32x24 pixels each (scale 4, 4:3).
-                "scale": 4,
+                # give 80x50 cells at 16x12 pixels each (scale 2, 4:3).
+                "scale": 2,
                 "aspect": Value(str, "4:3", enum=("square", "4:3")),
             }
         }
@@ -75,7 +75,7 @@ class ConsoleParser(Parser):
                     "--console-scale",
                     action="store",
                     help="SDL console window scale: a positive integer pixel "
-                    "replication factor (default 4)",
+                    "replication factor (default 2)",
                 ),
                 "aspect": Argument(
                     "--console-aspect",

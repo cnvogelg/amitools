@@ -133,7 +133,7 @@ class ConsoleUnitConfig:
         ctrl_signals=True,
         raw_console=False,
         palette=None,
-        scale=4,
+        scale=2,
         aspect="4:3",
     ):
         # the host backend selector ("auto"/"term"/"ansi"/"dumb"/"full"/"sdl");
@@ -163,7 +163,7 @@ class ConsoleUnitConfig:
             ctrl_signals=console_cfg.ctrl_signals,
             raw_console=console_cfg.raw_console,
             palette=console_cfg.palette,
-            scale=getattr(console_cfg, "scale", 4),
+            scale=getattr(console_cfg, "scale", 2),
             aspect=getattr(console_cfg, "aspect", "4:3"),
         )
 

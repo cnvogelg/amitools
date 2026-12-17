@@ -194,6 +194,33 @@ def console_sdl_render_cursor_test():
     assert _px(data, font.width, 0, 0) == (*HOST_COLORS[0], 255)
 
 
+def console_sdl_render_cells_test():
+    # a row of cells with different attributes is composed per cell, so the
+    # cached/row-assembled buffer keeps each cell's own colours
+    s = Screen(1, 3)
+    s.cursor_visible = False
+    # cell 0: green on red
+    s.move(0, 0)
+    s.set_foreground(2)
+    s.set_background(1)
+    s.put_char(ord(" "))
+    # cell 1: the default colours
+    s.move(0, 1)
+    s.set_foreground(None)
+    s.set_background(None)
+    s.put_char(ord(" "))
+    # cell 2: reverse (the default colours swapped)
+    s.move(0, 2)
+    s.sgr_attr(7)
+    s.put_char(ord(" "))
+    font = load_topaz_font()
+    data = render_screen(s, font)
+    width = s.cols * font.width
+    assert _px(data, width, 0, 0) == (*HOST_COLORS[1], 255)
+    assert _px(data, width, font.width, 0) == (*HOST_COLORS[0], 255)
+    assert _px(data, width, 2 * font.width, 0) == (*HOST_COLORS[7], 255)
+
+
 # ----- SDLConsoleDisplay (fake SDL) -----
 
 
@@ -332,21 +359,21 @@ def console_sdl_display_window_test(monkeypatch):
 
 
 def console_sdl_display_scale_test(monkeypatch):
-    # the default presentation is scale 4 with a 4:3 pixel aspect: a cell is
-    # 32x24 px and an 80x50 console fills a 2560x1200 window
+    # the default presentation is scale 2 with a 4:3 pixel aspect: a cell is
+    # 16x12 px and an 80x50 console fills a 1280x600 window
     _EventQueue(monkeypatch)
     sdl = _FakeSDLDisplay()
     screen = Screen(50, 80)
     disp = SDLConsoleDisplay(screen, display=sdl)
-    assert disp.cell == (32, 24)
+    assert disp.cell == (16, 12)
     disp.paint(screen)
     window = sdl.windows[1]
-    assert (window.width, window.height) == (2560, 1200)
+    assert (window.width, window.height) == (1280, 600)
     # the frame stays at the font resolution and is upscaled on presentation
     frame = sdl.frames[-1]
     assert (frame.width, frame.height) == (640, 400)
     assert len(frame.rgba) == 640 * 400 * 4
-    assert frame.present_scale == (4.0, 3.0)
+    assert frame.present_scale == (2.0, 1.5)
 
 
 def console_sdl_display_square_scale_test(monkeypatch):
@@ -529,7 +556,7 @@ def console_sdl_backend_default_size_test():
     # the SDL console starts at 80x50 cells and reports that size
     backend = SDLConsoleBackend(display=_RecordingDisplay())
     assert (backend.screen.rows, backend.screen.cols) == (50, 80)
-    assert backend._scale == 4
+    assert backend._scale == 2
     assert backend._aspect == (1.0, 0.75)
     geometry = ConsoleGeometry(rows=24, cols=80)
     backend.make_writer(geometry=geometry)

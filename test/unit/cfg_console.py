@@ -67,11 +67,11 @@ def cfg_console_backend_invalid_test():
 
 
 def cfg_console_window_defaults_test():
-    # the SDL console window defaults: scale 4, 4:3 aspect
+    # the SDL console window defaults: scale 2, 4:3 aspect
     parser = VamosMainParser()
     assert parser.parse(args=["test"])
     console = parser.get_console_dict().console
-    assert console.scale == 4
+    assert console.scale == 2
     assert console.aspect == "4:3"
 
 

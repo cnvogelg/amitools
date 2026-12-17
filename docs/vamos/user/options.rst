@@ -556,12 +556,12 @@ Console
     Set the pixel replication factor of the SDL console window (the ``sdl``
     backend). One cell is ``N`` times the Topaz font size, so the window is
     ``columns * 8 * N * aspect_x`` by ``rows * 8 * N * aspect_y`` pixels. The
-    default is ``4``. Resizing the window only changes the console in whole
+    default is ``2``. Resizing the window only changes the console in whole
     columns/rows: the window snaps to an exact cell multiple.
 
     .. code-block:: text
 
-        vamos --console-backend sdl --console-scale 2 myprog
+        vamos --console-backend sdl --console-scale 4 myprog
 
     The option is also available as the ``scale`` key in the ``console``
     config section.
