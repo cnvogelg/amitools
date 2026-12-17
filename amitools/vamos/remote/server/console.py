@@ -23,7 +23,7 @@ AnsiBackend` (the client is assumed to speak ANSI/UTF-8).
 import select
 import socket
 
-from amitools.vamos.console.backend import AnsiBackend
+from amitools.vamos.console.backend import AnsiBackend, DumbBackend
 from amitools.vamos.console.modes import SCREEN_MODE_MEDIUM
 from amitools.vamos.remote import protocol
 from amitools.vamos.remote.channel import FrameChannel
@@ -52,8 +52,10 @@ __all__ = [
     "ConsoleWaiter",
     "FrameChannel",
     "RawConsoleStream",
+    "RawRemoteBackend",
     "RemoteBackend",
     "RemoteConsoleStream",
+    "null_backend_factory",
 ]
 
 # recv/send without blocking on a session socket (the socket itself stays
@@ -743,3 +745,19 @@ class RawRemoteBackend(AnsiBackend):
 
     def close(self):
         self.stream.close()
+
+
+# ---------------------------------------------------------------------------
+# the built-in default console backend
+# ---------------------------------------------------------------------------
+
+
+def null_backend_factory(cfg):
+    """the built-in default ``CONSOLE:`` backend: a null sink.
+
+    The server's default ``CONSOLE:`` must never touch the host tty; each
+    session gets its own console instance over its remote backend (see
+    ``VamosRuntime.create_console_instance``).  ``DumbBackend`` with no streams
+    discards writes, reads return EOF and no tty mode is set.
+    """
+    return DumbBackend()
