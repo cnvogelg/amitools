@@ -23,6 +23,12 @@ class ConsoleParser(Parser):
                 "ctrl_signals": True,
                 # treat the console as a raw BBS door connection
                 "raw_console": False,
+                # the SDL console window: the integer pixel replication factor
+                # and the pixel aspect. The window is columns * font_x * scale
+                # * aspect_x by rows * font_y * scale * aspect_y; the defaults
+                # give 80x50 cells at 32x24 pixels each (scale 4, 4:3).
+                "scale": 4,
+                "aspect": Value(str, "4:3", enum=("square", "4:3")),
             }
         }
         arg_cfg = {
@@ -65,6 +71,17 @@ class ConsoleParser(Parser):
                     "SetMode() asks for, and a pipe or socket on stdin/stdout "
                     "is an interactive stream that WaitForChar() can poll",
                 ),
+                "scale": Argument(
+                    "--console-scale",
+                    action="store",
+                    help="SDL console window scale: a positive integer pixel "
+                    "replication factor (default 4)",
+                ),
+                "aspect": Argument(
+                    "--console-aspect",
+                    action="store",
+                    help="SDL console pixel aspect: 'square' or '4:3' (default)",
+                ),
             }
         }
         ini_trafo = {
@@ -74,6 +91,8 @@ class ConsoleParser(Parser):
                 "medium_mode": "medium_mode",
                 "ctrl_signals": "ctrl_signals",
                 "raw_console": "raw_console",
+                "scale": "scale",
+                "aspect": "aspect",
             }
         }
         Parser.__init__(

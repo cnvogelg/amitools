@@ -552,6 +552,34 @@ Console
     The option is also available as the ``backend`` key in the ``console``
     config section. See the capabilities section in :doc:`console`.
 
+``--console-scale N``
+    Set the pixel replication factor of the SDL console window (the ``sdl``
+    backend). One cell is ``N`` times the Topaz font size, so the window is
+    ``columns * 8 * N * aspect_x`` by ``rows * 8 * N * aspect_y`` pixels. The
+    default is ``4``. Resizing the window only changes the console in whole
+    columns/rows: the window snaps to an exact cell multiple.
+
+    .. code-block:: text
+
+        vamos --console-backend sdl --console-scale 2 myprog
+
+    The option is also available as the ``scale`` key in the ``console``
+    config section.
+
+``--console-aspect RATIO``
+    Set the pixel aspect of the SDL console window (the ``sdl`` backend):
+    ``square`` (square cells) or ``4:3`` (the default), which makes each cell
+    four wide by three tall. The ratio is normalised by its larger component,
+    so ``4:3`` gives a ``1 x 0.75`` pixel aspect. It only affects the ``sdl``
+    backend; the other backends ignore it.
+
+    .. code-block:: text
+
+        vamos --console-backend sdl --console-aspect square myprog
+
+    The option is also available as the ``aspect`` key in the ``console``
+    config section.
+
 ``--console-palette COLOURS``
     Set the Amiga console colours: eight comma separated host colour indices
     (``0``-``255``) for the Amiga colour registers ``0``-``7``. An empty value

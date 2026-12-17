@@ -57,6 +57,8 @@ def _make_unit_from_config(
         out_obj=sys.stdout.buffer,
         capture_signals=config.ctrl_signals,
         raw_console=config.raw_console,
+        console_scale=config.scale,
+        console_aspect=config.aspect,
     )
     break_handler = (
         make_console_break_handler(scheduler) if scheduler is not None else None

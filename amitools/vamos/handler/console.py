@@ -103,6 +103,8 @@ class ConsoleHandler(Handler):
                 tty_state=self._tty_state,
                 capture_signals=cfg.ctrl_signals,
                 raw_console=cfg.raw_console,
+                console_scale=cfg.scale,
+                console_aspect=cfg.aspect,
             )
             if self._geometry is None:
                 self._geometry = ConsoleGeometry(backend.fileno())

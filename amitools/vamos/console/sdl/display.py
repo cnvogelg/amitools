@@ -7,9 +7,22 @@ differs. This one draws the cells into an SDL texture with the bundled Topaz
 bitmap font (the same strike the SDL graphics backend uses), presents it in a
 *resizable* window and feeds SDL key events back as Amiga console bytes.
 
-Resizing the window shrinks or grows the console: the cell grid is recomputed
-from the new pixel size, the screen is resized and the new size is reported
-through the shared geometry, so ``CSI 0 q`` and the wrap model follow the window.
+The window is sized from the console geometry and two presentation options,
+like the graphics backend's ``--display-scale`` / ``--display-aspect``:
+
+* ``scale`` (``--console-scale``) is the integer pixel replication factor
+  (default 4);
+* ``aspect`` (``--console-aspect``) is the pixel aspect, ``square`` or ``4:3``
+  (the default). The ratio is normalised so the larger component is 1, i.e.
+  ``4:3`` makes each cell 4 wide by 3 tall.
+
+The window is always ``columns * font_x * scale * aspect_x`` by
+``rows * font_y * scale * aspect_y`` pixels. The frame itself stays at the font
+resolution (one byte per font pixel) and the SDL renderer upscales it, so no
+glyph rescaling is needed. Resizing the window only changes the console in
+whole columns/rows: the cell grid is recomputed, the screen is resized, the
+window is snapped to an exact cell multiple and the new size is reported through
+the shared geometry, so ``CSI 0 q`` and the wrap model follow the window.
 
 The pixel composition (:func:`render_screen`) is pure Python and independent of
 SDL, so it is exercised without a display; only the window, the frame and the
@@ -22,6 +35,39 @@ from .keymap import console_key
 
 # how long a blocking read waits for an SDL event before checking again
 BLOCK_MS = 20
+
+# the console window presentation defaults: scale 4, a 4:3 pixel aspect and an
+# initial 80x50 console (see --console-scale / --console-aspect)
+DEFAULT_SCALE = 4
+DEFAULT_ASPECT = (1.0, 0.75)  # "4:3"
+DEFAULT_ROWS = 50
+DEFAULT_COLS = 80
+
+
+def parse_aspect(value):
+    """parse an aspect option into a normalised ``(x, y)`` pixel-aspect pair.
+
+    ``square`` (or ``None``) is ``(1, 1)``. A ratio like ``4:3`` is normalised so
+    the larger component is 1, giving ``(1, 0.75)`` -- the cell is 4 wide by 3
+    tall. A ``(x, y)`` pair passes through (normalised). Anything unrecognised
+    falls back to square.
+    """
+    if value is None or value == "square":
+        return (1.0, 1.0)
+    if isinstance(value, (tuple, list)) and len(value) == 2:
+        a, b = float(value[0]), float(value[1])
+    else:
+        parts = str(value).split(":")
+        if len(parts) != 2:
+            return (1.0, 1.0)
+        try:
+            a, b = float(parts[0]), float(parts[1])
+        except ValueError:
+            return (1.0, 1.0)
+    if a <= 0 or b <= 0:
+        return (1.0, 1.0)
+    largest = max(a, b)
+    return (a / largest, b / largest)
 
 
 def _host_colors():
@@ -116,17 +162,19 @@ def _hline(buf, width, x0, y0, w, rgb):
 
 
 def render_screen(
-    screen, font, colors=HOST_COLORS, default_fg=DEFAULT_FG, default_bg=DEFAULT_BG,
-    cell=None,
+    screen, font, colors=HOST_COLORS, default_fg=DEFAULT_FG, default_bg=DEFAULT_BG
 ):
     """compose the console cells into an RGBA byte buffer.
 
-    ``colors`` is a 256-entry table of ``(r, g, b)`` for the host colour indices
-    a cell carries (``None`` means the default foreground/background). The
-    common SGR attributes are rendered: reverse, bold (faux), dim, underline,
-    strike-through and invisible. Returns ``width * height * 4`` bytes.
+    The buffer is at the *font* resolution (``screen.cols * font.width`` by
+    ``screen.rows * font.height``); the SDL renderer upscales it by the window
+    scale. ``colors`` is a 256-entry table of ``(r, g, b)`` for the host colour
+    indices a cell carries (``None`` means the default foreground/background).
+    The common SGR attributes are rendered: reverse, bold (faux), dim,
+    underline, strike-through and invisible. Returns ``width * height * 4``
+    bytes.
     """
-    cw, ch = cell if cell else (font.width, font.height)
+    cw, ch = font.width, font.height
     width = screen.cols * cw
     height = screen.rows * ch
     buf = bytearray(width * height * 4)
@@ -175,6 +223,11 @@ class SDLConsoleDisplay:
     :meth:`read` blocks until a key has been mapped and returns the Amiga
     console bytes. The underlying :class:`~amitools.vamos.display.sdl.SDLDisplay`
     is created lazily so a screen can be driven in tests without a window.
+
+    ``scale`` and ``aspect`` set the window size: one cell is
+    ``font.width * scale * aspect_x`` by ``font.height * scale * aspect_y``
+    pixels (see :func:`parse_aspect`). The frame is kept at the font resolution
+    and upscaled by the renderer.
     """
 
     def __init__(
@@ -182,7 +235,8 @@ class SDLConsoleDisplay:
         screen,
         display=None,
         font=None,
-        cell=None,
+        scale=DEFAULT_SCALE,
+        aspect=DEFAULT_ASPECT,
         title="vamos console",
         colors=HOST_COLORS,
         default_fg=DEFAULT_FG,
@@ -195,7 +249,16 @@ class SDLConsoleDisplay:
 
             font = load_topaz_font()
         self.font = font
-        self.cell = cell if cell else (font.width, font.height)
+        self.scale = max(1, int(scale))
+        self.aspect = parse_aspect(aspect)
+        # the per-cell presentation scale the renderer upscales by, and the
+        # cell size in window pixels
+        self.scale_x = self.scale * self.aspect[0]
+        self.scale_y = self.scale * self.aspect[1]
+        self.cell = (
+            round(font.width * self.scale_x),
+            round(font.height * self.scale_y),
+        )
         self.title = title
         self.colors = colors
         self.default_fg = default_fg
@@ -231,23 +294,34 @@ class SDLConsoleDisplay:
         )
         if self.window is None:
             raise FullScreenError("cannot create the SDL console window")
-        self._make_frame(width, height)
+        self._make_frame()
 
-    def _make_frame(self, width, height):
+    def _make_frame(self):
+        # the frame is always at the font resolution; the renderer upscales it
         if self.frame is not None:
             self.frame.close()
+        width = self.screen.cols * self.font.width
+        height = self.screen.rows * self.font.height
         self.frame = self.display.create_frame(self.window, width, height)
         if self.frame is None:
             raise FullScreenError("cannot create the SDL console frame")
 
     def _apply_size(self, width, height):
-        """fit the console to a new window pixel size (a resize event)"""
+        """fit the console to a new window pixel size (a resize event).
+
+        The console only changes in whole columns/rows, so the window is snapped
+        to an exact cell multiple: dragging the window changes the console one
+        column or row at a time, never a fractional cell.
+        """
         cw, ch = self.cell
         cols = max(1, width // cw)
         rows = max(1, height // ch)
         if (rows, cols) != (self.screen.rows, self.screen.cols):
             self.screen.resize(rows, cols)
-        self._make_frame(width, height)
+            self._make_frame()
+        snap = (cols * cw, rows * ch)
+        if snap != (width, height):
+            self.display.resize_window(self.window, snap[0], snap[1])
 
     # ----- events -----
 
@@ -297,9 +371,8 @@ class SDLConsoleDisplay:
             self.colors,
             self.default_fg,
             self.default_bg,
-            self.cell,
         )
-        self.frame.present()
+        self.frame.present((self.scale_x, self.scale_y))
 
     # ----- input -----
 

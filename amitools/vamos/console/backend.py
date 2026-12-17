@@ -1023,6 +1023,8 @@ def get_host_backend(
     tty_state=None,
     capture_signals=False,
     raw_console=False,
+    console_scale=None,
+    console_aspect=None,
 ):
     """resolve the console backend selected by ``backend`` (default ``auto``).
 
@@ -1048,7 +1050,9 @@ def get_host_backend(
     ``tty_state``, whether raw mode captures the signal keys (``capture_signals``)
     and whether a pipe/socket door is read raw (``raw_console``). A capability-
     only call (no streams) resolves the backend for a key-map source; the
-    transport is then inert.
+    transport is then inert. ``console_scale`` / ``console_aspect`` are the
+    ``--console-scale`` / ``--console-aspect`` window presentation options of
+    the ``sdl`` backend; the other backends ignore them.
     """
     if backend is None:
         backend = BACKEND_AUTO
@@ -1077,7 +1081,9 @@ def get_host_backend(
         # imported lazily: the SDL subpackage imports this module
         from .sdl.backend import make_sdl_console_backend
 
-        return make_sdl_console_backend(term, **kwargs)
+        return make_sdl_console_backend(
+            term, scale=console_scale, aspect=console_aspect, **kwargs
+        )
     raise BackendError(
         "unknown console backend '%s' (use %s)" % (backend, ", ".join(BACKENDS))
     )

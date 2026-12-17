@@ -133,8 +133,10 @@ class ConsoleUnitConfig:
         ctrl_signals=True,
         raw_console=False,
         palette=None,
+        scale=4,
+        aspect="4:3",
     ):
-        # the host backend selector ("auto"/"term"/"ansi"/"dumb"/"full");
+        # the host backend selector ("auto"/"term"/"ansi"/"dumb"/"full"/"sdl");
         # None lets the unit pick the automatic backend
         self.backend = backend
         # whether medium mode (SetMode(2)) is supported
@@ -145,6 +147,10 @@ class ConsoleUnitConfig:
         self.raw_console = bool(raw_console)
         # the parsed Amiga colour register -> host colour table
         self.palette = parse_palette(palette)
+        # the SDL console window presentation (--console-scale /
+        # --console-aspect); unused by the byte and curses backends
+        self.scale = scale
+        self.aspect = aspect
 
     @classmethod
     def from_console_cfg(cls, console_cfg):
@@ -157,6 +163,8 @@ class ConsoleUnitConfig:
             ctrl_signals=console_cfg.ctrl_signals,
             raw_console=console_cfg.raw_console,
             palette=console_cfg.palette,
+            scale=getattr(console_cfg, "scale", 4),
+            aspect=getattr(console_cfg, "aspect", "4:3"),
         )
 
 

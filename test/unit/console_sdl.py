@@ -212,6 +212,7 @@ class _FakeFrame:
         self.height = height
         self.rgba = None
         self.presented = 0
+        self.present_scale = None
         self.closed = 0
 
     def close(self):
@@ -219,6 +220,7 @@ class _FakeFrame:
 
     def present(self, scale=(1, 1)):
         self.presented += 1
+        self.present_scale = scale
 
 
 class _FakeSDLDisplay:
@@ -227,6 +229,7 @@ class _FakeSDLDisplay:
         self.closed = 0
         self.windows = {}
         self.frames = []
+        self.snaps = []
         self.next_id = 1
 
     def open(self):
@@ -243,6 +246,11 @@ class _FakeSDLDisplay:
         frame = _FakeFrame(width, height)
         self.frames.append(frame)
         return frame
+
+    def resize_window(self, window, width, height):
+        self.snaps.append((width, height))
+        window.width = width
+        window.height = height
 
     def close_window(self, window):
         self.windows.pop(window.id, None)
@@ -308,34 +316,97 @@ def console_sdl_display_window_test(monkeypatch):
     _EventQueue(monkeypatch)
     sdl = _FakeSDLDisplay()
     screen = Screen(4, 10)
-    disp = SDLConsoleDisplay(screen, display=sdl)
+    # a neutral presentation keeps the window at the font resolution
+    disp = SDLConsoleDisplay(screen, display=sdl, scale=1, aspect="square")
     disp.paint(screen)
     assert sdl.opened == 1
     window = sdl.windows[1]
     assert window.resizable is True
-    # the window fits the cell grid (Topaz is 8x8)
+    # the window fits the cell grid (Topaz is 8x8, scale 1)
     assert (window.width, window.height) == (80, 32)
     # the frame carries the rendered pixels and was presented once
     frame = sdl.frames[-1]
     assert len(frame.rgba) == 80 * 32 * 4
     assert frame.presented == 1
+    assert frame.present_scale == (1.0, 1.0)
+
+
+def console_sdl_display_scale_test(monkeypatch):
+    # the default presentation is scale 4 with a 4:3 pixel aspect: a cell is
+    # 32x24 px and an 80x50 console fills a 2560x1200 window
+    _EventQueue(monkeypatch)
+    sdl = _FakeSDLDisplay()
+    screen = Screen(50, 80)
+    disp = SDLConsoleDisplay(screen, display=sdl)
+    assert disp.cell == (32, 24)
+    disp.paint(screen)
+    window = sdl.windows[1]
+    assert (window.width, window.height) == (2560, 1200)
+    # the frame stays at the font resolution and is upscaled on presentation
+    frame = sdl.frames[-1]
+    assert (frame.width, frame.height) == (640, 400)
+    assert len(frame.rgba) == 640 * 400 * 4
+    assert frame.present_scale == (4.0, 3.0)
+
+
+def console_sdl_display_square_scale_test(monkeypatch):
+    _EventQueue(monkeypatch)
+    sdl = _FakeSDLDisplay()
+    screen = Screen(25, 80)
+    disp = SDLConsoleDisplay(screen, display=sdl, scale=2, aspect="square")
+    assert disp.cell == (16, 16)
+    disp.paint(screen)
+    assert (sdl.windows[1].width, sdl.windows[1].height) == (1280, 400)
 
 
 def console_sdl_display_resize_test(monkeypatch):
     events = _EventQueue(monkeypatch, [_resize_event(160, 64)])
     sdl = _FakeSDLDisplay()
     screen = Screen(4, 10)
-    disp = SDLConsoleDisplay(screen, display=sdl)
+    disp = SDLConsoleDisplay(screen, display=sdl, scale=1, aspect="square")
     disp.paint(screen)
     # the console grew to the new window size (160x64 -> 20x8 cells)
     assert (screen.rows, screen.cols) == (8, 20)
-    # a new frame was created for the new pixel size
+    # a new frame was created at the font resolution
     assert (sdl.frames[-1].width, sdl.frames[-1].height) == (160, 64)
     assert sdl.frames[-1].presented == 1
     # shrinking works too
     events.events.append(_resize_event(40, 16))
     disp.paint(screen)
     assert (screen.rows, screen.cols) == (2, 5)
+
+
+def console_sdl_display_resize_snap_test(monkeypatch):
+    # a resize that is not a whole number of cells only changes the console in
+    # whole columns/rows and the window is snapped to the exact cell multiple
+    events = _EventQueue(monkeypatch, [_resize_event(150, 70)])
+    sdl = _FakeSDLDisplay()
+    screen = Screen(4, 10)
+    disp = SDLConsoleDisplay(screen, display=sdl, scale=1, aspect="square")
+    disp.paint(screen)
+    # 150x70 with 8x8 cells -> 18x8 cells, window snapped to 144x64
+    assert (screen.rows, screen.cols) == (8, 18)
+    assert sdl.snaps[-1] == (144, 64)
+    assert (sdl.windows[1].width, sdl.windows[1].height) == (144, 64)
+    # an exact multiple needs no snap
+    events.events.append(_resize_event(80, 80))
+    disp.paint(screen)
+    assert (screen.rows, screen.cols) == (10, 10)
+    assert sdl.snaps[-1] == (144, 64)
+
+
+def console_sdl_parse_aspect_test():
+    from amitools.vamos.console.sdl.display import parse_aspect
+
+    assert parse_aspect("square") == (1.0, 1.0)
+    assert parse_aspect(None) == (1.0, 1.0)
+    assert parse_aspect("4:3") == (1.0, 0.75)
+    # a taller ratio keeps the height and shrinks the width
+    assert parse_aspect("3:4") == (0.75, 1.0)
+    assert parse_aspect((1.0, 0.75)) == (1.0, 0.75)
+    # an unrecognised value falls back to square
+    assert parse_aspect("bogus") == (1.0, 1.0)
+    assert parse_aspect("4:0") == (1.0, 1.0)
 
 
 def console_sdl_display_key_test(monkeypatch):
@@ -452,6 +523,34 @@ def console_sdl_backend_is_full_screen_test():
     assert isinstance(backend, FullScreenBackend)
 
 
+def console_sdl_backend_default_size_test():
+    from amitools.vamos.console.geometry import ConsoleGeometry
+
+    # the SDL console starts at 80x50 cells and reports that size
+    backend = SDLConsoleBackend(display=_RecordingDisplay())
+    assert (backend.screen.rows, backend.screen.cols) == (50, 80)
+    assert backend._scale == 4
+    assert backend._aspect == (1.0, 0.75)
+    geometry = ConsoleGeometry(rows=24, cols=80)
+    backend.make_writer(geometry=geometry)
+    assert (geometry.rows, geometry.cols) == (50, 80)
+
+
+def console_sdl_backend_scale_aspect_test():
+    backend = SDLConsoleBackend(scale=2, aspect="square")
+    assert backend._scale == 2
+    assert backend._aspect == (1.0, 1.0)
+    # the display receives the scale/aspect and sizes a cell accordingly
+    display = backend._ensure_display()
+    assert display.cell == (16, 16)
+
+
+def console_sdl_backend_explicit_screen_test():
+    # an explicit screen overrides the 80x50 default
+    backend = SDLConsoleBackend(screen=Screen(10, 40), display=_RecordingDisplay())
+    assert (backend.screen.rows, backend.screen.cols) == (10, 40)
+
+
 # ----- get_host_backend selection -----
 
 
@@ -459,6 +558,15 @@ def console_sdl_get_host_backend_test():
     backend = get_host_backend(backend="sdl")
     assert isinstance(backend, SDLConsoleBackend)
     assert backend.full_screen is True
+    # the console window starts at 80x50 cells
+    assert (backend.screen.rows, backend.screen.cols) == (50, 80)
+
+
+def console_sdl_get_host_backend_options_test():
+    # --console-scale / --console-aspect reach the sdl backend
+    backend = get_host_backend(backend="sdl", console_scale=2, console_aspect="square")
+    assert backend._scale == 2
+    assert backend._aspect == (1.0, 1.0)
 
 
 def console_sdl_get_host_backend_missing_test(monkeypatch):

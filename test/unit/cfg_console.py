@@ -66,6 +66,40 @@ def cfg_console_backend_invalid_test():
     assert parser.parse(args=["--console-backend", "bogus", "test"]) is False
 
 
+def cfg_console_window_defaults_test():
+    # the SDL console window defaults: scale 4, 4:3 aspect
+    parser = VamosMainParser()
+    assert parser.parse(args=["test"])
+    console = parser.get_console_dict().console
+    assert console.scale == 4
+    assert console.aspect == "4:3"
+
+
+def cfg_console_window_cli_test():
+    parser = VamosMainParser()
+    assert parser.parse(
+        args=["--console-scale", "2", "--console-aspect", "square", "test"]
+    )
+    console = parser.get_console_dict().console
+    assert console.scale == 2
+    assert console.aspect == "square"
+
+
+def cfg_console_window_ini_test():
+    parser = VamosMainParser()
+    assert parser.parse(args=["test"])
+    parser.parse_dict_config({"console": {"scale": "3", "aspect": "square"}}, "ini")
+    console = parser.get_console_dict().console
+    assert console.scale == 3
+    assert console.aspect == "square"
+
+
+def cfg_console_window_aspect_invalid_test():
+    # an unknown aspect is rejected while the args are parsed
+    parser = VamosMainParser()
+    assert parser.parse(args=["--console-aspect", "bogus", "test"]) is False
+
+
 def cfg_console_moved_options_defaults_test():
     parser = VamosMainParser()
     assert parser.parse(args=["test"])

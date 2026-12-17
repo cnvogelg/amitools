@@ -16,14 +16,28 @@ back as Amiga console bytes.
 """
 
 from .backend import SDLConsoleBackend, make_sdl_console_backend
-from .display import HOST_COLORS, SDLConsoleDisplay, render_screen
+from .display import (
+    DEFAULT_ASPECT,
+    DEFAULT_COLS,
+    DEFAULT_ROWS,
+    DEFAULT_SCALE,
+    HOST_COLORS,
+    SDLConsoleDisplay,
+    parse_aspect,
+    render_screen,
+)
 from .keymap import console_key
 
 __all__ = [
+    "DEFAULT_ASPECT",
+    "DEFAULT_COLS",
+    "DEFAULT_ROWS",
+    "DEFAULT_SCALE",
     "HOST_COLORS",
     "SDLConsoleBackend",
     "SDLConsoleDisplay",
     "console_key",
     "make_sdl_console_backend",
+    "parse_aspect",
     "render_screen",
 ]

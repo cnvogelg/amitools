@@ -322,8 +322,14 @@ What the host terminal can do is asked for through ``HostBackend``:
   backend and needs the host ``curses`` module and a real terminal.
 * **SDL window** (``SDLConsoleBackend``) is the same full-screen console drawn in
   a resizable SDL window with the bundled Topaz font. It is the ``sdl`` backend
-  and needs the optional ``sdl2`` bindings. Resizing the window shrinks or grows
-  the console, and SDL key events are mapped onto the Amiga console input.
+  and needs the optional ``sdl2`` bindings. It starts as an 80x50 console and
+  SDL key events are mapped onto the Amiga console input. The window is sized
+  like the graphics output: ``--console-scale`` (default ``4``) is the integer
+  pixel replication factor and ``--console-aspect`` (default ``4:3``) is the
+  pixel aspect, so the window is ``columns * 8 * scale * aspect_x`` by
+  ``rows * 8 * scale * aspect_y`` pixels (a cell is 32x24 px by default).
+  Resizing the window only changes the console in whole columns/rows: the window
+  snaps to an exact cell multiple.
 
 When no terminfo entry is usable the translator degrades to plain ANSI rather
 than failing. Tab stops use the host's own ``HTS``/``TBC`` handling.

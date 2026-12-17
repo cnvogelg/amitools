@@ -259,7 +259,12 @@ capabilities; the ``HostToAmiga`` input mapper asks it for the key sequences
   (:class:`~amitools.vamos.console.sdl.display.SDLConsoleDisplay`) and fed by
   SDL key events instead of the host tty. It is *not* a tty on either side
   (``is_tty_in()`` is false, so no host charset conversion is applied) and it is
-  interactive, so the console's own editor always owns the input.
+  interactive, so the console's own editor always owns the input. It starts as
+  an 80x50 console and sizes the window from the ``--console-scale`` /
+  ``--console-aspect`` options: ``render_screen`` composes the cells at the
+  *font* resolution and ``SDLFrame.present((scale_x, scale_y))`` upscales it, so
+  a resize recomputes the cell grid, snaps the window to an exact cell multiple
+  and reports the new size through the shared geometry.
 
 ``get_host_backend`` resolves the selector (``auto``/``term``/``ansi``/``dumb``/
 ``full``/``sdl``); ``auto`` picks the best available and a forced backend that
