@@ -1,6 +1,7 @@
 import cProfile
 import io
 import pstats
+import sys
 
 from .cfg import VamosMainParser
 from .cmdcore import CommandManager
@@ -9,6 +10,8 @@ from .machine import Machine, MemoryMap, Runtime
 from .log import log_main, log_setup, log_help
 from .path import VamosPathManager, SysPathResolver, VolumeController, AssignController
 from .handler import build_handler_manager
+from .console import BackendError, ConsoleUnitConfig, make_console_break_handler
+from .console.geometry import ConsoleGeometry, ReplyQueue
 from .trace import TraceManager
 from .libmgr import SetupLibManager
 from .schedule import Scheduler
@@ -17,6 +20,18 @@ from .mode import ModeContext, ModeSetup, ProcArgs
 from .disk import DiskSession, DiskController
 
 RET_CODE_CONFIG_ERROR = 1000
+
+
+def _console_fileno():
+    """the host fd the console reads from, or None when there is none.
+
+    The console backend owns ``sys.stdin.buffer`` (see ``handler/console.py``),
+    so this is the same fd the unit would query for the window size.
+    """
+    try:
+        return sys.stdin.buffer.fileno()
+    except (AttributeError, OSError, ValueError):
+        return None
 
 
 class _DiskDosSetupError(RuntimeError):
@@ -163,21 +178,32 @@ def main(
         schedule_cfg = mp.get_schedule_dict().schedule
         scheduler = Scheduler.from_cfg(machine, schedule_cfg)
 
-        def console_break(signals):
-            """deliver a console break key to the process reading the console"""
-            task = scheduler.get_running_task()
-            if task is not None:
-                task.set_signal(signals, signals)
+        # one shared console configuration drives both the CONSOLE: handler and
+        # console.device, so they resolve the same backend and honour the same
+        # buffer-mode, break-signal, raw-door and palette settings
+        console_cfg = mp.get_console_dict().console
+        console_config = ConsoleUnitConfig.from_console_cfg(console_cfg)
+        console_break = make_console_break_handler(scheduler)
+        # one window geometry and one report queue shared by the CONSOLE:
+        # handler and console.device, so a window-status request made through
+        # either face is answered on the same read stream and both follow a
+        # host resize (the SIGWINCH install is reference-counted on the
+        # geometry, so the handler is only removed when both released it)
+        console_geometry = ConsoleGeometry(_console_fileno())
+        console_reply = ReplyQueue()
 
         # build file system handlers for the configured volumes
-        dos_cfg = mp.get_dos_dict().dos
-        handler_mgr = build_handler_manager(
-            path_mgr,
-            medium_mode=dos_cfg.medium_mode,
-            ctrl_signals=dos_cfg.ctrl_signals,
-            raw_console=dos_cfg.raw_console,
-            break_handler=console_break,
-        )
+        try:
+            handler_mgr = build_handler_manager(
+                path_mgr,
+                console_config=console_config,
+                break_handler=console_break,
+                console_geometry=console_geometry,
+                console_reply=console_reply,
+            )
+        except BackendError as exc:
+            log_main.error("console setup failed: %s", exc)
+            return error_code
 
         # a default runtime for m68k code execution after scheduling
         default_runtime = Runtime(machine, machine.scratch_end)
@@ -198,12 +224,42 @@ def main(
             log_main.error("disk setup failed: %s", exc)
             return error_code
         from .cfg.display import parse_display_scale
+        from .display import DisplayConfig, create_display
 
         try:
             display_scale = parse_display_scale(mp.get_display_dict().display.scale)
         except ValueError as exc:
             log_main.error("display setup failed: %s", exc)
             return error_code
+        # the host display and the shared console configuration are handed to
+        # the lib contexts through the context-setup hook, so the lib manager
+        # stays unaware of which extras a context receives
+        display = create_display(
+            mp.get_display_dict().display.backend,
+            mp.get_display_dict().display.output,
+        )
+        display_config = DisplayConfig(
+            display,
+            display_scale,
+            mp.get_display_dict().display.aspect,
+        )
+        # only the libraries that actually present to the host display receive
+        # the display configuration; others fall back to the default display
+        display_libs = ("graphics.library", "intuition.library", "asl.library")
+        # the shared console objects are only read by console.device; the
+        # CONSOLE: handler gets them directly from build_handler_manager, so
+        # they are published on that one context instead of every context
+        console_libs = ("console.device",)
+
+        def ctx_setup(name, ctx):
+            ctx.scheduler = scheduler
+            if name in console_libs:
+                ctx.console = console_config
+                ctx.console_geometry = console_geometry
+                ctx.console_reply = console_reply
+            if name in display_libs:
+                ctx.display = display_config
+
         slm = SetupLibManager(
             machine,
             mem_map,
@@ -212,11 +268,8 @@ def main(
             path_mgr,
             main_profiler=main_profiler,
             handler_mgr=handler_mgr,
-            display_scale=display_scale,
-            display_aspect=mp.get_display_dict().display.aspect,
-            display_backend=mp.get_display_dict().display.backend,
-            display_output=mp.get_display_dict().display.output,
             globvec=mp.get_dos_dict().dos.globvec,
+            ctx_setup=ctx_setup,
         )
         if not slm.parse_config(lib_cfg):
             log_main.error("lib manager setup failed!")

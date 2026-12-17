@@ -51,6 +51,10 @@ by ``key=value`` lines. For example:
     stack_size=32
     logging=dos:info,exec:debug
 
+    [console]
+    backend=auto
+    palette=7,0,15,4,9,10,14,13
+
     [icon.library]
     mode=off
 

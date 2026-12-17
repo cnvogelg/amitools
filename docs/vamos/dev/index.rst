@@ -10,6 +10,7 @@ the library configuration, and provides a Python API reference with examples.
 
     architecture
     handler
+    console
     lib
     exec
     utility

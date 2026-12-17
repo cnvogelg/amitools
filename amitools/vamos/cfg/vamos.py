@@ -1,4 +1,5 @@
 from . import (
+    ConsoleParser,
     DiskParser,
     DisplayParser,
     DosParser,
@@ -50,6 +51,9 @@ class VamosMainParser(MainParser):
         self.add_parser(self.schedule)
         self.display = DisplayParser()
         self.add_parser(self.display)
+        # console
+        self.console = ConsoleParser()
+        self.add_parser(self.console)
         # python commands
         self.command = CommandParser()
         self.add_parser(self.command)
@@ -86,6 +90,9 @@ class VamosMainParser(MainParser):
 
     def get_display_dict(self):
         return self.display.get_cfg_dict()
+
+    def get_console_dict(self):
+        return self.console.get_cfg_dict()
 
     def get_command_dict(self):
         return self.command.get_cfg_dict()

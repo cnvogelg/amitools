@@ -82,6 +82,7 @@ Documentation
 
 * :doc:`dev/architecture` -- how vamos is built and how the packages fit together
 * :doc:`dev/handler` -- the file system handler layer and its API
+* :doc:`dev/console` -- the console engine behind ``CONSOLE:`` and ``console.device``
 * :doc:`dev/lib` -- library loading and configuration
 * :doc:`dev/exec` -- the ``exec.library`` implementation and its topic mixins
 * :doc:`dev/api` -- Python API reference and examples

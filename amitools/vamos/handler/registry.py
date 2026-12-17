@@ -19,6 +19,9 @@ from .native import native_factory
 from .nil import NilHandler
 from .ram import RamHandler
 
+from amitools.vamos.console.backend import get_host_backend
+from amitools.vamos.console.device import ConsoleUnitConfig
+
 
 class HandlerRegistry:
     """Registry of handler factories keyed by a lower-cased type name."""
@@ -82,17 +85,43 @@ def console_factory(name, path, cfg, file_system):
 
     ``raw_console`` (``--raw-console``) treats the console as a raw BBS door
     connection, see :class:`ConsoleStream`.
+
+    The parsed options are carried in one shared
+    :class:`~amitools.vamos.console.device.ConsoleUnitConfig`: the built-in
+    console device receives it as ``cfg["console_config"]`` (so the handler and
+    ``console.device`` share one configuration), while a volume that declares
+    the individual ``?backend``/``?medium_mode``/... keys still builds its own.
+
+    ``backend`` (``--console-backend``) selects the host backend the
+    translator uses; it is resolved here, so a forced backend that is not
+    available (e.g. ``term`` without a terminfo entry) raises
+    :class:`~amitools.vamos.console.backend.BackendError` while the handlers are built.
     """
-    medium_mode = bool(cfg.get("medium_mode", True)) if cfg else True
-    ctrl_signals = bool(cfg.get("ctrl_signals", True)) if cfg else True
+    if cfg and cfg.get("console_config") is not None:
+        console_config = cfg["console_config"]
+    else:
+        console_config = ConsoleUnitConfig(
+            backend=cfg.get("backend") if cfg else None,
+            medium_mode=cfg.get("medium_mode", True) if cfg else True,
+            ctrl_signals=cfg.get("ctrl_signals", True) if cfg else True,
+            raw_console=cfg.get("raw_console", False) if cfg else False,
+            palette=cfg.get("palette") if cfg else None,
+        )
     break_handler = cfg.get("break_handler") if cfg else None
-    raw_console = bool(cfg.get("raw_console", False)) if cfg else False
+    # the shared window geometry and report queue (when main built them); a
+    # standalone handler builds its own geometry on the first open
+    geometry = cfg.get("console_geometry") if cfg else None
+    reply = cfg.get("console_reply") if cfg else None
+    # validate the selector here, so a forced backend that is not available
+    # (e.g. ``term`` without a terminfo entry) raises while the handlers are
+    # built; the handler resolves the real backend with its streams later
+    get_host_backend(backend=console_config.backend)
     return ConsoleHandler(
         name,
-        medium_mode=medium_mode,
-        ctrl_signals=ctrl_signals,
+        console_config,
         break_handler=break_handler,
-        raw_console=raw_console,
+        geometry=geometry,
+        reply=reply,
     )
 
 

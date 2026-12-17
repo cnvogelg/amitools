@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from amitools.vamos.display import create_display
+from amitools.vamos.display import DisplayConfig, create_display
 from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary, RPBatch
 from amitools.vamos.lib.graphics import RastPortStruct
 from amitools.vamos.lib.intuition import TextFontStruct
@@ -17,7 +17,7 @@ from amitools.vamos.mem import MemoryAlloc
 def ctx(monkeypatch):
     ctx = SimpleNamespace(mem=MockMemory(), cpu=MockCPU(), measured=[], fail=False)
     # this suite exercises the SDL text metrics; the default is now headless
-    ctx.display = create_display("sdl")
+    ctx.display = DisplayConfig(create_display("sdl"))
     ctx.alloc = MemoryAlloc(ctx.mem)
     ctx.font = TextFontStruct.alloc(ctx.alloc)
     ctx.rp = RastPortStruct.alloc(ctx.alloc)

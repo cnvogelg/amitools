@@ -350,8 +350,10 @@ class FileManager:
             fh = self.files_by_b_addr[b_addr]
             # AmigaDOS has no problem reading from an output console handle
             # or writing to the input handle for the console. The console
-            # streams know their direction, so redirect between the two.
-            direction = getattr(fh.obj, "direction", None)
+            # handler file knows the open's direction, so redirect between the
+            # two (the unit itself is bidirectional).
+            handler_file = getattr(fh, "handler_file", None)
+            direction = getattr(handler_file, "direction", None)
             if for_writing is True and direction == "in":
                 return self.std_output
             elif for_writing is False and direction == "out":

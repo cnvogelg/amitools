@@ -41,6 +41,8 @@ class VLibManager(object):
         self.addr_vlib = {}
         self.name_vlib = {}
         self.ctx_extra_attr = {}
+        # optional callback ``fn(name, ctx)`` run for every context built
+        self.ctx_setup = None
 
     def _setup_creator(self):
         # tools
@@ -68,9 +70,24 @@ class VLibManager(object):
         """set extra attributes automatically added to each context"""
         self.ctx_extra_attr[key] = val
 
-    def _add_ctx_extra_attr(self, ctx):
+    def set_ctx_setup(self, ctx_setup):
+        """register a callback ``fn(name, ctx)`` run for each context built.
+
+        The callback adds caller-specific entries to a context (e.g. the shared
+        console configuration or the host display) and receives the context's
+        name (the library it is registered for) plus the context itself. It runs
+        after the global ``ctx_extra_attr`` are applied, so it may override
+        them. A context shared by several libraries (e.g. the exec/dos context)
+        is reported once per name, so the callback should be idempotent.
+        ``None`` removes the callback.
+        """
+        self.ctx_setup = ctx_setup
+
+    def _setup_ctx(self, name, ctx):
         for key, val in self.ctx_extra_attr.items():
             setattr(ctx, key, val)
+        if self.ctx_setup is not None:
+            self.ctx_setup(name, ctx)
 
     def add_impl_cls(self, name, impl_cls):
         # a loaded vlib keeps the impl it was made with, so registering one
@@ -96,7 +113,7 @@ class VLibManager(object):
 
     def add_ctx(self, name, ctx):
         self.ctx_map[name] = ctx
-        self._add_ctx_extra_attr(ctx)
+        self._setup_ctx(name, ctx)
 
     def bootstrap_exec(self, exec_info=None, version=0, revision=0):
         """setup exec library"""
@@ -229,7 +246,7 @@ class VLibManager(object):
         if not ctx:
             ctx = LibCtx(self.machine, self.runner, self.alloc)
             self.ctx_map[name] = ctx
-            self._add_ctx_extra_attr(ctx)
+            self._setup_ctx(name, ctx)
         # get impl
         if fake:
             impl = None
