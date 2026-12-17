@@ -90,8 +90,17 @@ class VamosRuntime:
     of going through ``main()``'s single run.
     """
 
-    def __init__(self, mp):
+    def __init__(self, mp, *, console_backend_factory=None):
         self.mp = mp
+        # how the built-in default CONSOLE: builds its host backend: None uses
+        # the host's stdin/stdout; a server injects a factory returning a null
+        # backend, so the default console never touches the host tty and each
+        # session's own console is created separately (see
+        # ``create_console_instance``)
+        self.console_backend_factory = console_backend_factory
+        # the shared console configuration (built in setup()); reused by the
+        # per-session console instances
+        self.console_config = None
         # filled by setup()
         self.disk_session = None
         self.main_profiler = None
@@ -178,6 +187,7 @@ class VamosRuntime:
             # the same buffer-mode, break-signal, raw-door and palette settings
             console_cfg = mp.get_console_dict().console
             console_config = ConsoleUnitConfig.from_console_cfg(console_cfg)
+            self.console_config = console_config
             console_break = make_console_break_handler(self.scheduler)
             # one window geometry and one report queue shared by the CONSOLE:
             # handler and console.device, so a window-status request made
@@ -196,6 +206,7 @@ class VamosRuntime:
                     break_handler=console_break,
                     console_geometry=console_geometry,
                     console_reply=console_reply,
+                    console_backend_factory=self.console_backend_factory,
                 )
             except BackendError as exc:
                 log_main.error("console setup failed: %s", exc)
@@ -394,6 +405,46 @@ class VamosRuntime:
         (one per task).
         """
         return run_task_list(self.scheduler, task_list)
+
+    # ----- per-session consoles -----
+
+    def _file_mgr(self):
+        """the live FileManager (or None before the base libs are open)"""
+        dos_impl = getattr(self.slm, "dos_impl", None)
+        return getattr(dos_impl, "file_mgr", None)
+
+    def create_console_instance(self, backend, owner=None):
+        """create a per-session console instance over an injected backend.
+
+        ``backend`` is the session's :class:`~amitools.vamos.console.backend.
+        HostBackend` (e.g. a :class:`~amitools.vamos.remote.server.console.
+        RemoteBackend` over the session's socket). The instance gets its own
+        packet port and is *not* made the ``CONSOLE:`` default, so name-based
+        dispatch is unchanged. Give it to the session's process as its
+        ``console_instance`` and release it with :meth:`free_console_instance`
+        when the session ends.
+        """
+        cfg = {
+            "console_config": self.console_config,
+            "break_handler": self.deliver_break,
+            "backend_factory": lambda _cfg, backend=backend: backend,
+        }
+        instance = self.handler_mgr.create_device_instance(
+            "console", cfg, kind="device-open", owner=owner
+        )
+        file_mgr = self._file_mgr()
+        if file_mgr is not None:
+            self.handler_mgr.bind_instance_dispatcher(
+                instance, file_mgr.port_mgr, file_mgr.mem, file_mgr._make_decoder
+            )
+        return instance
+
+    def free_console_instance(self, instance):
+        """release a per-session console instance and its open handles"""
+        file_mgr = self._file_mgr()
+        if file_mgr is not None:
+            file_mgr.close_console_handles(instance)
+        self.handler_mgr.free_instance(instance)
 
     def deliver_break(self, signals):
         """deliver a console break signal to the process reading the console.
