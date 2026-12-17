@@ -68,6 +68,7 @@ class ConsoleHandler(Handler):
         break_handler=None,
         geometry=None,
         reply=None,
+        backend_factory=None,
     ):
         super().__init__(name, is_filesystem=False)
         # the shared console configuration (backend selector, medium mode,
@@ -77,6 +78,10 @@ class ConsoleHandler(Handler):
         self._console = None
         # called with the exec break signal mask for Ctrl+C/D/E/F
         self._break_handler = break_handler
+        # how the unit builds its host backend: None uses the host's
+        # stdin/stdout; a factory (a remote or null backend) owns its own
+        # transport and tty state
+        self._backend_factory = backend_factory
         # the tty state captured before the unit takes the tty over (so a
         # restore returns to the original cooked mode)
         self._tty_state = None
@@ -88,24 +93,35 @@ class ConsoleHandler(Handler):
         self._reply = reply if reply is not None else ReplyQueue()
         self._geometry = geometry
 
+    def _make_backend(self, cfg):
+        """resolve the unit's host backend
+
+        A ``backend_factory`` (a remote or null backend) owns its own transport
+        and tty state. Otherwise the host's stdin/stdout are used with the
+        shared tty state captured before the unit takes the tty over.
+        """
+        if self._backend_factory is not None:
+            return self._backend_factory(cfg)
+        # capture the original (cooked) tty state before the unit takes
+        # the tty over for the break signals
+        if self._tty_state is None:
+            self._tty_state = get_tty_state(sys.stdin.buffer)
+        return get_host_backend(
+            backend=cfg.backend,
+            in_obj=sys.stdin.buffer,
+            out_obj=sys.stdout.buffer,
+            tty_state=self._tty_state,
+            capture_signals=cfg.ctrl_signals,
+            raw_console=cfg.raw_console,
+            console_scale=cfg.scale,
+            console_aspect=cfg.aspect,
+        )
+
     def _unit(self):
         """build the one bidirectional unit lazily"""
         if self._console is None:
             cfg = self._config
-            # capture the original (cooked) tty state before the unit takes
-            # the tty over for the break signals
-            if self._tty_state is None:
-                self._tty_state = get_tty_state(sys.stdin.buffer)
-            backend = get_host_backend(
-                backend=cfg.backend,
-                in_obj=sys.stdin.buffer,
-                out_obj=sys.stdout.buffer,
-                tty_state=self._tty_state,
-                capture_signals=cfg.ctrl_signals,
-                raw_console=cfg.raw_console,
-                console_scale=cfg.scale,
-                console_aspect=cfg.aspect,
-            )
+            backend = self._make_backend(cfg)
             if self._geometry is None:
                 self._geometry = ConsoleGeometry(backend.fileno())
             options = ConsoleUnitOptions.from_config(
