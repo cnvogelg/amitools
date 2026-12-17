@@ -1000,7 +1000,15 @@ BACKEND_TERM = "term"
 BACKEND_ANSI = "ansi"
 BACKEND_DUMB = "dumb"
 BACKEND_FULL = "full"
-BACKENDS = (BACKEND_AUTO, BACKEND_TERM, BACKEND_ANSI, BACKEND_DUMB, BACKEND_FULL)
+BACKEND_SDL = "sdl"
+BACKENDS = (
+    BACKEND_AUTO,
+    BACKEND_TERM,
+    BACKEND_ANSI,
+    BACKEND_DUMB,
+    BACKEND_FULL,
+    BACKEND_SDL,
+)
 
 
 class BackendError(Exception):
@@ -1023,10 +1031,13 @@ def get_host_backend(
     The other names force a backend *without* probing: ``term`` (terminfo / VT),
     ``ansi`` or ``dumb``. ``full`` is the full-screen curses console: it
     renders into an in-memory screen instead of host bytes (see
-    :mod:`amitools.vamos.console.fullscreen`). A forced backend that cannot be
+    :mod:`amitools.vamos.console.fullscreen`); ``sdl`` is the same full-screen
+    console in a resizable SDL window (see
+    :mod:`amitools.vamos.console.sdl`). A forced backend that cannot be
     provided raises :class:`BackendError` -- e.g. ``term`` when there is no terminfo
-    entry (or no ``curses`` package) and no VT processing can be enabled, or
-    ``full`` when the ``curses`` module is missing.
+    entry (or no ``curses`` package) and no VT processing can be enabled,
+    ``full`` when the ``curses`` module is missing, or ``sdl`` when the ``sdl2``
+    module is missing.
 
     ``term`` is the terminfo database on Unix and VT processing on Windows; the
     name comes from "terminal", covering both. (``DumbBackend`` is also used
@@ -1062,6 +1073,11 @@ def get_host_backend(
         from .fullscreen import make_full_screen_backend
 
         return make_full_screen_backend(term, **kwargs)
+    if backend == BACKEND_SDL:
+        # imported lazily: the SDL subpackage imports this module
+        from .sdl.backend import make_sdl_console_backend
+
+        return make_sdl_console_backend(term, **kwargs)
     raise BackendError(
         "unknown console backend '%s' (use %s)" % (backend, ", ".join(BACKENDS))
     )

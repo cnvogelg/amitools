@@ -49,6 +49,17 @@ def cfg_console_backend_full_test():
     assert parser.get_console_dict().console.backend == "full"
 
 
+def cfg_console_backend_sdl_test():
+    # the SDL-windowed full-screen console backend is accepted too
+    parser = VamosMainParser()
+    assert parser.parse(args=["--console-backend", "sdl", "test"])
+    assert parser.get_console_dict().console.backend == "sdl"
+    parser = VamosMainParser()
+    assert parser.parse(args=["test"])
+    parser.parse_dict_config({"console": {"backend": "sdl"}}, "ini")
+    assert parser.get_console_dict().console.backend == "sdl"
+
+
 def cfg_console_backend_invalid_test():
     # an unknown backend is rejected while the args are parsed
     parser = VamosMainParser()

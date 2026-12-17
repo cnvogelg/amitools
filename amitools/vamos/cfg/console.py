@@ -11,10 +11,10 @@ class ConsoleParser(Parser):
                 "palette": "",
                 # which host backend the ESC-code translator uses: "auto"
                 # picks the best available (terminfo/VT, then ANSI), the other
-                # names force terminfo/VT, ANSI, the dumb fallback or the
-                # curses full-screen console.
+                # names force terminfo/VT, ANSI, the dumb fallback, the curses
+                # full-screen console or the SDL-windowed full-screen console.
                 "backend": Value(
-                    str, "auto", enum=("auto", "term", "ansi", "dumb", "full")
+                    str, "auto", enum=("auto", "term", "ansi", "dumb", "full", "sdl")
                 ),
                 # the medium-mode console: SetMode(2) is reported as unsupported
                 # so the shell stays cooked when disabled.
@@ -41,7 +41,8 @@ class ConsoleParser(Parser):
                     help="console backend: 'auto' picks the best available "
                     "(terminfo/VT, then ANSI); 'term', 'ansi' and 'dumb' force "
                     "that backend and fail if it is not available; 'full' uses "
-                    "the curses full-screen console",
+                    "the curses full-screen console; 'sdl' renders the "
+                    "full-screen console in a resizable SDL window",
                 ),
                 "medium_mode": Argument(
                     "--no-medium-mode",

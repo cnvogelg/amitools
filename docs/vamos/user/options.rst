@@ -538,13 +538,16 @@ Console
     alternate screen, so programs that address the screen directly (move the
     cursor, erase regions, scroll, colour cells) render correctly. It needs the
     host ``curses`` module and a real terminal and fails with an error
-    otherwise.
+    otherwise. ``sdl`` is the same full-screen console drawn in a resizable SDL
+    window (the bundled Topaz font); it needs the ``sdl2`` bindings and fails
+    with an error otherwise.
 
     .. code-block:: text
 
         vamos --console-backend term myprog
         vamos -G dumb myprog
         vamos --console-backend full myprog
+        vamos --console-backend sdl myprog
 
     The option is also available as the ``backend`` key in the ``console``
     config section. See the capabilities section in :doc:`console`.

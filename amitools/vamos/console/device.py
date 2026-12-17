@@ -336,6 +336,12 @@ class ConsoleUnit:
                 # away so Ctrl+C/D/E/F reach the editor instead of the host
                 # tty (which would turn Ctrl+C into SIGINT)
                 self._engage_editor(medium=False)
+        elif self.full_screen and self.interactive:
+            # a full-screen console with no host tty (the SDL window) owns the
+            # whole screen and all of its input, so engage our own editor
+            # (cooked) right away, exactly like the curses full-screen console
+            # does on a tty
+            self._engage_editor(medium=False)
 
     def _make_out_conv(self, palette):
         """build the output translator for the host backend"""

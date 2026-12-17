@@ -320,6 +320,10 @@ What the host terminal can do is asked for through ``HostBackend``:
   screen, so a program that addresses the screen directly (move the cursor,
   erase regions, scroll, colour cells) renders correctly. It is the ``full``
   backend and needs the host ``curses`` module and a real terminal.
+* **SDL window** (``SDLConsoleBackend``) is the same full-screen console drawn in
+  a resizable SDL window with the bundled Topaz font. It is the ``sdl`` backend
+  and needs the optional ``sdl2`` bindings. Resizing the window shrinks or grows
+  the console, and SDL key events are mapped onto the Amiga console input.
 
 When no terminfo entry is usable the translator degrades to plain ANSI rather
 than failing. Tab stops use the host's own ``HTS``/``TBC`` handling.
@@ -336,14 +340,16 @@ the console on each request, so a resize is picked up by the next status report.
 The backend is chosen automatically by default; ``--console-backend`` (or the
 ``backend`` key in the ``console`` config section) selects it explicitly.
 ``auto`` (the default) picks the best available (terminfo/VT, then ANSI, then
-dumb); ``term``, ``ansi``, ``dumb`` and ``full`` force one backend and fail with
-an error if it is not available, e.g. ``term`` without a terminfo entry or
-``full`` without the ``curses`` module. With ``full`` the console keeps the host
-tty raw (so echo never corrupts the repainted screen) and routes the output
-through the screen buffer instead of the byte translator; the input key map is
-unchanged. Because a raw tty can no longer line-edit or echo, the console's own
-line editor does the editing in cooked and medium mode (see below), so an
-interactive shell still works.
+dumb); ``term``, ``ansi``, ``dumb``, ``full`` and ``sdl`` force one backend and
+fail with an error if it is not available, e.g. ``term`` without a terminfo
+entry, ``full`` without the ``curses`` module or ``sdl`` without the ``sdl2``
+module. With ``full`` the console keeps the host tty raw (so echo never corrupts
+the repainted screen) and routes the output through the screen buffer instead of
+the byte translator; the input key map is unchanged. Because a raw tty can no
+longer line-edit or echo, the console's own line editor does the editing in
+cooked and medium mode (see below), so an interactive shell still works. The
+``sdl`` backend owns the whole screen and input the same way, but in an SDL
+window instead of the host terminal, so there is no host tty at all.
 
 Console modes and the line editor
 ---------------------------------

@@ -68,6 +68,11 @@ Everything under :mod:`amitools.vamos.console`:
    * - ``fullscreen.py``
      - the ``full`` backend: ``Screen`` (a cell buffer), ``CursesDisplay``
        (the curses painter), ``FullScreenBackend`` and ``FullScreenWriter``
+   * - ``sdl/``
+     - the ``sdl`` backend, the same full-screen console in a resizable SDL
+       window: ``SDLConsoleDisplay`` / ``render_screen`` (the SDL painter and
+       the pure pixel composition), ``SDLConsoleBackend`` and ``console_key``
+       (the SDL → Amiga console key map)
    * - ``medium.py``
      - the buffer-mode-2 line editor, ``MediumEditor``
    * - ``keymap.py``
@@ -249,11 +254,17 @@ capabilities; the ``HostToAmiga`` input mapper asks it for the key sequences
   ``CursesDisplay`` on the host's alternate screen. It provides its own writer
   (``make_writer``) instead of ``AmigaToHost``, so ``ConsoleUnit`` uses it for a
   rendering backend and repaints in ``after_write()``.
+* ``SDLConsoleBackend`` -- the same full-screen console, but painted with the
+  bundled Topaz font in a resizable SDL window
+  (:class:`~amitools.vamos.console.sdl.display.SDLConsoleDisplay`) and fed by
+  SDL key events instead of the host tty. It is *not* a tty on either side
+  (``is_tty_in()`` is false, so no host charset conversion is applied) and it is
+  interactive, so the console's own editor always owns the input.
 
 ``get_host_backend`` resolves the selector (``auto``/``term``/``ansi``/``dumb``/
-``full``); ``auto`` picks the best available and a forced backend that cannot be
-provided raises :class:`~amitools.vamos.console.backend.BackendError`. The
-selector is validated when the handlers are built, but the real backend is
+``full``/``sdl``); ``auto`` picks the best available and a forced backend that
+cannot be provided raises :class:`~amitools.vamos.console.backend.BackendError`.
+The selector is validated when the handlers are built, but the real backend is
 resolved later with the handler's streams.
 
 Keymap and input events
@@ -298,9 +309,9 @@ Because the handler and the device share one geometry and one reply queue (see
 reference-counted: the ``SIGWINCH`` handler is only removed when the last owner
 releases it. On Windows there is no ``SIGWINCH``; the size is re-read from the
 console on each request (and a reader can watch ``WINDOW_BUFFER_SIZE_EVENT``).
-A rendering backend (the ``full`` console) reports its own drawn size through
-``ConsoleGeometry.set_size()``, which is authoritative over the tty, so the
-report and the wrap model match what ``curses`` actually drew.
+A rendering backend (the ``full`` or ``sdl`` console) reports its own drawn size
+through ``ConsoleGeometry.set_size()``, which is authoritative over the tty, so
+the report and the wrap model match what was actually drawn.
 
 Startup wiring
 --------------
