@@ -115,14 +115,18 @@ Use ``--config-debug`` to log how the configuration was parsed and
 Environment variables
 ---------------------
 
-vamos does not read general option values from the environment. A few special
-variables exist:
+vamos itself does not read general option values from the environment. A few
+special variables exist:
 
 * ``AMITOOLS_CONFIG_DEBUG`` -- any set value enables configuration-parser debug
   logging.
 * ``VAMOS_PROFILE`` -- enable Python ``cProfile`` profiling of the run; set it to
   a filename to write cProfile data and print a summary, or to ``dump`` to print
   the summary only.
+* ``VAMOS_HOST`` / ``VAMOS_PORT`` -- the default host and port for the
+  ``vamosd`` server and the ``vamos-rcli`` client when they are not given on the
+  command line. Precedence is command line, then environment, then the
+  ``[server]``/``[client]`` configuration default.
 
 Host environment variables and ``~`` are expanded inside the host part of a
 volume mapping, for example ``sys=$HOME/amiga/system``. They expand to host

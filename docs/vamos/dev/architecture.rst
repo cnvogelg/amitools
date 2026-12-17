@@ -59,6 +59,29 @@ a native call-in stub instead of its first byte. The BCPL runtime slots that the
 from its ``dol_GlobVec``. The full design is in ``vibe/OLD_DOS.md`` in the
 source tree.
 
+Remote console
+--------------
+
+``vamosd`` builds one :class:`~amitools.vamos.runtime.VamosRuntime` and serves a
+session per connection; ``vamos-rcli`` connects to it and presents the console.
+The pieces live in ``vamos/remote``: ``protocol.py`` (the length-prefixed frame
+format and the ``MAGIC`` banner), ``channel.py`` (the socket wrapper both sides
+share), ``server/`` (the accept loop, the per-connection session that builds a
+``ShellProcess``/``BinProcess`` from the shared runtime, and the
+``RemoteBackend`` that backs that session's ``CONSOLE:``) and ``client/`` (the
+thin byte terminal and the console client).
+
+The console **engine runs on the server**: the session wraps its socket in a
+``RemoteBackend`` and asks the runtime for a per-session console instance over
+it, so the whole :class:`~amitools.vamos.console.device.ConsoleUnit` -- the
+buffer modes, the ESC/CSI and Latin-1 conversions and the line editor -- runs
+server-side and the process's ``pr_ConsoleTask`` and standard handles point at
+that console. The client only moves bytes and applies the server's
+``SET_MODE`` to its own tty. A connection that does not open with the ``MAGIC``
+banner is treated as a *raw* stream (``telnet``/``nc``) and runs the server's
+default session kind over a byte passthrough backend. See
+:doc:`../user/running` for the user-facing workflow.
+
 Packages
 --------
 
@@ -97,7 +120,14 @@ The ``amitools.vamos`` package is split into the following sub-packages:
    * - ``loader``
      - loading Amiga binaries (hunks, segments, relocations)
    * - ``cfg`` / ``cfgcore``
-     - the configuration model shared by the CLI, INI and JSON parsers
+     - the configuration model shared by the CLI, INI and JSON parsers.
+       ``VamosRuntimeParser`` holds the machine/runtime sections; the
+       ``vamos``/``vamosd``/``vamos-rcli`` tool parsers build on it (or on the
+       bare model) and add their own section
+   * - ``runtime``
+     - ``VamosRuntime``: the reusable core of ``main()`` (machine, handlers,
+       libraries) that ``vamos`` and ``vamosd`` build on, including the
+       per-session console instances the server hands out
    * - ``profiler``
      - the profiling framework and the JSON profile data file
    * - ``trace``
@@ -108,5 +138,8 @@ The ``amitools.vamos`` package is split into the following sub-packages:
      - emulated tasks and the scheduler
    * - ``mode``
      - the execution modes (``proc``, ``shell``, ``test``)
+   * - ``remote``
+     - the server/client remote console (``vamosd``/``vamos-rcli``): the wire
+       protocol, the framed channel, the server session driver and the client
 
 See :doc:`api` for the Python reference and examples.
