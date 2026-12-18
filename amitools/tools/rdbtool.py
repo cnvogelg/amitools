@@ -11,7 +11,7 @@ import json
 from amitools.util.CommandQueue import CommandQueue
 from amitools.fs.FSError import FSError
 from amitools.fs.FSString import FSString
-from amitools.fs.rdb.RDisk import RDisk
+from amitools.fs.rdb.RDisk import RDisk, open_rdb_blkdev
 from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
 from amitools.fs.blkdev.DiskGeometry import DiskGeometry
 from amitools.fs.blkdev.ImageFile import ImageFile
@@ -202,23 +202,22 @@ class OpenCommand(Command):
         opts_bs = self._get_opts_block_size(opts)
         if opts_bs:
             bs = opts_bs
-            # setup initial raw block dev with default block size
-        blkdev = RawBlockDevice(file_name, self.args.read_only, block_bytes=bs)
-        blkdev.open()
-        # if no bs was given in options then try to find out block size
-        # from an existing rdb
-        if not opts_bs:
-            rd = RDisk(blkdev)
-            peek_bs = rd.peek_block_size()
-            # real block size differs: re-open dev with correct size
-            if peek_bs and peek_bs != blkdev.block_bytes:
-                blkdev.close()
-                blkdev = RawBlockDevice(
-                    file_name, self.args.read_only, block_bytes=peek_bs
-                )
-                blkdev.open()
-                bs = peek_bs
-                # try to guess geometry
+
+        def open_raw(block_bytes):
+            blkdev = RawBlockDevice(
+                file_name, self.args.read_only, block_bytes=block_bytes
+            )
+            blkdev.open()
+            return blkdev
+
+        # if no bs was given in options then use the block size of an
+        # existing rdb
+        if opts_bs:
+            blkdev = open_raw(bs)
+        else:
+            blkdev, _ = open_rdb_blkdev(open_raw, bs)
+            bs = blkdev.block_bytes
+        # try to guess geometry
         file_size = blkdev.num_blocks * blkdev.block_bytes
         geo = DiskGeometry(block_bytes=bs)
         if not geo.detect(file_size, opts):
