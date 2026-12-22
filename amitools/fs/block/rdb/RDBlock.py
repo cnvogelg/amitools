@@ -155,9 +155,55 @@ class RDBDriveID:
         blk._put_cstr(53, 4, self.ctrl_revision)
 
 
+# AmigaOS looks for the RigidDiskBlock in the first RDB_LOCATION_LIMIT blocks
+# of a disk and takes the first one that has the RDSK id and a valid checksum.
+RDB_LOCATION_LIMIT = 16
+
+# the sector size the RDB location is scanned with before the RDB's own
+# block size is known
+RDB_SCAN_BLOCK_BYTES = 512
+
+
+def is_valid_rdb_block_size(block_size):
+    """a power of two from 512 to 32768: a size a raw device can be opened with"""
+    return 512 <= block_size <= 32768 and (block_size & (block_size - 1)) == 0
+
+
+class _DataBlockDevice:
+    """read-only block device view of an in-memory buffer"""
+
+    def __init__(self, data, block_bytes):
+        self.data = data
+        self.block_bytes = block_bytes
+        self.block_longs = block_bytes // 4
+        self.num_blocks = len(data) // block_bytes
+
+    def read_block(self, blk_num, num_blks=1):
+        off = blk_num * self.block_bytes
+        return bytes(self.data[off : off + num_blks * self.block_bytes])
+
+
 class RDBlock(Block):
     def __init__(self, blkdev, blk_num=0):
         Block.__init__(self, blkdev, blk_num, chk_loc=2, is_type=Block.RDSK)
+
+    @classmethod
+    def find(cls, blkdev, limit=RDB_LOCATION_LIMIT):
+        """the first valid RDB in blocks 0 .. limit-1 of blkdev, None if none"""
+        for blk_num in range(min(limit, blkdev.num_blocks)):
+            rdb = cls(blkdev, blk_num)
+            if rdb.read():
+                return rdb
+        return None
+
+    @classmethod
+    def find_in_data(cls, data, block_bytes=RDB_SCAN_BLOCK_BYTES):
+        """the first valid RDB in the leading blocks held in data, None if none
+
+        data is the start of a disk, e.g. its first
+        RDB_LOCATION_LIMIT * RDB_SCAN_BLOCK_BYTES bytes.
+        """
+        return cls.find(_DataBlockDevice(data, block_bytes))
 
     def create(
         self,

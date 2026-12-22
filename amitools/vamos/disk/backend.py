@@ -19,8 +19,7 @@ import amitools.fs.DosType as DosType
 from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
 from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
 from amitools.fs.block.rdb.PartitionBlock import PartitionDosEnv
-from amitools.fs.block.rdb.RDBlock import RDBlock
-from amitools.fs.rdb.RDisk import RDisk
+from amitools.fs.rdb.RDisk import RDisk, open_rdb_blkdev
 from amitools.util.Win32Disk import DiskLock, is_windows_disk
 
 from .spec import RAW_KEYS, RDB_KEYS
@@ -244,14 +243,6 @@ class DiskImage:
         return blkdev
 
     @staticmethod
-    def _scan_for_rdb(blkdev):
-        for block_num in range(min(16, blkdev.num_blocks)):
-            rdb = RDBlock(blkdev, block_num)
-            if rdb.read():
-                return rdb
-        return None
-
-    @staticmethod
     def _match_driver(filesystems, dos_env):
         """the RDB driver (seglist data, globvec) for a partition's DOS type
 
@@ -280,20 +271,11 @@ class DiskImage:
         self.host_lock.acquire()
         blkdev = None
         try:
-            blkdev = self._open_raw(self.block_size)
-            rdb = self._scan_for_rdb(blkdev)
+            # the device is opened again if the RDB declares another size
+            blkdev, rdb = open_rdb_blkdev(self._open_raw, self.block_size)
             if rdb is None:
                 raise IOError("no RDB found in blocks 0-15")
-            rdb_block_size = rdb.block_size
-            if rdb_block_size != self.block_size:
-                blkdev.close()
-                blkdev = None
-                blkdev = self._open_raw(rdb_block_size)
-                rdb = self._scan_for_rdb(blkdev)
-                if rdb is None:
-                    raise IOError("no RDB found in blocks 0-15")
-            rdisk = RDisk(blkdev)
-            rdisk.rdb = rdb
+            rdisk = RDisk(blkdev, rdb)
             if not rdisk.open():
                 raise IOError("invalid or unsupported RDB image")
 

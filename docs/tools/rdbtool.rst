@@ -12,7 +12,9 @@ The ``rdbtool`` is a tool from the amitools tool set that allows to inspect or
 create hard disk partitions readable by the classic Amiga family of computers.
 The *RDB* or *Rigid Disk Block* is a format to describe the first blocks of a
 hard disk that store information of partitions and file systems used in the
-partitions.
+partitions. As in AmigaOS, the RDB is looked for in the first 16 blocks of the
+disk and the first block with a valid RDB is used, so a disk can e.g. keep a PC
+MBR in block 0. Blocks before the RDB are never allocated for RDB data.
 
 If you want to work with files stored in the DOS file system of a partition
 then have a look at the :doc:`xdftool` of amitools.

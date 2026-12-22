@@ -7,7 +7,12 @@ from .ADFBlockDevice import ADFBlockDevice
 from .HDFBlockDevice import HDFBlockDevice
 from .RawBlockDevice import RawBlockDevice
 from .DiskGeometry import DiskGeometry
-from amitools.fs.rdb.RDisk import RDisk
+from amitools.fs.block.rdb.RDBlock import (
+    RDB_LOCATION_LIMIT,
+    RDB_SCAN_BLOCK_BYTES,
+    RDBlock,
+)
+from amitools.fs.rdb.RDisk import RDisk, open_rdb_blkdev
 import amitools.util.BlkDevTools as BlkDevTools
 
 
@@ -121,20 +126,24 @@ class BlkDevFactory:
         return None
 
     def type_from_contents(self, img_file, fobj):
-        """look in first 4 bytes for type of image"""
-        # load 4 bytes
+        """look in the first blocks for the type of image"""
+        # load the blocks an RDB may be in
+        size = RDB_LOCATION_LIMIT * RDB_SCAN_BLOCK_BYTES
         if fobj is None:
             # make sure file exists
             if not os.path.exists(img_file):
                 return None
-            f = open(img_file, "rb")
-            hdr = f.read(4)
-            f.close()
+            with open(img_file, "rb") as f:
+                data = f.read(size)
         else:
-            hdr = fobj.read(4)
+            data = fobj.read(size)
             fobj.seek(0, 0)
-        # check for 'RDISK':
-        if hdr == b"RDSK":
+        # an RDSK id in block 0 is taken as an RDB even with a bad checksum,
+        # so a damaged RDB is reported rather than read as a plain HDF
+        if data[:4] == b"RDSK":
+            return self.TYPE_RDB
+        # in the other blocks, only a valid RDB counts
+        if RDBlock.find_in_data(data) is not None:
             return self.TYPE_RDB
         return None
 
@@ -234,19 +243,21 @@ class BlkDevFactory:
             blkdev = HDFBlockDevice(img_file, read_only, fobj=fobj, block_size=bs)
             blkdev.open(geo)
         else:
-            rawdev = RawBlockDevice(img_file, read_only, fobj=fobj, block_bytes=bs)
-            rawdev.open()
-            # check block size stored in rdb
-            rdisk = RDisk(rawdev)
-            rdb_bs = rdisk.peek_block_size()
-            if rdb_bs != bs:
-                # adjust block size and re-open
-                rawdev.close()
-                bs = rdb_bs
-                rawdev = RawBlockDevice(img_file, read_only, fobj=fobj, block_bytes=bs)
+
+            def open_raw(block_bytes):
+                rawdev = RawBlockDevice(
+                    img_file, read_only, fobj=fobj, block_bytes=block_bytes
+                )
                 rawdev.open()
-                rdisk = RDisk(rawdev)
-            if not rdisk.open():
+                return rawdev
+
+            # find the RDB and use the block size stored in it
+            rawdev, rdb = open_rdb_blkdev(open_raw, bs)
+            rdisk = RDisk(rawdev, rdb)
+            if rdb is None or not rdisk.open():
+                # a file object given by the caller stays open
+                if fobj is None:
+                    rawdev.close()
                 raise IOError("can't open rdisk of image file")
             # determine partition
             p = "0"
