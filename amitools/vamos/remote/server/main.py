@@ -312,9 +312,7 @@ class Server:
     def _fail_sessions(self):
         """finalize the sessions whose task died in an exception."""
         failed = [
-            s
-            for s in self.sessions
-            if s.sched_task.get_state() == TaskState.TS_REMOVED
+            s for s in self.sessions if s.sched_task.get_state() == TaskState.TS_REMOVED
         ]
         if not failed:
             failed = list(self.sessions)

@@ -134,6 +134,4 @@ def make_sdl_console_backend(term=None, scale=None, aspect=None, **kwargs):
     kwargs.pop("tty_state", None)
     # the byte key map is unused (the input comes from SDL events); ANSI keeps
     # the backend free of a terminfo dependency
-    return SDLConsoleBackend(
-        scale=scale, aspect=aspect, base=AnsiBackend(), **kwargs
-    )
+    return SDLConsoleBackend(scale=scale, aspect=aspect, base=AnsiBackend(), **kwargs)

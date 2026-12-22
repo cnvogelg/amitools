@@ -117,9 +117,7 @@ def read_handshake(channel, detect_timeout_ms):
     try:
         frame = _read_timed(channel, timeout)
     except (socket.timeout, TimeoutError) as exc:
-        raise ProtocolError(
-            ERR_HANDSHAKE_TIMEOUT, "no HELLO after MAGIC"
-        ) from exc
+        raise ProtocolError(ERR_HANDSHAKE_TIMEOUT, "no HELLO after MAGIC") from exc
     if frame.type != MSG_HELLO:
         raise ProtocolError(
             ERR_BAD_MESSAGE, "expected HELLO, got %s" % msg_name(frame.type)
@@ -133,9 +131,7 @@ def read_handshake(channel, detect_timeout_ms):
     try:
         frame = _read_timed(channel, timeout)
     except (socket.timeout, TimeoutError) as exc:
-        raise ProtocolError(
-            ERR_HANDSHAKE_TIMEOUT, "no SESSION after HELLO"
-        ) from exc
+        raise ProtocolError(ERR_HANDSHAKE_TIMEOUT, "no SESSION after HELLO") from exc
     if frame.type != MSG_SESSION:
         raise ProtocolError(
             ERR_BAD_MESSAGE, "expected SESSION, got %s" % msg_name(frame.type)

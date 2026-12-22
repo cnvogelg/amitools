@@ -28,9 +28,7 @@ class SDLFrame(Frame):
             source = swapped
         else:
             source = data
-        values = (ctypes.c_uint32 * (self.width * self.height)).from_buffer_copy(
-            source
-        )
+        values = (ctypes.c_uint32 * (self.width * self.height)).from_buffer_copy(source)
         renderer = self.window.renderer
         sdl2.SDL_SetRenderTarget(renderer, None)
         if sdl2.SDL_UpdateTexture(self.texture, None, values, self.width * 4) != 0:

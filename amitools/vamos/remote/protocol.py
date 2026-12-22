@@ -276,13 +276,7 @@ def unpack_hello(payload):
 
 def pack_welcome(proto, caps, policy, mode, server):
     return (
-        PayloadWriter()
-        .u8(proto)
-        .u16(caps)
-        .u8(policy)
-        .u8(mode)
-        .string(server)
-        .build()
+        PayloadWriter().u8(proto).u16(caps).u8(policy).u8(mode).string(server).build()
     )
 
 
