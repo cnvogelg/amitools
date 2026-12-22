@@ -680,12 +680,19 @@ def read_item(dos, ctx, buff_ptr, maxchars, csrc_ptr):
 
 
 def str_to_long(dos, ctx, str_addr, val_addr):
+    if val_addr:
+        ctx.mem.w32(val_addr, 0)
+    if not str_addr:
+        return -1
     string = ctx.mem.r_cstr(str_addr)
-    match = re.search(r"(\+|\-|)[0-9]*", string)
-    if len(match.group(0)) > 0:
-        ctx.mem.w32(val_addr, int(match.group(0)))
-        return len(match.group(0))
-    return 0
+    match = re.match(r"[ \t]*([+-]?[0-9]+)", string)
+    if match:
+        val = int(match.group(1))
+        if -0x80000000 <= val <= 0x7FFFFFFF:
+            if val_addr:
+                ctx.mem.w32(val_addr, val & 0xFFFFFFFF)
+            return match.end()
+    return -1
 
 
 class ArgsMixin:

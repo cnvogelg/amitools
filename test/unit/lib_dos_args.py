@@ -279,13 +279,41 @@ def lib_dos_args_strtolong_test():
     assert lib.StrToLong(ctx, 0x400, val) == 2
     assert mem.r32(val) == 12
 
+    mem.w_cstr(0x400, "-42")
+    assert lib.StrToLong(ctx, 0x400, val) == 3
+    assert mem.r32s(val) == -42
+
+    # leading spaces and tabs are skipped and included in count
+    mem.w_cstr(0x400, " \t -123abc")
+    assert lib.StrToLong(ctx, 0x400, val) == 7
+    assert mem.r32s(val) == -123
+
+    # 32-bit signed limits
+    mem.w_cstr(0x400, "2147483647")
+    assert lib.StrToLong(ctx, 0x400, val) == 10
+    assert mem.r32s(val) == 2147483647
+
+    mem.w_cstr(0x400, "-2147483648")
+    assert lib.StrToLong(ctx, 0x400, val) == 11
+    assert mem.r32s(val) == -2147483648
+
+    # NULL value pointer is allowed
+    mem.w_cstr(0x400, "99")
+    assert lib.StrToLong(ctx, 0x400, 0) == 2
+
 
 def lib_dos_args_strtolong_fail_test():
     lib, ctx, mem, _cpu = _make_lib()
     val = 0x500
-    mem.w32(val, 0xDEADBEEF)
 
-    # no leading digits -> 0 and the target is left untouched
-    mem.w_cstr(0x400, "abc")
-    assert lib.StrToLong(ctx, 0x400, val) == 0
-    assert mem.r32(val) == 0xDEADBEEF
+    # no leading digits -> -1 and value is set to 0
+    for text in ("abc", "", " \t ", "+", "-", "+abc", "-abc", "/)", "2147483648", "-2147483649"):
+        mem.w32(val, 0xDEADBEEF)
+        mem.w_cstr(0x400, text)
+        assert lib.StrToLong(ctx, 0x400, val) == -1
+        assert mem.r32(val) == 0
+
+    # NULL string -> -1 and value is set to 0
+    mem.w32(val, 0xDEADBEEF)
+    assert lib.StrToLong(ctx, 0, val) == -1
+    assert mem.r32(val) == 0
