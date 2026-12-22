@@ -16,12 +16,13 @@ import os
 import select
 import signal
 import socket
+import ssl
 import time
 from dataclasses import dataclass, field
 
 from amitools.vamos.lib.dos.Process import SHELL_SEG_DEFAULT
 from amitools.vamos.log import log_help, log_main, log_setup
-from amitools.vamos.remote import auth, protocol
+from amitools.vamos.remote import auth, protocol, tls
 from amitools.vamos.remote.protocol import SESSION_PROC, SESSION_SHELL
 from amitools.vamos.runtime import RET_CODE_CONFIG_ERROR, VamosRuntime
 from amitools.vamos.schedule import RunResult, TaskState
@@ -57,6 +58,10 @@ class ServerConfig:
     max_clients: int = 0
     max_frame: int = protocol.MAX_FRAME_DEFAULT
     auth_token: str = ""
+    tls_cert: str = ""
+    tls_key: str = ""
+    tls_ca: str = ""
+    tls_context: object = None
     server_name: str = field(default=None)
 
     def __post_init__(self):
@@ -181,6 +186,13 @@ class Server:
         conn.setblocking(True)
         conn.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         log_main.info("remote connection from %r", addr)
+        if self.config.tls_context is not None:
+            try:
+                conn = tls.wrap_server(conn, self.config.tls_context)
+            except (ssl.SSLError, OSError) as exc:
+                log_main.warning("remote session: TLS handshake failed: %s", exc)
+                _close_socket(conn)
+                return
         try:
             session = start_session(
                 conn,
@@ -423,7 +435,8 @@ def config_from_parser(parser):
     ``[server]`` config default.  The auth token is resolved the same way
     (command line -> ``VAMOS_TOKEN`` -> config) and, when set, forces the raw
     fallback off (a raw connection carries no handshake and cannot
-    authenticate).  Returns ``None`` on an invalid token configuration.
+    authenticate).  TLS (``tls_cert``/``tls_key``) forces it off too.  Returns
+    ``None`` on an invalid token or TLS configuration.
     """
     opts = parser.get_args()
     scfg = parser.get_server_dict()["server"]
@@ -445,14 +458,27 @@ def config_from_parser(parser):
     except (ValueError, OSError) as exc:
         log_main.error("vamosd: auth token: %s", exc)
         return None
+    tls_cert = scfg.tls_cert
+    tls_key = scfg.tls_key
+    tls_ca = scfg.tls_ca
+    tls_context = None
+    if tls_cert or tls_key or tls_ca:
+        if not (tls_cert and tls_key):
+            log_main.error("vamosd: TLS needs both --tls-cert and --tls-key")
+            return None
+        try:
+            tls_context = tls.server_context(tls_cert, tls_key, tls_ca or None)
+        except (ssl.SSLError, OSError) as exc:
+            log_main.error("vamosd: TLS: %s", exc)
+            return None
     raw_fallback = scfg.raw_fallback
-    if auth_token and raw_fallback:
+    if (auth_token or tls_context) and raw_fallback:
         log_main.warning(
-            "vamosd: an auth token is set; the raw (non-framed) fallback is "
-            "disabled because it cannot authenticate"
+            "vamosd: auth/TLS is set; the raw (non-framed) fallback is "
+            "disabled because it cannot authenticate or encrypt"
         )
         raw_fallback = False
-    if auth_token and not unix and not _is_loopback(host):
+    if auth_token and tls_context is None and not unix and not _is_loopback(host):
         log_main.warning(
             "vamosd: binding %s with an auth token but no TLS; the token is "
             "sent in cleartext",
@@ -473,6 +499,10 @@ def config_from_parser(parser):
         max_clients=scfg.max_clients,
         max_frame=scfg.max_frame,
         auth_token=auth_token,
+        tls_cert=tls_cert,
+        tls_key=tls_key,
+        tls_ca=tls_ca,
+        tls_context=tls_context,
     )
 
 

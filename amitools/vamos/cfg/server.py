@@ -36,6 +36,9 @@ class ServerParser(Parser):
                 "max_frame": 65536,
                 "auth_token": "",
                 "auth_token_file": "",
+                "tls_cert": "",
+                "tls_key": "",
+                "tls_ca": "",
             }
         }
         arg_cfg = {
@@ -120,6 +123,21 @@ class ServerParser(Parser):
                     action="store",
                     help="read the auth token from a file instead",
                 ),
+                "tls_cert": Argument(
+                    "--tls-cert",
+                    action="store",
+                    help="TLS certificate chain (PEM); needs --tls-key",
+                ),
+                "tls_key": Argument(
+                    "--tls-key",
+                    action="store",
+                    help="TLS private key (PEM); needs --tls-cert",
+                ),
+                "tls_ca": Argument(
+                    "--tls-ca",
+                    action="store",
+                    help="require a client cert signed by this CA (mTLS)",
+                ),
             }
         }
         ini_trafo = {
@@ -139,6 +157,9 @@ class ServerParser(Parser):
                 "max_frame": ["server", "max_frame"],
                 "auth_token": ["server", "auth_token"],
                 "auth_token_file": ["server", "auth_token_file"],
+                "tls_cert": ["server", "tls_cert"],
+                "tls_key": ["server", "tls_key"],
+                "tls_ca": ["server", "tls_ca"],
             }
         }
         Parser.__init__(

@@ -91,9 +91,19 @@ class _Client:
     """one framed session: handshake, output, input, exit code."""
 
     def __init__(
-        self, port, kind, cmdline="", caps=0, name="test-client", auth_token=""
+        self,
+        port,
+        kind,
+        cmdline="",
+        caps=0,
+        name="test-client",
+        auth_token="",
+        tls_context=None,
     ):
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT)
+        sock = socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT)
+        if tls_context is not None:
+            sock = tls_context.wrap_socket(sock, server_hostname="localhost")
+        self.sock = sock
         self.channel = FrameChannel(self.sock)
         self.out = bytearray()
         self.exit_code = None
@@ -204,8 +214,16 @@ class _Server:
         self.port = port
         self._stop = stop
 
-    def client(self, kind, cmdline="", caps=0, name="test-client", auth_token=""):
-        return _Client(self.port, kind, cmdline, caps, name, auth_token)
+    def client(
+        self,
+        kind,
+        cmdline="",
+        caps=0,
+        name="test-client",
+        auth_token="",
+        tls_context=None,
+    ):
+        return _Client(self.port, kind, cmdline, caps, name, auth_token, tls_context)
 
     def stop(self):
         self._stop()

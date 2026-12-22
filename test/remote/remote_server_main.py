@@ -1,6 +1,8 @@
 """``vamosd`` config wiring: ServerConfig from parser, machine config, main."""
 
+import os
 import signal
+import ssl
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +18,14 @@ from amitools.vamos.remote.server.main import (
     check_shell_seg,
     config_from_parser,
 )
+
+# the committed test certificates (test/data/tls)
+TLS_DIR = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "data", "tls")
+)
+TLS_CERT = os.path.join(TLS_DIR, "server.pem")
+TLS_KEY = os.path.join(TLS_DIR, "server.key")
+TLS_CA = os.path.join(TLS_DIR, "ca.pem")
 
 
 def _parser(*args):
@@ -44,6 +54,10 @@ def remote_server_main_config_default_test():
     assert config.max_clients == 0
     assert config.max_frame == 65536
     assert config.auth_token == ""
+    assert config.tls_cert == ""
+    assert config.tls_key == ""
+    assert config.tls_ca == ""
+    assert config.tls_context is None
 
 
 def remote_server_main_config_cli_test():
@@ -185,6 +199,57 @@ def remote_server_main_config_auth_no_raw_test():
     # an explicit --no-raw-fallback and a token coexist cleanly
     config = config_from_parser(_parser("--auth-token", "abc", "--no-raw-fallback"))
     assert config.auth_token == "abc"
+    assert config.raw_fallback is False
+
+
+# ---------------------------------------------------------------------------
+# TLS context build and the raw-fallback guard
+# ---------------------------------------------------------------------------
+
+
+def remote_server_main_config_tls_test():
+    # a cert/key pair builds a server context and forces the raw fallback off
+    config = config_from_parser(_parser("--tls-cert", TLS_CERT, "--tls-key", TLS_KEY))
+    assert config.tls_cert == TLS_CERT
+    assert config.tls_key == TLS_KEY
+    assert config.tls_context is not None
+    assert config.raw_fallback is False
+
+
+def remote_server_main_config_tls_mtls_test():
+    # --tls-ca requires a client certificate
+    config = config_from_parser(
+        _parser("--tls-cert", TLS_CERT, "--tls-key", TLS_KEY, "--tls-ca", TLS_CA)
+    )
+    assert config.tls_context.verify_mode == ssl.CERT_REQUIRED
+
+
+def remote_server_main_config_tls_needs_key_test():
+    # a cert without a key (or vice versa) is a config error
+    assert config_from_parser(_parser("--tls-cert", TLS_CERT)) is None
+    assert config_from_parser(_parser("--tls-key", TLS_KEY)) is None
+
+
+def remote_server_main_config_tls_bad_cert_test(tmp_path):
+    assert (
+        config_from_parser(
+            _parser(
+                "--tls-cert",
+                str(tmp_path / "nope.pem"),
+                "--tls-key",
+                TLS_KEY,
+            )
+        )
+        is None
+    )
+
+
+def remote_server_main_config_tls_ini_test():
+    sp = VamosServerParser()
+    sp.parse(None, args=[])
+    sp.parse_dict_config({"server": {"tls_cert": TLS_CERT, "tls_key": TLS_KEY}}, "ini")
+    config = config_from_parser(sp)
+    assert config.tls_context is not None
     assert config.raw_fallback is False
 
 

@@ -29,6 +29,12 @@ def remote_client_main_default_test(monkeypatch):
     assert calls["unix"] is None
     assert calls["ping_interval"] is None
     assert calls["auth_token"] == ""
+    assert calls["use_tls"] is False
+    assert calls["tls_ca"] is None
+    assert calls["tls_verify"] is True
+    assert calls["tls_server_name"] is None
+    assert calls["tls_cert"] is None
+    assert calls["tls_key"] is None
 
 
 def remote_client_main_cli_test(monkeypatch):
@@ -134,3 +140,39 @@ def remote_client_main_auth_token_file_missing_test(monkeypatch, tmp_path):
     )
     code = client_main.main(None, args=["--auth-token-file", str(tmp_path / "nope")])
     assert code == client_main.RET_CODE_CLIENT_ERROR
+
+
+def remote_client_main_tls_test(monkeypatch):
+    calls = _capture(monkeypatch)
+    client_main.main(
+        None,
+        args=[
+            "--tls",
+            "--tls-ca",
+            "/tmp/ca.pem",
+            "--tls-server-name",
+            "vamos.example",
+            "--tls-cert",
+            "/tmp/client.pem",
+            "--tls-key",
+            "/tmp/client.key",
+        ],
+    )
+    assert calls["use_tls"] is True
+    assert calls["tls_ca"] == "/tmp/ca.pem"
+    assert calls["tls_server_name"] == "vamos.example"
+    assert calls["tls_cert"] == "/tmp/client.pem"
+    assert calls["tls_key"] == "/tmp/client.key"
+
+
+def remote_client_main_tls_no_verify_test(monkeypatch):
+    calls = _capture(monkeypatch)
+    client_main.main(None, args=["--tls", "--tls-no-verify"])
+    assert calls["use_tls"] is True
+    assert calls["tls_verify"] is False
+
+
+def remote_client_main_tls_ini_test(monkeypatch):
+    calls = _capture(monkeypatch)
+    client_main.main(None, args=[], cfg_dict={"client": {"tls": True}})
+    assert calls["use_tls"] is True

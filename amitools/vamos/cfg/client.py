@@ -25,6 +25,12 @@ class ClientParser(Parser):
                 "proc": False,
                 "auth_token": "",
                 "auth_token_file": "",
+                "tls": False,
+                "tls_ca": "",
+                "tls_verify": True,
+                "tls_server_name": "",
+                "tls_cert": "",
+                "tls_key": "",
             }
         }
         arg_cfg = {
@@ -62,6 +68,36 @@ class ClientParser(Parser):
                     action="store",
                     help="read the auth token from a file instead",
                 ),
+                "tls": Argument(
+                    "--tls",
+                    action="store_true",
+                    help="connect with TLS",
+                ),
+                "tls_ca": Argument(
+                    "--tls-ca",
+                    action="store",
+                    help="CA certificate to verify the server (PEM)",
+                ),
+                "tls_verify": Argument(
+                    "--tls-no-verify",
+                    action="store_false",
+                    help="do not verify the server certificate or hostname",
+                ),
+                "tls_server_name": Argument(
+                    "--tls-server-name",
+                    action="store",
+                    help="hostname to verify against (default: the host)",
+                ),
+                "tls_cert": Argument(
+                    "--tls-cert",
+                    action="store",
+                    help="client certificate for mTLS (PEM); needs --tls-key",
+                ),
+                "tls_key": Argument(
+                    "--tls-key",
+                    action="store",
+                    help="client private key for mTLS (PEM); needs --tls-cert",
+                ),
             }
         }
         ini_trafo = {
@@ -72,6 +108,12 @@ class ClientParser(Parser):
                 "proc": ["client", "proc"],
                 "auth_token": ["client", "auth_token"],
                 "auth_token_file": ["client", "auth_token_file"],
+                "tls": ["client", "tls"],
+                "tls_ca": ["client", "tls_ca"],
+                "tls_verify": ["client", "tls_verify"],
+                "tls_server_name": ["client", "tls_server_name"],
+                "tls_cert": ["client", "tls_cert"],
+                "tls_key": ["client", "tls_key"],
             }
         }
         Parser.__init__(

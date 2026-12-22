@@ -12,7 +12,7 @@ import socket
 import sys
 
 from amitools.vamos.log import log_help, log_setup
-from amitools.vamos.remote import auth, protocol
+from amitools.vamos.remote import auth, protocol, tls
 from amitools.vamos.remote.channel import FrameChannel
 from amitools.vamos.remote.protocol import (
     MSG_AUTH,
@@ -39,6 +39,13 @@ def _input_fd(obj):
         return None
 
 
+def _close_quietly(sock):
+    try:
+        sock.close()
+    except OSError:
+        pass
+
+
 def _connect(host, port, unix):
     if unix:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -59,6 +66,12 @@ def run_client(
     unix=None,
     ping_interval=None,
     auth_token="",
+    use_tls=False,
+    tls_ca=None,
+    tls_verify=True,
+    tls_server_name=None,
+    tls_cert=None,
+    tls_key=None,
     in_obj=None,
     out_obj=None,
     err_obj=None,
@@ -79,6 +92,14 @@ def run_client(
     except OSError as exc:
         err_obj.write("vamos-rcli: cannot connect: %s\n" % exc)
         return RET_CODE_CLIENT_ERROR
+    if use_tls:
+        try:
+            context = tls.client_context(tls_ca, tls_verify, tls_cert, tls_key)
+            sock = tls.wrap_client(sock, context, tls_server_name or host)
+        except OSError as exc:
+            err_obj.write("vamos-rcli: TLS handshake failed: %s\n" % exc)
+            _close_quietly(sock)
+            return RET_CODE_CLIENT_ERROR
 
     channel = FrameChannel(sock)
     caps = client_caps(in_obj, out_obj, passthru=passthru)
@@ -177,6 +198,12 @@ def main(cfg_files=None, args=None, cfg_dict=None):
         unix=unix,
         ping_interval=opts.ping_interval,
         auth_token=auth_token,
+        use_tls=ccfg.tls,
+        tls_ca=ccfg.tls_ca or None,
+        tls_verify=ccfg.tls_verify,
+        tls_server_name=ccfg.tls_server_name or None,
+        tls_cert=ccfg.tls_cert or None,
+        tls_key=ccfg.tls_key or None,
     )
 
 
