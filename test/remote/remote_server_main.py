@@ -43,6 +43,7 @@ def remote_server_main_config_default_test():
     assert config.idle_timeout == 0
     assert config.max_clients == 0
     assert config.max_frame == 65536
+    assert config.auth_token == ""
 
 
 def remote_server_main_config_cli_test():
@@ -121,6 +122,70 @@ def remote_server_main_config_ini_test():
     assert config.host == "10.0.0.1"
     assert config.port == 4321
     assert config.session == protocol.SESSION_PROC
+
+
+# ---------------------------------------------------------------------------
+# auth token resolution and the raw-fallback guard
+# ---------------------------------------------------------------------------
+
+
+def remote_server_main_config_auth_token_test():
+    # a token forces the raw fallback off (a raw connection cannot authenticate)
+    config = config_from_parser(_parser("--auth-token", "abc"))
+    assert config.auth_token == "abc"
+    assert config.raw_fallback is False
+
+
+def remote_server_main_config_auth_token_env_test(monkeypatch):
+    monkeypatch.setenv("VAMOS_TOKEN", "from-env")
+    config = config_from_parser(_parser())
+    assert config.auth_token == "from-env"
+    assert config.raw_fallback is False
+
+
+def remote_server_main_config_auth_token_cli_beats_env_test(monkeypatch):
+    monkeypatch.setenv("VAMOS_TOKEN", "from-env")
+    config = config_from_parser(_parser("--auth-token", "from-cli"))
+    assert config.auth_token == "from-cli"
+
+
+def remote_server_main_config_auth_token_file_test(tmp_path):
+    f = tmp_path / "tok"
+    f.write_text("file-token\n")
+    config = config_from_parser(_parser("--auth-token-file", str(f)))
+    assert config.auth_token == "file-token"
+    assert config.raw_fallback is False
+
+
+def remote_server_main_config_auth_ini_test():
+    sp = VamosServerParser()
+    sp.parse(None, args=[])
+    sp.parse_dict_config({"server": {"auth_token": "cfg-token"}}, "ini")
+    config = config_from_parser(sp)
+    assert config.auth_token == "cfg-token"
+
+
+def remote_server_main_config_auth_mutually_exclusive_test(tmp_path):
+    f = tmp_path / "tok"
+    f.write_text("x")
+    # a token and a token file at the same level is a config error
+    assert (
+        config_from_parser(_parser("--auth-token", "a", "--auth-token-file", str(f)))
+        is None
+    )
+
+
+def remote_server_main_config_auth_token_file_missing_test(tmp_path):
+    assert (
+        config_from_parser(_parser("--auth-token-file", str(tmp_path / "nope"))) is None
+    )
+
+
+def remote_server_main_config_auth_no_raw_test():
+    # an explicit --no-raw-fallback and a token coexist cleanly
+    config = config_from_parser(_parser("--auth-token", "abc", "--no-raw-fallback"))
+    assert config.auth_token == "abc"
+    assert config.raw_fallback is False
 
 
 # ---------------------------------------------------------------------------

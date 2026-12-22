@@ -28,6 +28,7 @@ def remote_client_main_default_test(monkeypatch):
     assert calls["cmdline"] == ""
     assert calls["unix"] is None
     assert calls["ping_interval"] is None
+    assert calls["auth_token"] == ""
 
 
 def remote_client_main_cli_test(monkeypatch):
@@ -85,3 +86,51 @@ def remote_client_main_config_error_test(monkeypatch):
         client_main, "run_client", lambda *a, **k: (_ for _ in ()).throw(AssertionError)
     )
     assert client_main.main(None, args=["--nope"]) == client_main.RET_CODE_CLIENT_ERROR
+
+
+def remote_client_main_auth_token_test(monkeypatch):
+    calls = _capture(monkeypatch)
+    client_main.main(None, args=["--auth-token", "s3cret"])
+    assert calls["auth_token"] == "s3cret"
+
+
+def remote_client_main_auth_token_env_test(monkeypatch):
+    monkeypatch.setenv("VAMOS_TOKEN", "from-env")
+    calls = _capture(monkeypatch)
+    client_main.main(None, args=[])
+    assert calls["auth_token"] == "from-env"
+
+
+def remote_client_main_auth_token_cli_beats_env_test(monkeypatch):
+    monkeypatch.setenv("VAMOS_TOKEN", "from-env")
+    calls = _capture(monkeypatch)
+    client_main.main(None, args=["--auth-token", "from-cli"])
+    assert calls["auth_token"] == "from-cli"
+
+
+def remote_client_main_auth_token_file_test(monkeypatch, tmp_path):
+    f = tmp_path / "tok"
+    f.write_text("file-token\n")
+    calls = _capture(monkeypatch)
+    client_main.main(None, args=["--auth-token-file", str(f)])
+    assert calls["auth_token"] == "file-token"
+
+
+def remote_client_main_auth_mutually_exclusive_test(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        client_main, "run_client", lambda *a, **k: (_ for _ in ()).throw(AssertionError)
+    )
+    f = tmp_path / "tok"
+    f.write_text("x")
+    code = client_main.main(
+        None, args=["--auth-token", "a", "--auth-token-file", str(f)]
+    )
+    assert code == client_main.RET_CODE_CLIENT_ERROR
+
+
+def remote_client_main_auth_token_file_missing_test(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        client_main, "run_client", lambda *a, **k: (_ for _ in ()).throw(AssertionError)
+    )
+    code = client_main.main(None, args=["--auth-token-file", str(tmp_path / "nope")])
+    assert code == client_main.RET_CODE_CLIENT_ERROR

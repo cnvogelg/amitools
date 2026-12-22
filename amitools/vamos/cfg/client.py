@@ -23,6 +23,8 @@ class ClientParser(Parser):
                 "port": 6800,
                 "unix": "",
                 "proc": False,
+                "auth_token": "",
+                "auth_token_file": "",
             }
         }
         arg_cfg = {
@@ -50,6 +52,16 @@ class ClientParser(Parser):
                     action="store_true",
                     help="run one command (raw passthrough) instead of a shell",
                 ),
+                "auth_token": Argument(
+                    "--auth-token",
+                    action="store",
+                    help="token to present to the server (env VAMOS_TOKEN)",
+                ),
+                "auth_token_file": Argument(
+                    "--auth-token-file",
+                    action="store",
+                    help="read the auth token from a file instead",
+                ),
             }
         }
         ini_trafo = {
@@ -58,6 +70,8 @@ class ClientParser(Parser):
                 "port": ["client", "port"],
                 "unix": ["client", "unix"],
                 "proc": ["client", "proc"],
+                "auth_token": ["client", "auth_token"],
+                "auth_token_file": ["client", "auth_token_file"],
             }
         }
         Parser.__init__(

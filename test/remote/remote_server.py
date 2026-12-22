@@ -90,7 +90,9 @@ def _recv_until(sock, predicate, timeout=TIMEOUT):
 class _Client:
     """one framed session: handshake, output, input, exit code."""
 
-    def __init__(self, port, kind, cmdline="", caps=0, name="test-client"):
+    def __init__(
+        self, port, kind, cmdline="", caps=0, name="test-client", auth_token=""
+    ):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT)
         self.channel = FrameChannel(self.sock)
         self.out = bytearray()
@@ -102,6 +104,8 @@ class _Client:
             protocol.MSG_HELLO,
             protocol.pack_hello(protocol.PROTO_VERSION, caps, name),
         )
+        if auth_token:
+            self.channel.write_frame(protocol.MSG_AUTH, protocol.pack_auth(auth_token))
         self.channel.write_frame(
             protocol.MSG_SESSION, protocol.pack_session(kind, cmdline)
         )
@@ -200,15 +204,14 @@ class _Server:
         self.port = port
         self._stop = stop
 
-    def client(self, kind, cmdline="", caps=0, name="test-client"):
-        return _Client(self.port, kind, cmdline, caps, name)
+    def client(self, kind, cmdline="", caps=0, name="test-client", auth_token=""):
+        return _Client(self.port, kind, cmdline, caps, name, auth_token)
 
     def stop(self):
         self._stop()
 
 
-@pytest.fixture(scope="module")
-def remote_server(vrun):
+def _boot_server(vrun, extra_args=()):
     """boot a real ``vamosd`` on an ephemeral port in a background thread.
 
     The runtime is built and driven on the server thread (the scheduler's
@@ -218,6 +221,7 @@ def remote_server(vrun):
     args += ["-Vcmd:" + COMMAND_DIR, "-Vseg:" + SHELL_SEG_DIR]
     if os.path.exists(_shell_seg_path()):
         args += ["--shell-bin", SHELL_SEG_BIN]
+    args += list(extra_args)
     ready = {}
     errors = []
 
@@ -262,9 +266,14 @@ def remote_server(vrun):
             pass
         thread.join(timeout=10)
 
-    server = _Server(sock.getsockname()[1], stop)
+    return _Server(sock.getsockname()[1], stop)
+
+
+@pytest.fixture(scope="module")
+def remote_server(vrun):
+    server = _boot_server(vrun)
     yield server
-    stop()
+    server.stop()
 
 
 # ---------------------------------------------------------------------------

@@ -27,12 +27,15 @@ from amitools.vamos.remote.protocol import (
     CAP_EDITOR,
     CAP_RAW_TTY,
     CLOSE_ERROR,
+    ERR_AUTH_FAILED,
+    ERR_AUTH_REQUIRED,
     ERR_BAD_MESSAGE,
     ERR_HANDSHAKE_TIMEOUT,
     ERR_IDLE_TIMEOUT,
     ERR_PROTO_MISMATCH,
     ERR_SESSION_DENIED,
     ERR_TOO_MANY_CLIENTS,
+    MSG_AUTH,
     MSG_CLOSE,
     MSG_ERROR,
     MSG_EXIT,
@@ -341,6 +344,67 @@ def remote_session_read_handshake_bad_first_test(pair):
     FrameChannel(cli).write_frame(MSG_SESSION, protocol.pack_session(SESSION_SHELL))
     with pytest.raises(ProtocolError) as e:
         read_handshake(c, 500)
+    assert e.value.code == ERR_BAD_MESSAGE
+
+
+def remote_session_read_handshake_auth_ok_test(pair):
+    # a matching AUTH between HELLO and SESSION is accepted
+    srv, cli = pair
+    c = FrameChannel(srv)
+    cc = FrameChannel(cli)
+    cc.write_frame(MSG_HELLO, protocol.pack_hello(PROTO_VERSION, CAP_EDITOR, "cli"))
+    cc.write_frame(MSG_AUTH, protocol.pack_auth("s3cret"))
+    cc.write_frame(MSG_SESSION, protocol.pack_session(SESSION_SHELL, "dir"))
+    result = read_handshake(c, 500, "s3cret")
+    assert result == (PROTO_VERSION, CAP_EDITOR, "cli", SESSION_SHELL, "dir")
+
+
+def remote_session_read_handshake_auth_missing_test(pair):
+    # a server with a token rejects a client that skips AUTH
+    srv, cli = pair
+    c = FrameChannel(srv)
+    cc = FrameChannel(cli)
+    cc.write_frame(MSG_HELLO, protocol.pack_hello(PROTO_VERSION, 0, "x"))
+    cc.write_frame(MSG_SESSION, protocol.pack_session(SESSION_SHELL))
+    with pytest.raises(ProtocolError) as e:
+        read_handshake(c, 500, "s3cret")
+    assert e.value.code == ERR_AUTH_REQUIRED
+
+
+def remote_session_read_handshake_auth_wrong_test(pair):
+    srv, cli = pair
+    c = FrameChannel(srv)
+    cc = FrameChannel(cli)
+    cc.write_frame(MSG_HELLO, protocol.pack_hello(PROTO_VERSION, 0, "x"))
+    cc.write_frame(MSG_AUTH, protocol.pack_auth("nope"))
+    cc.write_frame(MSG_SESSION, protocol.pack_session(SESSION_SHELL))
+    with pytest.raises(ProtocolError) as e:
+        read_handshake(c, 500, "s3cret")
+    assert e.value.code == ERR_AUTH_FAILED
+
+
+def remote_session_read_handshake_auth_ignored_test(pair):
+    # an auth-less server accepts and ignores an AUTH frame
+    srv, cli = pair
+    c = FrameChannel(srv)
+    cc = FrameChannel(cli)
+    cc.write_frame(MSG_HELLO, protocol.pack_hello(PROTO_VERSION, 0, "x"))
+    cc.write_frame(MSG_AUTH, protocol.pack_auth("whatever"))
+    cc.write_frame(MSG_SESSION, protocol.pack_session(SESSION_SHELL, "dir"))
+    result = read_handshake(c, 500)
+    assert result == (PROTO_VERSION, 0, "x", SESSION_SHELL, "dir")
+
+
+def remote_session_read_handshake_auth_bad_session_test(pair):
+    # AUTH followed by something other than SESSION is a bad message
+    srv, cli = pair
+    c = FrameChannel(srv)
+    cc = FrameChannel(cli)
+    cc.write_frame(MSG_HELLO, protocol.pack_hello(PROTO_VERSION, 0, "x"))
+    cc.write_frame(MSG_AUTH, protocol.pack_auth("s3cret"))
+    cc.write_frame(MSG_HELLO, protocol.pack_hello(PROTO_VERSION, 0, "x"))
+    with pytest.raises(ProtocolError) as e:
+        read_handshake(c, 500, "s3cret")
     assert e.value.code == ERR_BAD_MESSAGE
 
 

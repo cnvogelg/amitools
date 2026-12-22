@@ -34,6 +34,8 @@ class ServerParser(Parser):
                 "idle_timeout": 0,
                 "max_clients": 0,
                 "max_frame": 65536,
+                "auth_token": "",
+                "auth_token_file": "",
             }
         }
         arg_cfg = {
@@ -108,6 +110,16 @@ class ServerParser(Parser):
                     type=int,
                     help="maximum frame payload size",
                 ),
+                "auth_token": Argument(
+                    "--auth-token",
+                    action="store",
+                    help="shared-secret token a client must present (env VAMOS_TOKEN)",
+                ),
+                "auth_token_file": Argument(
+                    "--auth-token-file",
+                    action="store",
+                    help="read the auth token from a file instead",
+                ),
             }
         }
         ini_trafo = {
@@ -125,6 +137,8 @@ class ServerParser(Parser):
                 "idle_timeout": ["server", "idle_timeout"],
                 "max_clients": ["server", "max_clients"],
                 "max_frame": ["server", "max_frame"],
+                "auth_token": ["server", "auth_token"],
+                "auth_token_file": ["server", "auth_token_file"],
             }
         }
         Parser.__init__(

@@ -12,6 +12,8 @@ def cfg_client_ini_default_test():
             "port": 6800,
             "unix": "",
             "proc": False,
+            "auth_token": "",
+            "auth_token_file": "",
         }
     }
 
@@ -24,6 +26,8 @@ def cfg_client_ini_test():
             "port": 1234,
             "unix": "/tmp/vamos.sock",
             "proc": True,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
         }
     }
     cp.parse_config(ini_dict, "ini")
@@ -33,6 +37,8 @@ def cfg_client_ini_test():
             "port": 1234,
             "unix": "/tmp/vamos.sock",
             "proc": True,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
         }
     }
 
@@ -42,7 +48,17 @@ def cfg_client_args_test():
     ap = argparse.ArgumentParser()
     cp.setup_args(ap)
     args = ap.parse_args(
-        ["-H", "example.org", "-p", "1234", "--unix", "/tmp/vamos.sock", "--proc"]
+        [
+            "-H",
+            "example.org",
+            "-p",
+            "1234",
+            "--unix",
+            "/tmp/vamos.sock",
+            "--proc",
+            "--auth-token",
+            "s3cret",
+        ]
     )
     cp.parse_args(args)
     assert cp.get_cfg_dict() == {
@@ -51,6 +67,8 @@ def cfg_client_args_test():
             "port": 1234,
             "unix": "/tmp/vamos.sock",
             "proc": True,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
         }
     }
 
@@ -86,6 +104,18 @@ def cfg_vamos_rclient_args_test():
     assert d.host == "1.2.3.4"
     assert d.port == 1111
     assert d.proc is True
+
+
+def cfg_vamos_rclient_auth_args_test():
+    vcp = VamosClientParser()
+    ok = vcp.parse(None, args=["--auth-token", "abc"])
+    assert ok is True
+    assert vcp.get_args().auth_token == "abc"
+
+    vcp = VamosClientParser()
+    ok = vcp.parse(None, args=["--auth-token-file", "/tmp/tok"])
+    assert ok is True
+    assert vcp.get_args().auth_token_file == "/tmp/tok"
 
 
 def cfg_vamos_rclient_cmdline_test():

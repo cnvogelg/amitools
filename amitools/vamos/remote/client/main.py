@@ -12,9 +12,10 @@ import socket
 import sys
 
 from amitools.vamos.log import log_help, log_setup
-from amitools.vamos.remote import protocol
+from amitools.vamos.remote import auth, protocol
 from amitools.vamos.remote.channel import FrameChannel
 from amitools.vamos.remote.protocol import (
+    MSG_AUTH,
     MSG_ERROR,
     MSG_HELLO,
     MSG_SESSION,
@@ -57,6 +58,7 @@ def run_client(
     client_name="vamos-rcli",
     unix=None,
     ping_interval=None,
+    auth_token="",
     in_obj=None,
     out_obj=None,
     err_obj=None,
@@ -85,6 +87,8 @@ def run_client(
         channel.write_frame(
             MSG_HELLO, protocol.pack_hello(PROTO_VERSION, caps, client_name)
         )
+        if auth_token:
+            channel.write_frame(MSG_AUTH, protocol.pack_auth(auth_token))
         channel.write_frame(MSG_SESSION, protocol.pack_session(kind, cmdline))
         frame = channel.read_frame()
     except (OSError, ConnectionClosed, ProtocolError) as exc:
@@ -154,6 +158,17 @@ def main(cfg_files=None, args=None, cfg_dict=None):
     unix = opts.unix if opts.unix is not None else (ccfg.unix or None)
     kind = SESSION_PROC if (opts.proc or ccfg.proc) else SESSION_SHELL
     cmdline = " ".join(opts.args or [])
+    try:
+        auth_token = auth.resolve_token(
+            opts.auth_token,
+            opts.auth_token_file,
+            ccfg.auth_token,
+            ccfg.auth_token_file,
+            os.environ.get(auth.TOKEN_ENV),
+        )
+    except (ValueError, OSError) as exc:
+        sys.stderr.write("vamos-rcli: auth token: %s\n" % exc)
+        return RET_CODE_CLIENT_ERROR
     return run_client(
         host,
         port,
@@ -161,6 +176,7 @@ def main(cfg_files=None, args=None, cfg_dict=None):
         cmdline=cmdline,
         unix=unix,
         ping_interval=opts.ping_interval,
+        auth_token=auth_token,
     )
 
 
