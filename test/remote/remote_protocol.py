@@ -141,6 +141,8 @@ def remote_protocol_error_test():
     payload = p.pack_error(p.ERR_SESSION_DENIED, "no proc")
     assert p.unpack_error(payload) == (p.ERR_SESSION_DENIED, "no proc")
     assert p.ERROR_NAMES[p.ERR_PROTO_MISMATCH] == "PROTO_MISMATCH"
+    assert p.ERROR_NAMES[p.ERR_AUTH_REQUIRED] == "AUTH_REQUIRED"
+    assert p.ERROR_NAMES[p.ERR_AUTH_FAILED] == "AUTH_FAILED"
 
 
 def remote_protocol_ping_pong_test():
@@ -165,6 +167,15 @@ def remote_protocol_session_test():
         "dir work:",
     )
     assert p.SESSION_KIND_NAMES[p.SESSION_PROC] == "proc"
+
+
+def remote_protocol_auth_test():
+    assert p.msg_name(p.MSG_AUTH) == "AUTH"
+    assert p.unpack_auth(p.pack_auth("s3cret")) == "s3cret"
+    # the token is a length-prefixed UTF-8 string like every other string
+    assert p.unpack_auth(p.pack_auth("")) == ""
+    with pytest.raises(p.BadFrame):
+        p.unpack_auth(b"\x00\x05")  # length says 5, no bytes follow
 
 
 def remote_protocol_set_mode_test():
