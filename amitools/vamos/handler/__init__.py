@@ -22,6 +22,7 @@ from .base import (
     HandlerLock,
 )
 from .adfs import AdfsHandler, open_adfs_blkdev
+from .cdrom import CdromHandler, open_cdrom_blkdev
 from .console import ConsoleHandler
 from .decode import PacketDecoder
 from .dispatch import HandlerDispatcher
@@ -42,6 +43,7 @@ __all__ = [
     "SCREEN_MODE_MEDIUM",
     "SCREEN_MODE_RAW",
     "AdfsHandler",
+    "CdromHandler",
     "ConsoleHandler",
     "DeviceLock",
     "DosProtection",
@@ -67,4 +69,5 @@ __all__ = [
     "build_handler_manager",
     "default_registry",
     "open_adfs_blkdev",
+    "open_cdrom_blkdev",
 ]

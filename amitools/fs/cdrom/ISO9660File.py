@@ -37,6 +37,9 @@ class ISO9660File:
     def get_comment(self):
         return self.record.get_comment()
 
+    def get_owner(self):
+        return self.record.get_owner()
+
     def get_date(self):
         return self.record.get_date()
 

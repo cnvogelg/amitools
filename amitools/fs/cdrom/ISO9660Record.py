@@ -125,6 +125,12 @@ class ISO9660Record:
             return self.rr.amiga_comment
         return ""
 
+    def get_owner(self):
+        """the Rock Ridge ``PX`` owner as ``(uid, gid)`` (0/0 when absent)"""
+        if self.rr is not None and self.rr.uid is not None:
+            return self.rr.uid, self.rr.gid
+        return 0, 0
+
     def get_date(self):
         """the recording time as seconds since the Unix epoch (0 if invalid)"""
         d = self.recording_date

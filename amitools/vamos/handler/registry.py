@@ -6,12 +6,13 @@ non-host handlers), the parsed volume config, and the shared host file
 system, and returns a ready :class:`~amitools.vamos.handler.base.Handler`.
 
 The default registry knows the ``hostfs``, ``nil``, ``console``, ``ram``,
-``adfs``, ``packet`` and ``native`` types. Later ``packet``/``native`` types
-register here as well, so the DOS layer can stay unaware of how a volume is
-implemented.
+``adfs``, ``cdrom``, ``packet`` and ``native`` types. Later ``packet``/``native``
+types register here as well, so the DOS layer can stay unaware of how a volume
+is implemented.
 """
 
 from .adfs import AdfsHandler, open_adfs_blkdev
+from .cdrom import CdromHandler, open_cdrom_blkdev
 from .console import ConsoleHandler
 from .dospkt import packet_factory
 from .filesys import HostFileSysHandler
@@ -19,6 +20,7 @@ from .native import native_factory
 from .nil import NilHandler
 from .ram import RamHandler
 
+from amitools.fs.cdrom import BACKEND_BUILTIN
 from amitools.vamos.console.backend import get_host_backend
 from amitools.vamos.console.device import ConsoleUnitConfig
 
@@ -148,6 +150,18 @@ def adfs_factory(name, path, cfg, file_system):
     return AdfsHandler(name, blkdev)
 
 
+def cdrom_factory(name, path, cfg, file_system):
+    """factory for a read-only CD-ROM (ISO9660) handler
+
+    The volume path is the image file (``.iso``). ``?img=`` forces the block
+    layout (``iso`` by default). ``?backend=`` selects the reader: the
+    built-in pure-Python reader (default) or the optional ``pycdlib``.
+    """
+    backend = cfg.get("backend", BACKEND_BUILTIN) if cfg else BACKEND_BUILTIN
+    blkdev = open_cdrom_blkdev(path, img=cfg.get("img") if cfg else None)
+    return CdromHandler(name, blkdev, backend=backend)
+
+
 def default_registry():
     """build the registry with the built-in handler types"""
     registry = HandlerRegistry()
@@ -156,6 +170,7 @@ def default_registry():
     registry.add_type("console", console_factory)
     registry.add_type("ram", ram_factory)
     registry.add_type("adfs", adfs_factory)
+    registry.add_type("cdrom", cdrom_factory)
     registry.add_type("packet", packet_factory)
     registry.add_type("native", native_factory)
     return registry

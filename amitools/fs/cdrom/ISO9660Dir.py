@@ -30,7 +30,8 @@ class ISO9660Dir:
         return self.record.get_name()
 
     def get_size(self):
-        return 0
+        # a directory reports its data length, as cdfs does
+        return self.record.get_size()
 
     def get_extent(self):
         """the extent the directory's data lives at (Rock Ridge ``CL`` aware)"""
@@ -41,6 +42,9 @@ class ISO9660Dir:
 
     def get_comment(self):
         return self.record.get_comment()
+
+    def get_owner(self):
+        return self.record.get_owner()
 
     def get_date(self):
         return self.record.get_date()
