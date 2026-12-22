@@ -549,9 +549,9 @@ def set_mode(dos, ctx, fh_b_addr, mode):
     elif mode == 1 or mode == -1:
         screen_mode = SCREEN_MODE_RAW
     elif mode == 2:
-        # medium mode: the V47 shell then runs its own read loop and (with a
-        # real con-handler) drives history/tab via CSI sequences. vamos accepts
-        # it but keeps the host tty cooked (see Terminal.set_mode).
+        # medium mode: the V47 shell then runs its own read loop and drives
+        # history/tab via CSI sequences. vamos accepts it and engages the
+        # medium-mode editor (see HostBackend.set_mode).
         screen_mode = SCREEN_MODE_MEDIUM
     else:
         log_dos.warning("SetMode() mode=%d not supported!", mode)

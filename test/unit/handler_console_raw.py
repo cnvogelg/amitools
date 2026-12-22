@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from amitools.vamos.console.backend import AnsiBackend
+from amitools.vamos.console.device import ConsoleUnitConfig, ConsoleUnitOptions
 from amitools.vamos.handler import (
     SCREEN_MODE_COOKED,
     SCREEN_MODE_MEDIUM,
@@ -32,9 +34,12 @@ def pipe():
 
 
 def console_raw_pipe_is_interactive_test(pipe):
-    stream = ConsoleStream(pipe.rd, "in", raw_console=True)
+    backend = AnsiBackend(in_obj=pipe.rd, raw_console=True)
+    stream = ConsoleStream(backend, ConsoleUnitOptions(raw_console=True))
     assert stream.isatty() is True
-    assert stream.terminal is None
+    # a door has no host tty: it is the raw byte stream
+    assert backend.is_tty_in() is False
+    assert backend.is_door() is True
     # no key yet: WaitForChar() polls the pipe (timeout in microseconds)
     assert stream.wait_for_char(1000) is False
     os.write(pipe.wfd, b"ab")
@@ -48,7 +53,8 @@ def console_raw_pipe_is_interactive_test(pipe):
 
 
 def console_raw_pipe_modes_test(pipe):
-    stream = ConsoleStream(pipe.rd, "in", raw_console=True)
+    backend = AnsiBackend(in_obj=pipe.rd, raw_console=True)
+    stream = ConsoleStream(backend, ConsoleUnitOptions(raw_console=True))
     # a raw stream has no modes: raw and cooked are accepted, medium is not
     assert stream.set_mode(SCREEN_MODE_RAW) is True
     assert stream.set_mode(SCREEN_MODE_COOKED) is True
@@ -56,7 +62,8 @@ def console_raw_pipe_modes_test(pipe):
 
 
 def console_raw_pipe_eof_test(pipe):
-    stream = ConsoleStream(pipe.rd, "in", raw_console=True)
+    backend = AnsiBackend(in_obj=pipe.rd, raw_console=True)
+    stream = ConsoleStream(backend, ConsoleUnitOptions(raw_console=True))
     os.close(pipe.wfd)
     pipe.wfd = os.open(os.devnull, os.O_WRONLY)
     assert stream.read1(10) == b""
@@ -64,7 +71,8 @@ def console_raw_pipe_eof_test(pipe):
 
 def console_pipe_without_raw_console_test(pipe):
     # without the option a pipe stays a plain non-interactive stream
-    stream = ConsoleStream(pipe.rd, "in")
+    backend = AnsiBackend(in_obj=pipe.rd)
+    stream = ConsoleStream(backend)
     assert stream.isatty() is False
     assert stream.wait_for_char(1000) is None
     assert stream.set_mode(SCREEN_MODE_RAW) is False
@@ -79,10 +87,11 @@ def console_raw_pipe_output_passthrough_test(monkeypatch):
             sys, "stdout", SimpleNamespace(buffer=out, encoding="utf-8")
         )
         # without the option Latin-1 is turned into UTF-8 ...
-        ConsoleStream(out, "out").write(b"\xb3")
+        ConsoleStream(AnsiBackend(out_obj=out)).write(b"\xb3")
         assert os.read(rfd, 10) == b"\xc2\xb3"
         # ... a door stream passes its bytes (CP437 art) through untouched
-        stream = ConsoleStream(out, "out", raw_console=True)
+        backend = AnsiBackend(out_obj=out, raw_console=True)
+        stream = ConsoleStream(backend, ConsoleUnitOptions(raw_console=True))
         assert stream.isatty() is True
         stream.write(b"\xb3\x9b0m")
         assert os.read(rfd, 10) == b"\xb3\x9b0m"
@@ -96,9 +105,10 @@ def console_regular_file_not_a_door_stream_test(tmp_path):
     path = tmp_path / "input.txt"
     path.write_bytes(b"hello\n")
     with open(path, "rb") as fobj:
-        stream = ConsoleStream(fobj, "in", raw_console=True)
+        backend = AnsiBackend(in_obj=fobj, raw_console=True)
+        stream = ConsoleStream(backend, ConsoleUnitOptions(raw_console=True))
         assert stream.isatty() is False
-        assert stream.stream_fd is None
+        assert backend.is_door() is False
 
 
 def _lflag(fd):
@@ -118,7 +128,10 @@ def tty():
 
 
 def console_raw_tty_stays_raw_test(tty):
-    stream = ConsoleStream(tty.slave, "in", ctrl_signals=False, raw_console=True)
+    backend = AnsiBackend(in_obj=tty.slave, raw_console=True)
+    stream = ConsoleStream(
+        backend, ConsoleUnitOptions(ctrl_signals=False, raw_console=True)
+    )
     try:
         # raw from the start: no line editing, no echo, no line editor
         assert stream.editor is None
@@ -136,7 +149,8 @@ def console_raw_tty_stays_raw_test(tty):
 
 
 def console_tty_without_raw_console_test(tty):
-    stream = ConsoleStream(tty.slave, "in", ctrl_signals=False)
+    backend = AnsiBackend(in_obj=tty.slave)
+    stream = ConsoleStream(backend, ConsoleUnitOptions(ctrl_signals=False))
     try:
         # the host tty keeps the line editing until SetMode() asks for raw
         assert _lflag(tty.fd) & termios.ICANON
@@ -150,10 +164,39 @@ def console_tty_without_raw_console_test(tty):
 
 def console_handler_passes_raw_console_test(pipe, monkeypatch):
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=pipe.rd))
-    handler = ConsoleHandler("console", raw_console=True)
+    handler = ConsoleHandler("console", ConsoleUnitConfig(raw_console=True))
     fh = handler.find_input("")
     assert fh.fobj.isatty() is True
     assert handler.set_mode(fh, SCREEN_MODE_RAW) is True
     os.write(pipe.wfd, b"k")
     assert handler.wait_for_char(fh, 1000) is True
     assert handler.read(fh, 4) == b"k"
+
+
+def console_handler_backend_factory_test(pipe):
+    # a backend factory owns its own transport: the handler builds its unit
+    # over the injected backend, so the console never touches the host's
+    # stdin/stdout (the server injects a remote backend this way)
+    backend = AnsiBackend(in_obj=pipe.rd, raw_console=True)
+    seen = []
+
+    def factory(cfg):
+        seen.append(cfg)
+        return backend
+
+    config = ConsoleUnitConfig(raw_console=True)
+    handler = ConsoleHandler("console", config, backend_factory=factory)
+    # the unit is built lazily, over the injected backend
+    assert handler._console is None
+    unit = handler._unit()
+    assert unit.backend is backend
+    assert seen == [config]
+    # and it drives the injected stream, not the host tty
+    fh = handler.find_input("")
+    assert fh.fobj is unit
+    assert handler.set_mode(fh, SCREEN_MODE_RAW) is True
+    os.write(pipe.wfd, b"k")
+    assert handler.wait_for_char(fh, 1000) is True
+    assert handler.read(fh, 4) == b"k"
+    handler.shutdown()
+    assert handler._console is None

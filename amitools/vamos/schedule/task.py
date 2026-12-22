@@ -208,7 +208,14 @@ class TaskBase:
 
     def _sync_sigmask(self):
         if self.sigmask_hook:
-            self.sigmask_hook(self, self.sigmask_received, self.sigmask_wait)
+            # Amiga signal masks are 32-bit. The scheduler may carry internal
+            # wait bits above that (e.g. the server's console waiter); they are
+            # never part of a guest signal, so report only the low 32 bits.
+            self.sigmask_hook(
+                self,
+                self.sigmask_received & 0xFFFFFFFF,
+                self.sigmask_wait & 0xFFFFFFFF,
+            )
 
     def start(self):
         """run the task until it ends. it might be interrupted by reschedule() calls"""

@@ -51,6 +51,10 @@ by ``key=value`` lines. For example:
     stack_size=32
     logging=dos:info,exec:debug
 
+    [console]
+    backend=auto
+    palette=7,0,15,4,9,10,14,13
+
     [icon.library]
     mode=off
 
@@ -111,14 +115,23 @@ Use ``--config-debug`` to log how the configuration was parsed and
 Environment variables
 ---------------------
 
-vamos does not read general option values from the environment. A few special
-variables exist:
+vamos itself does not read general option values from the environment. A few
+special variables exist:
 
 * ``AMITOOLS_CONFIG_DEBUG`` -- any set value enables configuration-parser debug
   logging.
 * ``VAMOS_PROFILE`` -- enable Python ``cProfile`` profiling of the run; set it to
   a filename to write cProfile data and print a summary, or to ``dump`` to print
   the summary only.
+* ``VAMOS_HOST`` / ``VAMOS_PORT`` -- the default host and port for the
+  ``vamosd`` server and the ``vamos-rcli`` client when they are not given on the
+  command line. Precedence is command line, then environment, then the
+  ``[server]``/``[client]`` configuration default.
+* ``VAMOS_TOKEN`` -- the default auth token for the ``vamosd`` server and the
+  ``vamos-rcli`` client when neither ``--auth-token`` nor ``--auth-token-file``
+  is given. Precedence is command line, then ``VAMOS_TOKEN``, then the
+  ``[server]``/``[client]`` ``auth_token``/``auth_token_file`` setting. See
+  :ref:`server-auth` in :doc:`running`.
 
 Host environment variables and ``~`` are expanded inside the host part of a
 volume mapping, for example ``sys=$HOME/amiga/system``. They expand to host

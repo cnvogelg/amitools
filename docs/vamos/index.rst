@@ -43,6 +43,8 @@ Features
 * Exec library support: tasks, signals, message ports, memory, devices,
   libraries and semaphores
 * A real Amiga Shell and many useful tracing, logging and profiling features
+* A remote-console server (``vamosd``) that keeps one emulated machine alive
+  and serves many ``vamos-rcli`` sessions (see :doc:`user/running`)
 * Support for old AmigaDOS 1.x BCPL programs: the 1.3 shell, BCPL ``C:``
   commands and BCPL ``l/`` handlers (see :doc:`user/running`)
 
@@ -82,6 +84,8 @@ Documentation
 
 * :doc:`dev/architecture` -- how vamos is built and how the packages fit together
 * :doc:`dev/handler` -- the file system handler layer and its API
+* :doc:`dev/console` -- the console engine behind ``CONSOLE:`` and ``console.device``
+* :doc:`dev/remote` -- the ``vamosd``/``vamos-rcli`` remote-console protocol and design
 * :doc:`dev/lib` -- library loading and configuration
 * :doc:`dev/exec` -- the ``exec.library`` implementation and its topic mixins
 * :doc:`dev/api` -- Python API reference and examples

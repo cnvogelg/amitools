@@ -10,6 +10,8 @@ the library configuration, and provides a Python API reference with examples.
 
     architecture
     handler
+    console
+    remote
     lib
     exec
     utility

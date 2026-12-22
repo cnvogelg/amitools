@@ -20,6 +20,8 @@ from amitools.vamos.handler import (
     build_handler_manager,
     default_registry,
 )
+from amitools.vamos.console.backend import BackendError
+from amitools.vamos.console.device import ConsoleUnitConfig
 from amitools.vamos.lib.lexec.PortManager import PortManager
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc
@@ -427,8 +429,10 @@ def handler_build_manager_devices_test(tmp_path):
 def handler_build_manager_medium_mode_test(tmp_path):
     # the medium_mode flag reaches the built-in console handler
     pm, mgr, root, work = setup_mgr(tmp_path)
-    built = build_handler_manager(pm, medium_mode=False)
-    assert built.get_handler("console")._medium_mode is False
+    built = build_handler_manager(
+        pm, console_config=ConsoleUnitConfig(medium_mode=False)
+    )
+    assert built.get_handler("console")._config.medium_mode is False
     built.shutdown()
 
 
@@ -440,11 +444,69 @@ def handler_build_manager_ctrl_signals_test(tmp_path):
     def on_break(signals):
         calls.append(signals)
 
-    built = build_handler_manager(pm, ctrl_signals=False, break_handler=on_break)
+    built = build_handler_manager(
+        pm, console_config=ConsoleUnitConfig(ctrl_signals=False), break_handler=on_break
+    )
     console = built.get_handler("console")
-    assert console._ctrl_signals is False
+    assert console._config.ctrl_signals is False
     assert console._break_handler is on_break
     built.shutdown()
+
+
+def handler_build_manager_shared_geometry_test(tmp_path):
+    # the shared window geometry and report queue (also published on the lib
+    # ctx for console.device) reach the built-in console handler
+    from amitools.vamos.console.geometry import ConsoleGeometry, ReplyQueue
+
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    geometry = ConsoleGeometry(rows=24, cols=80)
+    reply = ReplyQueue()
+    built = build_handler_manager(pm, console_geometry=geometry, console_reply=reply)
+    console = built.get_handler("console")
+    assert console._geometry is geometry
+    assert console._reply is reply
+    built.shutdown()
+
+
+def handler_build_manager_backend_test(tmp_path):
+    # the backend selection reaches the built-in console handler
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    pm, mgr, root, work = setup_mgr(tmp_path / "a")
+    built = build_handler_manager(pm, console_config=ConsoleUnitConfig(backend="ansi"))
+    # the handler keeps the selector; the unit resolves the real backend
+    assert built.get_handler("console")._config.backend == "ansi"
+    built.shutdown()
+
+    pm, mgr, root, work = setup_mgr(tmp_path / "b")
+    built = build_handler_manager(pm, console_config=ConsoleUnitConfig(backend="dumb"))
+    assert built.get_handler("console")._config.backend == "dumb"
+    built.shutdown()
+
+    (tmp_path / "c").mkdir()
+    pm, mgr, root, work = setup_mgr(tmp_path / "c")
+    try:
+        built = build_handler_manager(
+            pm, console_config=ConsoleUnitConfig(backend="full")
+        )
+    except BackendError:
+        pytest.skip("curses not available")
+    assert built.get_handler("console")._config.backend == "full"
+    built.shutdown()
+
+
+def handler_build_manager_backend_unavailable_test(tmp_path, monkeypatch):
+    # a forced backend that cannot be provided fails while the handlers are
+    # built, rather than silently degrading
+    import amitools.vamos.console.backend as backend_mod
+
+    def boom(term=None):
+        raise backend_mod.TerminfoError("no terminfo")
+
+    monkeypatch.setattr(backend_mod, "_Terminfo", boom)
+    pm, mgr, root, work = setup_mgr(tmp_path)
+    with pytest.raises(BackendError):
+        build_handler_manager(pm, console_config=ConsoleUnitConfig(backend="term"))
 
 
 def handler_mgr_device_open_test(tmp_path):

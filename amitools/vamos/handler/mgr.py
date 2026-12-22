@@ -749,10 +749,11 @@ def build_handler_manager(
     path_mgr,
     file_system=None,
     registry=None,
-    medium_mode=True,
-    ctrl_signals=True,
+    console_config=None,
     break_handler=None,
-    raw_console=False,
+    console_geometry=None,
+    console_reply=None,
+    console_backend_factory=None,
 ):
     """create a HandlerManager and bind every volume of the path manager
 
@@ -762,11 +763,19 @@ def build_handler_manager(
 
     The ``NIL:`` and ``CONSOLE:`` devices always exist in AmigaDOS, so they
     are registered as built-in device handlers unless a volume already
-    provides a handler under that name. ``medium_mode`` enables the console's
-    medium-mode support for the built-in ``CONSOLE:`` device. ``ctrl_signals``
-    makes the console deliver the Ctrl+C/D/E/F break signals to the reading
-    process through ``break_handler`` (a callable taking the exec signal mask).
-    ``raw_console`` makes the console a raw BBS door stream (``--raw-console``).
+    provides a handler under that name. ``console_config`` is the shared
+    :class:`~amitools.vamos.console.device.ConsoleUnitConfig` (built from the
+    console options) handed to the built-in ``CONSOLE:`` device; ``None``
+    selects the defaults. ``break_handler`` (a callable taking the exec signal
+    mask) makes the console deliver the Ctrl+C/D/E/F break signals to the
+    reading process. ``console_geometry`` and ``console_reply`` are the shared
+    window geometry and report queue (built by ``main`` and also published on
+    the lib contexts for ``console.device``); ``None`` makes the handler build
+    its own geometry on the first open. ``console_backend_factory`` (a callable
+    taking the shared config and returning a
+    :class:`~amitools.vamos.console.backend.HostBackend`) replaces the host's
+    stdin/stdout backend for the built-in ``CONSOLE:`` device; ``None`` uses the
+    host terminal (a server injects a null backend so it never touches it).
     """
     vol_mgr = path_mgr.get_vol_mgr()
     if file_system is None:
@@ -781,10 +790,11 @@ def build_handler_manager(
         if mgr.get_handler(dev_name) is None:
             if dev_name == "console":
                 dev_cfg = {
-                    "medium_mode": medium_mode,
-                    "ctrl_signals": ctrl_signals,
+                    "console_config": console_config,
                     "break_handler": break_handler,
-                    "raw_console": raw_console,
+                    "console_geometry": console_geometry,
+                    "console_reply": console_reply,
+                    "backend_factory": console_backend_factory,
                 }
             else:
                 dev_cfg = {}

@@ -7,11 +7,14 @@ feeds the result back into the console through ``ACTION_FORCE`` as emulated
 keystrokes (see the RKRM, "CON-Handler Buffer Modes" and "Force Characters into
 the Input Buffer").
 
-This module implements the console side. :class:`MediumEditor` drives a host tty
-that has been switched to raw mode: it echoes and edits the line, emits the TAB
-Report sequences and applies the forced characters. The reader (the shell) only
-ever sees completed lines and TAB Reports, exactly like a real console in medium
-mode.
+This module is the con-handler side of medium mode. :class:`MediumEditor` drives
+a host tty that has been switched to raw mode and does the *editing* (the line,
+the cursor, yank and the history keys). It does not own the read stream: the TAB
+Report wire format and the ordered input buffer belong to the console.device
+engine (:class:`~amitools.vamos.console.device.ConsoleUnit`). The editor hands
+its results to the engine through the injected ``emit_report`` / ``queue_line``
+callbacks, so a report and the completed lines around it keep their order in the
+one read stream the reader sees.
 """
 
 import os
@@ -75,24 +78,34 @@ BREAK_SIGNALS = {
 
 
 class MediumEditor:
-    """a raw-tty line editor that emits medium-mode TAB Reports.
+    """a raw-tty line editor that drives the medium-mode console.
 
-    ``read(size)`` returns the bytes a reading process may consume: completed
-    lines (terminated by a line feed) and TAB Report sequences. ``feed(data)``
-    injects characters as if they had been typed (``ACTION_FORCE``); forced
-    characters use the cooked editing semantics and never generate a report
-    themselves, otherwise the shell's own replies would loop.
+    The editor reads raw keys (``read``), echoes to the host (``write``) and
+    hands its results to the console.device engine: ``emit_report(m, line, pos)``
+    asks the engine to put a TAB Report in the read stream, ``queue_line(data)``
+    queues a completed input line. ``pump()`` processes keys until it has
+    produced one result (or hit EOF); ``feed(data)`` injects characters as if
+    they had been typed (``ACTION_FORCE``) with the cooked editing semantics and
+    never generates a report itself, otherwise the shell's own replies would
+    loop.
 
     With a ``break_handler`` the four console break keys Ctrl+C/D/E/F raise the
     matching Amiga break signal (``SIGBREAKF_CTRL_C/D/E/F``) for the reading
     process; without one the old host behaviour is kept.
     """
 
-    def __init__(self, read, write, interrupt=None, break_handler=None):
+    def __init__(
+        self, read, write, emit_report, queue_line, interrupt=None, break_handler=None
+    ):
         # ``read(size)`` reads raw tty bytes (already ESC->CSI converted),
         # ``write(data)`` echoes to the tty
         self._read = read
         self._write = write
+        # the console.device engine owns the read stream: emit_report(m, line,
+        # pos) formats and queues a TAB Report, queue_line(data) queues a
+        # completed input line
+        self._emit_report = emit_report
+        self._queue_line = queue_line
         # called when Ctrl+C reaches the editor while the console does not own
         # the break signals (--no-ctrl-signals): signal the host process like
         # its tty would. Forced input (ACTION_FORCE) never triggers it (the
@@ -104,45 +117,55 @@ class MediumEditor:
         # host process, Ctrl+D is a plain character, Ctrl+E/F are reserved).
         self._break_handler = break_handler
         self._pending = bytearray()
-        self._queue = bytearray()
         self._eof = False
+        self._emitted = False
         # whether the current DOS buffer mode is medium (emit TAB Reports)
         self.medium = True
         self.reset()
 
     def reset(self):
-        """drop the current line and any queued output"""
+        """drop the current line and the pending input"""
         self.line = bytearray()
         self.pos = 0
         self.yank = bytearray()
         self._pending = bytearray()
-        self._queue = bytearray()
         self._eof = False
+        self._emitted = False
         self._echo_pos = 0
         self._echo_len = 0
 
+    def clear_input(self):
+        """drop the partial input the editor has not processed yet
+
+        The completed lines and TAB Reports live in the engine's read stream
+        (console.device ``CMD_CLEAR`` clears those); here only the pending raw
+        keys are discarded. The line currently being edited is kept.
+        """
+        self._pending = bytearray()
+
     # ----- reader interface -----
 
-    def has_data(self):
-        """is there a completed line or TAB Report waiting for the reader?"""
-        return len(self._queue) > 0
+    @property
+    def eof(self):
+        """has the input reached EOF (no more keys will ever arrive)?"""
+        return self._eof
 
-    def read(self, size=-1):
-        """return up to ``size`` queued bytes (blocking until some are ready)"""
-        if size is None or size <= 0:
-            size = 1
-        while not self._queue and not self._eof:
+    def pump(self):
+        """process keys until one result is emitted or EOF; return True if emitted
+
+        The engine calls this from its read path and loops while it wants more
+        input. A key that only edits (a cursor move, a delete) produces nothing
+        and ``pump`` keeps going; a completed line or a TAB Report is handed to
+        the engine and ends the call.
+        """
+        self._emitted = False
+        while not self._emitted and not self._eof:
             key = self._take_key(read_more=True)
             if key is None:
                 self._eof = True
                 break
             self._process(key, medium=self.medium)
-        if not self._queue:
-            return b""
-        n = min(size, len(self._queue))
-        data = bytes(self._queue[:n])
-        del self._queue[:n]
-        return data
+        return self._emitted
 
     def feed(self, data):
         """inject characters as if typed (``ACTION_FORCE``); return their count
@@ -274,12 +297,21 @@ class MediumEditor:
     def _process_csi(self, key, medium):
         body = key[1:]
         final = body[-1:]
+        prefix = bytes(body[:-1])
+        # The input mapper (HostToAmiga) rewrites the host keys to the Amiga
+        # console reports, so the editor must understand those too: the shifted
+        # left/right reports are "CSI  A" / "CSI  @" (a space modifier) and the
+        # shifted up/down are the plain finals T/S. The xterm modifier form
+        # ("CSI 1;2A") is still accepted for forced input and older terminals.
+        space_shift = prefix == b" "
         params = []
-        for part in bytes(body[:-1]).split(b";"):
+        for part in prefix.split(b";"):
             params.append(int(part) if part.isdigit() else 0)
-        shift = len(params) >= 2 and params[1] == 2
-        if final == b"A":  # cursor up
-            if medium:
+        shift = space_shift or (len(params) >= 2 and params[1] == 2)
+        if final == b"A":  # cursor up (or Shift+Left: "CSI  A")
+            if space_shift:
+                self._move_start()
+            elif medium:
                 self._report(REPORT_SHIFT_UP if shift else REPORT_UP)
         elif final == b"B":  # cursor down
             if medium:
@@ -288,6 +320,12 @@ class MediumEditor:
             self._move_end() if shift else self._move_right()
         elif final == b"D":  # cursor left
             self._move_start() if shift else self._move_left()
+        elif final == b"T":  # Shift+Up report
+            if medium:
+                self._report(REPORT_SHIFT_UP)
+        elif final == b"S":  # Shift+Down report
+            if medium:
+                self._report(REPORT_SHIFT_DOWN)
         elif final == b"Z":  # Shift+TAB
             if medium:
                 self._report(REPORT_SHIFT_TAB)
@@ -295,28 +333,30 @@ class MediumEditor:
             self._move_start()
         elif final == b"F":  # End
             self._move_end()
+        elif final == b"@" and space_shift:  # Shift+Right report: "CSI  @"
+            self._move_end()
         elif final == b"~":
             code = params[0] if params else 0
             if code == 3:  # Del
                 self._delete_under()
-            elif code in (1, 7):  # Home
+            elif code in (1, 7, 44, 54):  # Home (44~/54~ are the Amiga reports)
                 self._move_start()
-            elif code in (4, 8):  # End
+            elif code in (4, 8, 45, 55):  # End (45~/55~ are the Amiga reports)
                 self._move_end()
 
     # ----- editing -----
 
     def _complete_line(self):
-        # bring the cursor to the end, break the line and queue the result
+        # bring the cursor to the end, break the line and hand it to the engine
         if self.pos < len(self.line):
             self._write(bytes(self.line[self.pos :]))
         self._write(b"\n")
-        self._queue.extend(self.line)
-        self._queue.append(LF)
+        self._queue_line(bytes(self.line) + b"\n")
         self.line = bytearray()
         self.pos = 0
         self._echo_pos = 0
         self._echo_len = 0
+        self._emitted = True
 
     def _insert_bytes(self, data):
         if not data:
@@ -427,7 +467,6 @@ class MediumEditor:
         self._echo_len = len(new_line)
 
     def _report(self, m):
-        """queue a TAB Report: ``CSI <m>;<s>;<c>U<line>``"""
-        header = bytes((CSI,)) + b"%d;%d;%dU" % (m, len(self.line), self.pos + 1)
-        self._queue.extend(header)
-        self._queue.extend(self.line)
+        """ask the engine for a TAB Report: ``CSI <m>;<s>;<c>U<line>``"""
+        self._emit_report(m, self.line, self.pos)
+        self._emitted = True

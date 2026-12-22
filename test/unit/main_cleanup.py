@@ -10,6 +10,7 @@ def main_cleanup_reports_failure_and_finishes_test(
     monkeypatch, tmp_path, execution_fails, single_return_code
 ):
     main = importlib.import_module("amitools.vamos.main")
+    runtime = importlib.import_module("amitools.vamos.runtime")
     execution_error = ValueError("guest execution failed")
     cleanup_error = RuntimeError("base library cleanup failed")
     calls = []
@@ -26,10 +27,10 @@ def main_cleanup_reports_failure_and_finishes_test(
 
         monkeypatch.setattr(cls, name, run)
 
-    wrap(main.SetupLibManager, "close_base_libs", cleanup_error)
-    wrap(main.MainProfiler, "shutdown", RuntimeError("profiler cleanup failed"))
-    wrap(main.DiskSession, "close")
-    wrap(main.Machine, "cleanup")
+    wrap(runtime.SetupLibManager, "close_base_libs", cleanup_error)
+    wrap(runtime.MainProfiler, "shutdown", RuntimeError("profiler cleanup failed"))
+    wrap(runtime.DiskSession, "close")
+    wrap(runtime.Machine, "cleanup")
 
     def run(ctx):
         if execution_fails:
@@ -49,27 +50,29 @@ def main_cleanup_reports_failure_and_finishes_test(
 
 def main_cleanup_reports_failure_after_early_return_test(monkeypatch, tmp_path):
     main = importlib.import_module("amitools.vamos.main")
-    cleanup = main.Machine.cleanup
+    runtime = importlib.import_module("amitools.vamos.runtime")
+    cleanup = runtime.Machine.cleanup
 
     def fail(self):
         cleanup(self)
         raise RuntimeError("machine cleanup failed")
 
-    monkeypatch.setattr(main.Machine, "cleanup", fail)
-    monkeypatch.setattr(main.MemoryMap, "parse_config", lambda self, cfg: False)
+    monkeypatch.setattr(runtime.Machine, "cleanup", fail)
+    monkeypatch.setattr(runtime.MemoryMap, "parse_config", lambda self, cfg: False)
     with pytest.raises(RuntimeError, match="machine cleanup failed"):
         main.main(cfg_files=[], args=["--vols-base-dir", str(tmp_path / "volumes")])
 
 
 def main_cleanup_is_not_hidden_by_callers_exception_test(monkeypatch, tmp_path):
     main = importlib.import_module("amitools.vamos.main")
-    cleanup = main.Machine.cleanup
+    runtime = importlib.import_module("amitools.vamos.runtime")
+    cleanup = runtime.Machine.cleanup
 
     def fail(self):
         cleanup(self)
         raise RuntimeError("machine cleanup failed")
 
-    monkeypatch.setattr(main.Machine, "cleanup", fail)
+    monkeypatch.setattr(runtime.Machine, "cleanup", fail)
     try:
         raise ValueError("already handled by caller")
     except ValueError:

@@ -76,6 +76,41 @@ Disk images
     :members:
     :show-inheritance:
 
+Remote console
+--------------
+
+The wire protocol and the framed channel shared by ``vamosd`` and
+``vamos-rcli``. See :doc:`remote` for the protocol reference and the server /
+client layout.
+
+.. automodule:: amitools.vamos.remote.protocol
+    :members:
+    :show-inheritance:
+
+.. automodule:: amitools.vamos.remote.channel
+    :members:
+    :show-inheritance:
+
+.. automodule:: amitools.vamos.remote.auth
+    :members:
+    :show-inheritance:
+
+.. automodule:: amitools.vamos.remote.tls
+    :members:
+    :show-inheritance:
+
+.. automodule:: amitools.vamos.remote.sockio
+    :members:
+    :show-inheritance:
+
+.. automodule:: amitools.vamos.remote.server
+    :members:
+    :show-inheritance:
+
+.. automodule:: amitools.vamos.remote.client
+    :members:
+    :show-inheritance:
+
 Examples
 --------
 

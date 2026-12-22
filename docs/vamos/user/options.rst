@@ -523,6 +523,76 @@ Libraries and devices
 
         vamos --no-globvec myprog
 
+Console
+-------
+
+``--console-backend BACKEND``, ``-G BACKEND``
+    Select the host backend the ``CONSOLE:`` ESC-code translator uses. ``auto``
+    (the default) picks the best available: terminfo on a Unix terminal, or
+    virtual-terminal processing on Windows, then plain ANSI, then the dumb
+    fallback. ``term``, ``ansi`` and ``dumb`` force that backend without
+    probing, and fail with an error if it is not available (for example
+    ``term`` when there is no terminfo entry and no Windows VT support).
+    ``full`` selects the curses full-screen console, which interprets the
+    Amiga stream into an in-memory screen and repaints it on the host's
+    alternate screen, so programs that address the screen directly (move the
+    cursor, erase regions, scroll, colour cells) render correctly. It needs the
+    host ``curses`` module and a real terminal and fails with an error
+    otherwise. ``sdl`` is the same full-screen console drawn in a resizable SDL
+    window (the bundled Topaz font); it needs the ``sdl2`` bindings and fails
+    with an error otherwise.
+
+    .. code-block:: text
+
+        vamos --console-backend term myprog
+        vamos -G dumb myprog
+        vamos --console-backend full myprog
+        vamos --console-backend sdl myprog
+
+    The option is also available as the ``backend`` key in the ``console``
+    config section. See the capabilities section in :doc:`console`.
+
+``--console-scale N``
+    Set the pixel replication factor of the SDL console window (the ``sdl``
+    backend). One cell is ``N`` times the Topaz font size, so the window is
+    ``columns * 8 * N * aspect_x`` by ``rows * 8 * N * aspect_y`` pixels. The
+    default is ``2``. Resizing the window only changes the console in whole
+    columns/rows: the window snaps to an exact cell multiple.
+
+    .. code-block:: text
+
+        vamos --console-backend sdl --console-scale 4 myprog
+
+    The option is also available as the ``scale`` key in the ``console``
+    config section.
+
+``--console-aspect RATIO``
+    Set the pixel aspect of the SDL console window (the ``sdl`` backend):
+    ``square`` (square cells) or ``4:3`` (the default), which makes each cell
+    four wide by three tall. The ratio is normalised by its larger component,
+    so ``4:3`` gives a ``1 x 0.75`` pixel aspect. It only affects the ``sdl``
+    backend; the other backends ignore it.
+
+    .. code-block:: text
+
+        vamos --console-backend sdl --console-aspect square myprog
+
+    The option is also available as the ``aspect`` key in the ``console``
+    config section.
+
+``--console-palette COLOURS``
+    Set the Amiga console colours: eight comma separated host colour indices
+    (``0``-``255``) for the Amiga colour registers ``0``-``7``. An empty value
+    selects the built-in Workbench approximation. See the colour palette
+    section in :doc:`console`.
+
+    .. code-block:: text
+
+        vamos --console-palette 7,0,15,4,9,10,14,13 myprog
+
+    The option is also available as the ``palette`` key in the ``console``
+    config section.
+
 ``--no-medium-mode``
     Disable the medium-mode console. The ``CONSOLE:`` handler then reports
     ``SetMode(2)`` as unsupported, so a shell that would otherwise use medium
@@ -535,7 +605,7 @@ Libraries and devices
 
         vamos --no-medium-mode --shell-bin Shell-Seg myprog
 
-    The option is also available as the ``medium_mode`` key in the ``dos``
+    The option is also available as the ``medium_mode`` key in the ``console``
     config section.
 
 ``--no-ctrl-signals``
@@ -553,7 +623,7 @@ Libraries and devices
         vamos --no-ctrl-signals myprog
 
     The option is also available as the ``ctrl_signals`` key (``on``/``off``)
-    in the ``dos`` config section.
+    in the ``console`` config section.
 
 ``--raw-console``
     Treat the console as a raw BBS door connection: a byte stream of single
@@ -571,7 +641,7 @@ Libraries and devices
         vamos --raw-console -V door:doors/mydoor -- MyDoor
 
     The option is also available as the ``raw_console`` key (``on``/``off``)
-    in the ``dos`` config section.
+    in the ``console`` config section.
 
 Every handler is reachable through its own packet port, so every file system
 volume -- a host directory or an in-memory ``ram`` volume -- has a DOS device
@@ -744,3 +814,190 @@ Display backends
   frame for each window. The PNG backend requests normal guest window closure
   at idle. The null backend ignores this setting. INI settings are ``backend``
   and ``output`` in ``[display]``.
+
+Server mode (``vamosd`` / ``vamos-rcli``)
+-----------------------------------------
+
+``vamosd`` runs the emulated machine and serves one session per connection;
+``vamos-rcli`` connects to it. Both read the usual ``.vamosrc`` -- the machine
+setup for ``vamosd``, the ``[server]``/``[client]`` sections for both -- and
+accept ``-H``/``--host`` and ``-p``/``--port``, which fall back to the
+``VAMOS_HOST``/``VAMOS_PORT`` environment variables and then the configuration
+default. The default port is ``6800``. See :doc:`running` for the workflow.
+
+``-H HOST``, ``--host HOST``
+    Bind (``vamosd``) or connect (``vamos-rcli``) to this address. Default
+    ``127.0.0.1``.
+
+    .. code-block:: text
+
+        vamosd -H 127.0.0.1
+
+``-p PORT``, ``--port PORT``
+    Bind or connect to this TCP port. Default ``6800``.
+
+    .. code-block:: text
+
+        vamos-rcli -p 6800
+
+``--unix PATH``
+    Use the Unix domain socket at ``PATH`` instead of TCP: ``vamosd`` binds it
+    and ``vamos-rcli`` connects to it.
+
+``--auth-token TOKEN``
+    Require (``vamosd``) or present (``vamos-rcli``) this shared-secret token
+    during the framed handshake. ``vamosd`` refuses a session that does not
+    present the matching token; the token is also read from ``VAMOS_TOKEN``.
+    Enabling a token forces the raw fallback off. See :ref:`server-auth` in
+    :doc:`running`.
+
+    .. code-block:: text
+
+        vamosd --auth-token s3cret
+        vamos-rcli --auth-token s3cret
+
+``--auth-token-file FILE``
+    Read the token from ``FILE`` instead of taking it on the command line
+    (keeps it out of the shell history and ``ps``); a single trailing newline is
+    stripped. A missing or empty file is an error. Mutually exclusive with
+    ``--auth-token`` at the same level.
+
+    .. code-block:: text
+
+        vamosd --auth-token-file /etc/vamos/token
+
+``vamosd`` only:
+
+``--backlog N``
+    Listen backlog (default 8).
+
+``--session shell|proc``
+    Session kind used for *raw* (non-framed) connections. A ``proc`` session
+    needs a command from the client, so it is rarely useful for a raw
+    connection. Default ``shell``.
+
+``--no-shell``, ``--no-proc``
+    Refuse shell / proc sessions.
+
+``--no-raw-fallback``
+    Refuse connections that do not open with the protocol banner.
+
+``--detect-timeout MS``
+    How long to wait for the protocol banner before treating a connection as
+    raw (default 500 ms).
+
+``--one-shot``
+    Exit after the first session.
+
+``--idle-timeout SEC``
+    Reap a session that is waiting for input whose client has not sent
+    anything for this many seconds (default 0 = off). A session whose process
+    is still running is never reaped.
+
+``--max-clients N``
+    Maximum number of live sessions (default 0 = unlimited). A connection
+    accepted past the limit is refused with a protocol error (``ERROR`` +
+    ``CLOSE``); a raw connection is simply dropped.
+
+``--max-frame N``
+    Maximum protocol frame payload (default 65536).
+
+``--tls-cert FILE``, ``--tls-key FILE``
+    Serve TLS: the certificate chain (PEM) and its private key. Both are
+    required to enable TLS. TLS forces the raw fallback off (a raw connection
+    cannot encrypt).
+
+    .. code-block:: text
+
+        vamosd --tls-cert server.pem --tls-key server.key
+
+``--tls-ca FILE``
+    Additionally require every client to present a certificate signed by this
+    CA (mutual TLS).
+
+    .. code-block:: text
+
+        vamosd --tls-cert server.pem --tls-key server.key --tls-ca ca.pem
+
+``vamosd`` also takes the full machine/runtime configuration that ``vamos``
+takes -- ``-V``/``--volume``, ``-a``/``--assign``, ``-C``/``--cpu``,
+``-m``/``--ram-size``, ``--shell-bin``, the path/disk/libs/dos/trace options,
+the shared logging options and so on. The only exceptions are ``vamos``'s
+run-mode options (``-M``/``--mode``, ``-x``/``--shell``, ``-X``/``--shell-exit``,
+``-R``/``--raw-arg`` and the command itself): the session kind and its command
+are requested per connection. Because ``vamosd`` uses ``-H``/``--host`` and
+``-p``/``--port`` for the server, the two runtime options that share those
+short forms keep only their long form (``--hw-access``, ``--path``).
+
+``vamos-rcli`` only:
+
+``--proc``
+    Run one command (the positional command line) instead of an interactive
+    shell. The command is a pure Amiga path/line; host paths are not
+    translated.
+
+``--ping-interval SEC``
+    Send a keepalive ping every ``SEC`` seconds (default off).
+
+``--tls``
+    Connect with TLS.
+
+``--tls-ca FILE``
+    Verify the server certificate against this CA (PEM) instead of the system
+    trust store.
+
+``--tls-no-verify``
+    Do not verify the server certificate or its hostname (a self-signed
+    server).
+
+``--tls-server-name NAME``
+    Verify the server against this hostname instead of the connect host.
+
+``--tls-cert FILE``, ``--tls-key FILE``
+    Present a client certificate (PEM) and its key for a server that requires
+    one (mutual TLS).
+
+    .. code-block:: text
+
+        vamos-rcli --tls --tls-ca ca.pem
+        vamos-rcli --tls --tls-no-verify
+
+The same settings can be given in the ``[server]`` and ``[client]`` sections of
+the configuration file:
+
+.. code-block:: ini
+
+    [server]
+    host=127.0.0.1
+    port=6800
+    unix=
+    backlog=8
+    session=shell
+    allow_shell=true
+    allow_proc=true
+    raw_fallback=true
+    detect_timeout_ms=500
+    one_shot=false
+    idle_timeout=0
+    max_clients=0
+    max_frame=65536
+    auth_token=
+    auth_token_file=
+    tls_cert=
+    tls_key=
+    tls_ca=
+
+    [client]
+    host=127.0.0.1
+    port=6800
+    unix=
+    proc=false
+    auth_token=
+    auth_token_file=
+    tls=false
+    tls_ca=
+    tls_verify=true
+    tls_server_name=
+    tls_cert=
+    tls_key=
+

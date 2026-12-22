@@ -154,9 +154,9 @@ With a shell that supports medium mode (the 3.2 V47 shell) this enables:
 
     vamos -x --shell-bin wb:l/Shell-Seg
 
-Pass ``--no-medium-mode`` (or set ``medium_mode=false`` in the ``dos`` config
-section) to turn medium mode off: the console then answers ``SetMode(2)`` as
-unsupported and the shell stays in the cooked console (see :doc:`options`).
+Pass ``--no-medium-mode`` (or set ``medium_mode=false`` in the ``console``
+config section) to turn medium mode off: the console then answers ``SetMode(2)``
+as unsupported and the shell stays in the cooked console (see :doc:`options`).
 
 Break signals
 ~~~~~~~~~~~~~
@@ -174,7 +174,7 @@ over the interactive input from the start: it keeps the host terminal raw and
 runs its own line editor, which also does the cooked line editing and echo.
 Programs that never touch the console keep the host terminal untouched.
 
-Pass ``--no-ctrl-signals`` (or set ``ctrl_signals=off`` in the ``dos`` config
+Pass ``--no-ctrl-signals`` (or set ``ctrl_signals=off`` in the ``console`` config
 section) to keep the old behaviour: the host terminal owns the input until
 medium mode is used, and ``Ctrl+C`` interrupts the host process (``vamos``
 itself) instead of signalling the emulated process.
@@ -194,8 +194,8 @@ is no line editing. Many doors (Grotte, Battle Grounds) rely on that and never
 call ``SetMode()``, so on the default cooked console they wait for a key that
 the host line editor holds back until ``Return``.
 
-Pass ``--raw-console`` (or set ``raw_console=on`` in the ``dos`` config section)
-to run such a door. On a terminal the console starts raw and stays raw, so
+Pass ``--raw-console`` (or set ``raw_console=on`` in the ``console`` config
+section) to run such a door. On a terminal the console starts raw and stays raw, so
 ``Ctrl+C`` reaches the door as the byte ``0x03``. The door can also be run
 behind a pipe or socket, the way a BBS or a telnet server hands over a
 connection: the console is then interactive, ``WaitForChar()`` polls the
@@ -204,6 +204,138 @@ stream, and the bytes (ANSI, CP437 art) pass through without conversion.
 .. code-block:: text
 
     vamos --raw-console -V bg:doors/BattleGrounds -a s:bg: -- bg Test User
+
+Server mode
+-----------
+
+``vamos`` can also run as a *server* that keeps one emulated Amiga alive and
+serves a fresh session to each connection. The server is the ``vamosd`` tool;
+the ``vamos-rcli`` tool connects to it and presents the console. This lets a
+slow-to-start machine be shared by many short client runs.
+
+Start the server (it binds the loopback address by default):
+
+.. code-block:: text
+
+    vamosd -V wb:$HOME/amiga/wb -V work:$HOME/amiga/work -H 127.0.0.1 -p 6800
+
+and connect a client from another terminal:
+
+.. code-block:: text
+
+    vamos-rcli -H 127.0.0.1 -p 6800
+
+``vamos-rcli`` gives you the same interactive shell console as ``vamos -x``:
+the console engine runs on the server, which keeps the emulated console and runs
+the line editor (history, completion, the break keys), while the client is a
+thin byte terminal that only moves bytes and keeps your local terminal raw. Add
+``--proc`` to run a single command instead of an interactive shell and exit when
+it finishes:
+
+.. code-block:: text
+
+    vamos-rcli --proc -H 127.0.0.1 -p 6800 -- dir work:
+
+Both tools take ``-H``/``--host`` and ``-p``/``--port``; when they are not given
+the ``VAMOS_HOST`` and ``VAMOS_PORT`` environment variables are used, and then
+the ``[server]``/``[client]`` configuration defaults (see :doc:`options`).
+
+``vamosd`` takes the same machine configuration as ``vamos`` -- the volumes,
+assigns, CPU and memory selection (``-C``, ``-m``), the shell seg
+(``--shell-bin``), the disk and library options and so on -- except the
+run-mode options (``-M``, ``-x``, ``-X``, ``-R`` and the command), because the
+session kind and its command come from each connection. The two runtime options
+whose short forms clash with the server's ``-H``/``-p`` are only available as
+``--hw-access`` and ``--path``.
+
+Each connection gets a fresh shell or command, but the *machine* is shared: the
+volumes, assigns and libraries are set up once when the server starts, and
+changes made at run time (``vamos mount``, ``vamos assign``, ...) persist for
+later sessions. The current directory does *not* persist: every session starts
+in the directory the server was started from. Every session has its own console,
+so a break (``Ctrl+C``) reaches only the session that reads that console.
+
+Several clients can be connected at the same time. Each session's process runs
+as a task on the one shared scheduler and its console I/O yields, so a session
+waiting at a prompt (or a slow client) does not stall the others. The machine
+and the DOS state are shared, but every session has its own current directory
+and its own console. Two sessions that write the same floppy or hard-disk image
+can still interleave at a yield point, so treat a shared writable image as
+single-user. ``[server] max_clients`` (``--max-clients``) caps how many sessions
+may be live at once (a connection past the limit is refused) and
+``[server] idle_timeout`` (``--idle-timeout``) reaps a session that is waiting
+for input after its client stops sending; see :doc:`options`.
+
+Stop the server with ``Ctrl+C`` (``SIGINT``) or ``SIGTERM``. It closes the
+listen socket, tears the live sessions and the machine down in order and exits
+with status 0, rather than unwinding with an interrupt traceback.
+
+The server also accepts *raw* connections with no protocol banner, for example
+from ``telnet`` or ``nc``. Such a connection runs the default session kind from
+``[server] session`` (a shell by default) with a raw console, so it can be
+driven by a script:
+
+.. code-block:: text
+
+    nc 127.0.0.1 6800
+
+By default ``vamosd`` binds only the loopback address and allows a client to
+request either a shell or an arbitrary command (``allow_proc``). A client that
+can reach the port can run any command within the server's volumes, so bind
+loopback only (the default) or enable authentication and TLS (below). Set
+``allow_proc=false`` to serve shells only, and ``allow_shell=false`` to refuse
+shells. When shell sessions are allowed, ``vamosd`` checks at startup that the
+shell seg (``command.shell_bin``, ``L:shell-seg`` by default) can be loaded and
+refuses to start otherwise, so a missing seg is reported once instead of failing
+on every connection. See :doc:`options` for every ``[server]``/``[client]``
+setting.
+
+.. _server-auth:
+
+Authentication and TLS
+~~~~~~~~~~~~~~~~~~~~~~
+
+By default ``vamosd`` has no authentication: any client that can reach the port
+may open a session. Two independent mechanisms are available, both off by
+default:
+
+* a **shared-secret token** -- the client proves it is allowed to connect
+  during the framed handshake;
+* **TLS** -- encrypts the transport and authenticates the server (and, with a
+  client certificate, the client).
+
+The token is a bearer secret. Give the server a token with ``--auth-token`` (or
+``[server] auth_token``), or keep it out of the shell history and ``ps`` by
+reading it from a file with ``--auth-token-file`` (``[server]
+auth_token_file``); a client presents the same token with ``--auth-token``,
+``--auth-token-file`` or the ``VAMOS_TOKEN`` environment variable:
+
+.. code-block:: text
+
+    vamosd -V wb:$HOME/amiga/wb --auth-token s3cret
+    vamos-rcli --auth-token s3cret
+
+Over plain TCP the token travels in cleartext, so a token alone is only
+meaningful on a trusted network; ``vamosd`` logs a warning when it binds a
+non-loopback address with a token but no TLS. For an untrusted network, add TLS:
+give the server a certificate chain and its key (``--tls-cert``/``--tls-key``)
+and have the client trust the signing CA (``--tls-ca``):
+
+.. code-block:: text
+
+    vamosd --tls-cert server.pem --tls-key server.key
+    vamos-rcli --tls --tls-ca ca.pem
+
+``--tls-no-verify`` turns off certificate and hostname verification on the
+client (for a self-signed server), and ``--tls-server-name`` sets the hostname
+to verify against when it differs from the connect host. A server given
+``--tls-ca`` additionally requires a client certificate signed by that CA
+(mutual TLS); the client presents one with ``--tls-cert``/``--tls-key``.
+
+A raw (non-framed) connection carries no handshake, so it can neither
+authenticate nor encrypt; enabling a token or TLS therefore forces the raw
+fallback off (``vamosd`` logs a warning). The raw ``telnet``/``nc`` access
+described above is only available on an unauthenticated server.
 
 Amiga escape sequences
 ----------------------

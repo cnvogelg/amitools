@@ -1,6 +1,7 @@
 """SDL window, framebuffer, input and optional host-font implementation."""
 
 import ctypes
+import sys
 
 from .base import Display, Event, Frame, Window
 
@@ -14,9 +15,20 @@ class SDLFrame(Frame):
         import sdl2
 
         data = self.overlay or self.rgba
-        values = (ctypes.c_uint32 * (self.width * self.height))(
-            *(int.from_bytes(data[i : i + 4], "big") for i in range(0, len(data), 4))
-        )
+        # the texture is SDL_PIXELFORMAT_RGBA8888, whose host memory order is
+        # A,B,G,R on a little-endian machine while the frame buffer is R,G,B,A.
+        # Reorder the whole buffer with C-level slices instead of a per-pixel
+        # Python loop (a large frame is copied in well under a millisecond).
+        if sys.byteorder == "little":
+            swapped = bytearray(len(data))
+            swapped[0::4] = data[3::4]
+            swapped[1::4] = data[2::4]
+            swapped[2::4] = data[1::4]
+            swapped[3::4] = data[0::4]
+            source = swapped
+        else:
+            source = data
+        values = (ctypes.c_uint32 * (self.width * self.height)).from_buffer_copy(source)
         renderer = self.window.renderer
         sdl2.SDL_SetRenderTarget(renderer, None)
         if sdl2.SDL_UpdateTexture(self.texture, None, values, self.width * 4) != 0:

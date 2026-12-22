@@ -66,10 +66,12 @@ class Context:
                 [0] * 225, [height // 2] * 225, [0] * 225, 2, bytes(2 * height)
             ),
         )
+        from amitools.vamos.display import DisplayConfig
         from amitools.vamos.display.sdl import SDLDisplay
 
-        self.display = SDLDisplay()
-        self.display.fonts_opened = True
+        display = SDLDisplay()
+        display.fonts_opened = True
+        self.display = DisplayConfig(display)
         self.graphics = GraphicsLibrary()
         self.graphics.alloc = self.alloc
         self.graphics.fontsPath = "/fonts"

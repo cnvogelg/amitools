@@ -114,6 +114,7 @@ def png_native_window_idle_capture_test(tmp_path, monkeypatch, wait_for_close):
         MemoryMap,
         Runtime,
     )
+    from amitools.vamos.display import DisplayConfig, create_display
     from amitools.vamos.path import PathManager
     from amitools.vamos.schedule import Scheduler
     from amitools.vamos.task import ExecTask
@@ -128,14 +129,19 @@ def png_native_window_idle_capture_test(tmp_path, monkeypatch, wait_for_close):
         task = scheduler.get_cur_task()
         return task.sub_run(code, name) if task else runtime.run(code, name)
 
+    # the display is created by the caller and handed to each lib context
+    display_config = DisplayConfig(create_display("png", str(tmp_path)))
+
+    def ctx_setup(name, ctx):
+        ctx.display = display_config
+
     manager = SetupLibManager(
         machine,
         memory,
         runner,
         scheduler,
         PathManager(),
-        display_backend="png",
-        display_output=str(tmp_path),
+        ctx_setup=ctx_setup,
     )
     manager.setup()
     manager.open_base_libs()

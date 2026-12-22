@@ -156,11 +156,18 @@ class FileManager:
 
         The shared default pair (``std_input``/``std_output``) is never closed;
         it is released by :meth:`finish`.
+
+        A guest may have closed its standard handles itself before the session
+        ends (the shell closes its input/output when it exits): such a handle is
+        already unregistered and freed, so only the ones still tracked by DOS
+        are released here.
         """
         handles = self._console_handles.pop(instance, None)
         if handles is None:
             return
         for fh in handles:
+            if self.files_by_b_addr.get(fh.b_addr) is not fh:
+                continue
             self._unregister_file(fh)
             fh.close()
 
@@ -350,8 +357,10 @@ class FileManager:
             fh = self.files_by_b_addr[b_addr]
             # AmigaDOS has no problem reading from an output console handle
             # or writing to the input handle for the console. The console
-            # streams know their direction, so redirect between the two.
-            direction = getattr(fh.obj, "direction", None)
+            # handler file knows the open's direction, so redirect between the
+            # two (the unit itself is bidirectional).
+            handler_file = getattr(fh, "handler_file", None)
+            direction = getattr(handler_file, "direction", None)
             if for_writing is True and direction == "in":
                 return self.std_output
             elif for_writing is False and direction == "out":

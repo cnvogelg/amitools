@@ -12,6 +12,8 @@ an ``InputEvent`` and converts every ``IECLASS_RAWKEY`` event in it (AROS
 converts only the first event).  ``raw_key_convert`` keeps that behaviour.
 """
 
+import struct
+
 # InputEvent classes and codes (devices/inputevent.h).
 IECLASS_RAWKEY = 1
 IECODE_UP_PREFIX = 0x80
@@ -39,6 +41,9 @@ DPF_MOD = 1 << 0
 DPF_DEAD = 1 << 3
 DP_2DINDEXMASK = 0x0F
 DP_2DFACSHIFT = 4
+
+# sizeof(struct KeyMap): eight pointers (devices/keymap.h)
+KEYMAP_SIZE = 8 * 4
 
 # Translation tables (rom/keymap/defaultkeymap.c).  ``keymaptype_table`` maps a
 # key's map type and KCF qualifier to the byte index in the 4-char mapping;
@@ -427,6 +432,102 @@ class _MemKeyMap:
 
 
 _DEFAULT_KEYMAP = _DefaultKeyMap()
+
+
+def build_default_keymap(mem, alloc, label="console keymap"):
+    """lay the built-in US keymap out in guest memory.
+
+    Builds the eight arrays a ``struct KeyMap`` points at -- the map-type bytes,
+    the four-character maps and the capsable/repeatable bitmaps, for the low and
+    the high halves -- and returns ``(addr, mem_obj)`` where ``addr`` is the
+    ``struct KeyMap`` and ``mem_obj`` owns the whole block
+    (``alloc.free_memory(mem_obj)`` releases it).
+
+    This is what ``console.device/CD_ASKDEFAULTKEYMAP`` hands back and what a
+    unit's private ``cu_KeyMapStruct`` is copied from.  A ``km_*KeyMap`` entry
+    holds a plain four-character int for an ordinary key and a pointer to the
+    dead-key or string descriptor otherwise (the type byte says which), exactly
+    as the C tables lay it out, so ``_MemKeyMap`` reads it like
+    ``_DefaultKeyMap``.
+    """
+    items = []
+    index = {}
+
+    def item(data):
+        key = bytes(data)
+        i = index.get(key)
+        if i is None:
+            i = len(items)
+            index[key] = i
+            items.append(key)
+        return i
+
+    lo_types = item(bytes(_LO_TYPES))
+    lo_caps = item(bytes(_LO_CAPSABLE))
+    lo_rep = item(bytes(_LO_REPEATABLE))
+    hi_types = item(bytes(_HI_TYPES))
+    hi_caps = item(bytes(_HI_CAPSABLE))
+    hi_rep = item(bytes(_HI_REPEATABLE))
+
+    def descriptor(mapping):
+        return None if isinstance(mapping, int) else item(mapping)
+
+    lo_desc = [descriptor(m) for m in _LO_MAP]
+    hi_desc = [descriptor(m) for m in _HI_MAP]
+
+    # the two map arrays and the struct KeyMap itself hold addresses that are
+    # only known after the base is allocated; reserve their slots now
+    lo_array = len(items)
+    items.append(b"\x00" * (len(_LO_MAP) * 4))
+    hi_array = len(items)
+    items.append(b"\x00" * (len(_HI_MAP) * 4))
+    struct_index = len(items)
+    items.append(b"\x00" * KEYMAP_SIZE)
+
+    offsets = []
+    off = 0
+    for data in items:
+        off = (off + 3) & ~3  # keep every pointer 4-byte aligned
+        offsets.append(off)
+        off += len(data)
+    size = (off + 3) & ~3
+
+    mem_obj = alloc.alloc_memory(size, label=label)
+    base = mem_obj.addr
+
+    def addr_of(i):
+        return base + offsets[i]
+
+    for i, data in enumerate(items):
+        if i in (lo_array, hi_array, struct_index):
+            continue
+        mem.w_block(base + offsets[i], data)
+
+    def map_array(mappings, descriptors):
+        # an ordinary key stores its four characters inline; a descriptor key
+        # stores the address of its descriptor
+        return b"".join(
+            struct.pack(">I", mapping if desc is None else addr_of(desc))
+            for mapping, desc in zip(mappings, descriptors)
+        )
+
+    mem.w_block(addr_of(lo_array), map_array(_LO_MAP, lo_desc))
+    mem.w_block(addr_of(hi_array), map_array(_HI_MAP, hi_desc))
+    keymap = b"".join(
+        struct.pack(">I", addr_of(i))
+        for i in (
+            lo_types,
+            lo_array,
+            lo_caps,
+            lo_rep,
+            hi_types,
+            hi_array,
+            hi_caps,
+            hi_rep,
+        )
+    )
+    mem.w_block(addr_of(struct_index), keymap)
+    return addr_of(struct_index), mem_obj
 
 
 def _get_key_info(km, code, qual):
