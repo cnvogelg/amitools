@@ -11,10 +11,14 @@ from .proc import ProcessParser
 from .profile import ProfileParser
 from .schedule import ScheduleParser
 from .display import DisplayParser
+from .runtime import VamosRuntimeParser
+from .server import ServerParser, VamosServerParser
+from .client import ClientParser, VamosClientParser
 from .vamos import VamosMainParser
 
 __all__ = [
     "CommandParser",
+    "ClientParser",
     "ConsoleParser",
     "DiskParser",
     "DisplayParser",
@@ -26,6 +30,10 @@ __all__ = [
     "ProcessParser",
     "ProfileParser",
     "ScheduleParser",
+    "ServerParser",
     "TraceParser",
+    "VamosClientParser",
     "VamosMainParser",
+    "VamosRuntimeParser",
+    "VamosServerParser",
 ]

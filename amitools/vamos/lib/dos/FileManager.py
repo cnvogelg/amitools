@@ -156,11 +156,18 @@ class FileManager:
 
         The shared default pair (``std_input``/``std_output``) is never closed;
         it is released by :meth:`finish`.
+
+        A guest may have closed its standard handles itself before the session
+        ends (the shell closes its input/output when it exits): such a handle is
+        already unregistered and freed, so only the ones still tracked by DOS
+        are released here.
         """
         handles = self._console_handles.pop(instance, None)
         if handles is None:
             return
         for fh in handles:
+            if self.files_by_b_addr.get(fh.b_addr) is not fh:
+                continue
             self._unregister_file(fh)
             fh.close()
 

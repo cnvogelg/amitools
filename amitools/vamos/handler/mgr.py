@@ -753,6 +753,7 @@ def build_handler_manager(
     break_handler=None,
     console_geometry=None,
     console_reply=None,
+    console_backend_factory=None,
 ):
     """create a HandlerManager and bind every volume of the path manager
 
@@ -770,7 +771,11 @@ def build_handler_manager(
     reading process. ``console_geometry`` and ``console_reply`` are the shared
     window geometry and report queue (built by ``main`` and also published on
     the lib contexts for ``console.device``); ``None`` makes the handler build
-    its own geometry on the first open.
+    its own geometry on the first open. ``console_backend_factory`` (a callable
+    taking the shared config and returning a
+    :class:`~amitools.vamos.console.backend.HostBackend`) replaces the host's
+    stdin/stdout backend for the built-in ``CONSOLE:`` device; ``None`` uses the
+    host terminal (a server injects a null backend so it never touches it).
     """
     vol_mgr = path_mgr.get_vol_mgr()
     if file_system is None:
@@ -789,6 +794,7 @@ def build_handler_manager(
                     "break_handler": break_handler,
                     "console_geometry": console_geometry,
                     "console_reply": console_reply,
+                    "backend_factory": console_backend_factory,
                 }
             else:
                 dev_cfg = {}

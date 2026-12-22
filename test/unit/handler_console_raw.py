@@ -171,3 +171,32 @@ def console_handler_passes_raw_console_test(pipe, monkeypatch):
     os.write(pipe.wfd, b"k")
     assert handler.wait_for_char(fh, 1000) is True
     assert handler.read(fh, 4) == b"k"
+
+
+def console_handler_backend_factory_test(pipe):
+    # a backend factory owns its own transport: the handler builds its unit
+    # over the injected backend, so the console never touches the host's
+    # stdin/stdout (the server injects a remote backend this way)
+    backend = AnsiBackend(in_obj=pipe.rd, raw_console=True)
+    seen = []
+
+    def factory(cfg):
+        seen.append(cfg)
+        return backend
+
+    config = ConsoleUnitConfig(raw_console=True)
+    handler = ConsoleHandler("console", config, backend_factory=factory)
+    # the unit is built lazily, over the injected backend
+    assert handler._console is None
+    unit = handler._unit()
+    assert unit.backend is backend
+    assert seen == [config]
+    # and it drives the injected stream, not the host tty
+    fh = handler.find_input("")
+    assert fh.fobj is unit
+    assert handler.set_mode(fh, SCREEN_MODE_RAW) is True
+    os.write(pipe.wfd, b"k")
+    assert handler.wait_for_char(fh, 1000) is True
+    assert handler.read(fh, 4) == b"k"
+    handler.shutdown()
+    assert handler._console is None

@@ -205,6 +205,90 @@ stream, and the bytes (ANSI, CP437 art) pass through without conversion.
 
     vamos --raw-console -V bg:doors/BattleGrounds -a s:bg: -- bg Test User
 
+Server mode
+-----------
+
+``vamos`` can also run as a *server* that keeps one emulated Amiga alive and
+serves a fresh session to each connection. The server is the ``vamosd`` tool;
+the ``vamos-rcli`` tool connects to it and presents the console. This lets a
+slow-to-start machine be shared by many short client runs.
+
+Start the server (it binds the loopback address by default):
+
+.. code-block:: text
+
+    vamosd -V wb:$HOME/amiga/wb -V work:$HOME/amiga/work -H 127.0.0.1 -p 6800
+
+and connect a client from another terminal:
+
+.. code-block:: text
+
+    vamos-rcli -H 127.0.0.1 -p 6800
+
+``vamos-rcli`` gives you the same interactive shell console as ``vamos -x``:
+the console engine runs on the server, which keeps the emulated console and runs
+the line editor (history, completion, the break keys), while the client is a
+thin byte terminal that only moves bytes and keeps your local terminal raw. Add
+``--proc`` to run a single command instead of an interactive shell and exit when
+it finishes:
+
+.. code-block:: text
+
+    vamos-rcli --proc -H 127.0.0.1 -p 6800 -- dir work:
+
+Both tools take ``-H``/``--host`` and ``-p``/``--port``; when they are not given
+the ``VAMOS_HOST`` and ``VAMOS_PORT`` environment variables are used, and then
+the ``[server]``/``[client]`` configuration defaults (see :doc:`options`).
+
+``vamosd`` takes the same machine configuration as ``vamos`` -- the volumes,
+assigns, CPU and memory selection (``-C``, ``-m``), the shell seg
+(``--shell-bin``), the disk and library options and so on -- except the
+run-mode options (``-M``, ``-x``, ``-X``, ``-R`` and the command), because the
+session kind and its command come from each connection. The two runtime options
+whose short forms clash with the server's ``-H``/``-p`` are only available as
+``--hw-access`` and ``--path``.
+
+Each connection gets a fresh shell or command, but the *machine* is shared: the
+volumes, assigns and libraries are set up once when the server starts, and
+changes made at run time (``vamos mount``, ``vamos assign``, ...) persist for
+later sessions. The current directory does *not* persist: every session starts
+in the directory the server was started from. Every session has its own console,
+so a break (``Ctrl+C``) reaches only the session that reads that console.
+
+Several clients can be connected at the same time. Each session's process runs
+as a task on the one shared scheduler and its console I/O yields, so a session
+waiting at a prompt (or a slow client) does not stall the others. The machine
+and the DOS state are shared, but every session has its own current directory
+and its own console. Two sessions that write the same floppy or hard-disk image
+can still interleave at a yield point, so treat a shared writable image as
+single-user. ``[server] max_clients`` (``--max-clients``) caps how many sessions
+may be live at once (a connection past the limit is refused) and
+``[server] idle_timeout`` (``--idle-timeout``) reaps a session that is waiting
+for input after its client stops sending; see :doc:`options`.
+
+Stop the server with ``Ctrl+C`` (``SIGINT``) or ``SIGTERM``. It closes the
+listen socket, tears the live sessions and the machine down in order and exits
+with status 0, rather than unwinding with an interrupt traceback.
+
+The server also accepts *raw* connections with no protocol banner, for example
+from ``telnet`` or ``nc``. Such a connection runs the default session kind from
+``[server] session`` (a shell by default) with a raw console, so it can be
+driven by a script:
+
+.. code-block:: text
+
+    nc 127.0.0.1 6800
+
+By default ``vamosd`` binds only the loopback address and allows a client to
+request either a shell or an arbitrary command (``allow_proc``). Do not expose
+the port: there is no authentication, and a client that can reach the server can
+run any command within the server's volumes. Set ``allow_proc=false`` to serve
+shells only, and ``allow_shell=false`` to refuse shells. When shell sessions are
+allowed, ``vamosd`` checks at startup that the shell seg (``command.shell_bin``,
+``L:shell-seg`` by default) can be loaded and refuses to start otherwise, so a
+missing seg is reported once instead of failing on every connection. See
+:doc:`options` for every ``[server]``/``[client]`` setting.
+
 Amiga escape sequences
 ----------------------
 

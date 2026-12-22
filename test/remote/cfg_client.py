@@ -1,0 +1,119 @@
+import argparse
+
+from amitools.vamos.cfg import ClientParser, VamosClientParser
+
+
+def cfg_client_ini_default_test():
+    cp = ClientParser()
+    cp.parse_config({}, "ini")
+    assert cp.get_cfg_dict() == {
+        "client": {
+            "host": "127.0.0.1",
+            "port": 6800,
+            "unix": "",
+            "proc": False,
+        }
+    }
+
+
+def cfg_client_ini_test():
+    cp = ClientParser()
+    ini_dict = {
+        "client": {
+            "host": "example.org",
+            "port": 1234,
+            "unix": "/tmp/vamos.sock",
+            "proc": True,
+        }
+    }
+    cp.parse_config(ini_dict, "ini")
+    assert cp.get_cfg_dict() == {
+        "client": {
+            "host": "example.org",
+            "port": 1234,
+            "unix": "/tmp/vamos.sock",
+            "proc": True,
+        }
+    }
+
+
+def cfg_client_args_test():
+    cp = ClientParser()
+    ap = argparse.ArgumentParser()
+    cp.setup_args(ap)
+    args = ap.parse_args(
+        ["-H", "example.org", "-p", "1234", "--unix", "/tmp/vamos.sock", "--proc"]
+    )
+    cp.parse_args(args)
+    assert cp.get_cfg_dict() == {
+        "client": {
+            "host": "example.org",
+            "port": 1234,
+            "unix": "/tmp/vamos.sock",
+            "proc": True,
+        }
+    }
+
+
+def cfg_client_args_empty_test():
+    cp = ClientParser()
+    ap = argparse.ArgumentParser()
+    cp.setup_args(ap)
+    cp.parse_args(ap.parse_args([]))
+    assert cp.get_cfg_dict()["client"]["host"] == "127.0.0.1"
+    assert cp.get_cfg_dict()["client"]["port"] == 6800
+    assert cp.get_cfg_dict()["client"]["proc"] is False
+
+
+# ---------------------------------------------------------------------------
+# the standalone vamos-rcli parser
+# ---------------------------------------------------------------------------
+
+
+def cfg_vamos_rclient_default_test():
+    vcp = VamosClientParser()
+    vcp.parse(None, args=[])
+    assert vcp.get_client_dict()["client"]["host"] == "127.0.0.1"
+    assert vcp.get_client_dict()["client"]["port"] == 6800
+    assert "logging" in vcp.get_log_dict()
+
+
+def cfg_vamos_rclient_args_test():
+    vcp = VamosClientParser()
+    ok = vcp.parse(None, args=["-H", "1.2.3.4", "-p", "1111", "--proc"])
+    assert ok is True
+    d = vcp.get_client_dict()["client"]
+    assert d.host == "1.2.3.4"
+    assert d.port == 1111
+    assert d.proc is True
+
+
+def cfg_vamos_rclient_cmdline_test():
+    # the positional command line is collected verbatim for --proc
+    vcp = VamosClientParser()
+    ok = vcp.parse(None, args=["--proc", "dir", "work:"])
+    assert ok is True
+    assert vcp.get_args().args == ["dir", "work:"]
+
+
+def cfg_vamos_rclient_cmdline_empty_test():
+    vcp = VamosClientParser()
+    vcp.parse(None, args=[])
+    assert vcp.get_args().args == []
+
+
+def cfg_vamos_rclient_ping_interval_test():
+    vcp = VamosClientParser()
+    vcp.parse(None, args=["--ping-interval", "5"])
+    assert vcp.get_args().ping_interval == 5.0
+
+
+def cfg_vamos_rclient_ini_test():
+    vcp = VamosClientParser()
+    cfg = {"client": {"host": "10.0.0.1", "port": 4321, "proc": True}}
+    ok = vcp.parse_dict_config(cfg, "ini")
+    assert ok is True
+    d = vcp.get_client_dict()["client"]
+    assert d.host == "10.0.0.1"
+    assert d.port == 4321
+    assert d.proc is True

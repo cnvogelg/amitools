@@ -114,6 +114,9 @@ def console_factory(name, path, cfg, file_system):
     # standalone handler builds its own geometry on the first open
     geometry = cfg.get("console_geometry") if cfg else None
     reply = cfg.get("console_reply") if cfg else None
+    # how the handler builds its unit's host backend: None uses the host's
+    # stdin/stdout; a remote or null backend is injected as a factory
+    backend_factory = cfg.get("backend_factory") if cfg else None
     # validate the selector here, so a forced backend that is not available
     # (e.g. ``term`` without a terminfo entry) raises while the handlers are
     # built; the handler resolves the real backend with its streams later
@@ -124,6 +127,7 @@ def console_factory(name, path, cfg, file_system):
         break_handler=break_handler,
         geometry=geometry,
         reply=reply,
+        backend_factory=backend_factory,
     )
 
 
