@@ -70,8 +70,16 @@ def remote_server_tls_untrusted_test(remote_server_tls):
 
 
 def remote_server_tls_plain_refused_test(remote_server_tls):
-    """a plain (non-TLS) client cannot talk to a TLS server"""
-    with pytest.raises((OSError, AssertionError, protocol.ConnectionClosed)):
+    """a plain (non-TLS) client cannot talk to a TLS server.
+
+    The server answers the plain bytes with a TLS alert record; the client
+    reads those bytes as a frame and raises ``BadFrame`` (a ``ProtocolError``).
+    Depending on the race with the server's close it may instead see EOF
+    (``ConnectionClosed``) first, so accept either.
+    """
+    with pytest.raises(
+        (OSError, AssertionError, protocol.ProtocolError, protocol.ConnectionClosed)
+    ):
         client = remote_server_tls.client(protocol.SESSION_PROC, "cmd:hello.py")
         try:
             client.handshake()
