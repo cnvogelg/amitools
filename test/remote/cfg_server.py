@@ -21,6 +21,11 @@ def cfg_server_ini_default_test():
             "idle_timeout": 0,
             "max_clients": 0,
             "max_frame": 65536,
+            "auth_token": "",
+            "auth_token_file": "",
+            "tls_cert": "",
+            "tls_key": "",
+            "tls_ca": "",
         }
     }
 
@@ -42,6 +47,11 @@ def cfg_server_ini_test():
             "idle_timeout": 30,
             "max_clients": 4,
             "max_frame": 4096,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
+            "tls_cert": "/tmp/server.pem",
+            "tls_key": "/tmp/server.key",
+            "tls_ca": "/tmp/ca.pem",
         }
     }
     sp.parse_config(ini_dict, "ini")
@@ -60,6 +70,11 @@ def cfg_server_ini_test():
             "idle_timeout": 30,
             "max_clients": 4,
             "max_frame": 4096,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
+            "tls_cert": "/tmp/server.pem",
+            "tls_key": "/tmp/server.key",
+            "tls_ca": "/tmp/ca.pem",
         }
     }
 
@@ -92,6 +107,14 @@ def cfg_server_args_test():
             "4",
             "--max-frame",
             "4096",
+            "--auth-token",
+            "s3cret",
+            "--tls-cert",
+            "/tmp/server.pem",
+            "--tls-key",
+            "/tmp/server.key",
+            "--tls-ca",
+            "/tmp/ca.pem",
         ]
     )
     sp.parse_args(args)
@@ -110,6 +133,11 @@ def cfg_server_args_test():
             "idle_timeout": 30,
             "max_clients": 4,
             "max_frame": 4096,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
+            "tls_cert": "/tmp/server.pem",
+            "tls_key": "/tmp/server.key",
+            "tls_ca": "/tmp/ca.pem",
         }
     }
 
@@ -147,6 +175,44 @@ def cfg_vamos_server_args_test():
     assert d.host == "1.2.3.4"
     assert d.port == 1111
     assert d.one_shot is True
+
+
+def cfg_vamos_server_auth_args_test():
+    # --auth-token / --auth-token-file are parsed; the mutual exclusion is
+    # enforced later (in config_from_parser)
+    vsp = VamosServerParser()
+    ok = vsp.parse(None, args=["--auth-token", "abc"])
+    assert ok is True
+    opts = vsp.get_args()
+    assert opts.auth_token == "abc"
+    assert opts.auth_token_file is None
+
+    vsp = VamosServerParser()
+    ok = vsp.parse(None, args=["--auth-token-file", "/tmp/tok"])
+    assert ok is True
+    opts = vsp.get_args()
+    assert opts.auth_token is None
+    assert opts.auth_token_file == "/tmp/tok"
+
+
+def cfg_vamos_server_tls_args_test():
+    vsp = VamosServerParser()
+    ok = vsp.parse(
+        None,
+        args=[
+            "--tls-cert",
+            "/tmp/server.pem",
+            "--tls-key",
+            "/tmp/server.key",
+            "--tls-ca",
+            "/tmp/ca.pem",
+        ],
+    )
+    assert ok is True
+    opts = vsp.get_args()
+    assert opts.tls_cert == "/tmp/server.pem"
+    assert opts.tls_key == "/tmp/server.key"
+    assert opts.tls_ca == "/tmp/ca.pem"
 
 
 def cfg_vamos_server_volume_assign_test():

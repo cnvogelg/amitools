@@ -844,6 +844,28 @@ default. The default port is ``6800``. See :doc:`running` for the workflow.
     Use the Unix domain socket at ``PATH`` instead of TCP: ``vamosd`` binds it
     and ``vamos-rcli`` connects to it.
 
+``--auth-token TOKEN``
+    Require (``vamosd``) or present (``vamos-rcli``) this shared-secret token
+    during the framed handshake. ``vamosd`` refuses a session that does not
+    present the matching token; the token is also read from ``VAMOS_TOKEN``.
+    Enabling a token forces the raw fallback off. See :ref:`server-auth` in
+    :doc:`running`.
+
+    .. code-block:: text
+
+        vamosd --auth-token s3cret
+        vamos-rcli --auth-token s3cret
+
+``--auth-token-file FILE``
+    Read the token from ``FILE`` instead of taking it on the command line
+    (keeps it out of the shell history and ``ps``); a single trailing newline is
+    stripped. A missing or empty file is an error. Mutually exclusive with
+    ``--auth-token`` at the same level.
+
+    .. code-block:: text
+
+        vamosd --auth-token-file /etc/vamos/token
+
 ``vamosd`` only:
 
 ``--backlog N``
@@ -880,6 +902,23 @@ default. The default port is ``6800``. See :doc:`running` for the workflow.
 ``--max-frame N``
     Maximum protocol frame payload (default 65536).
 
+``--tls-cert FILE``, ``--tls-key FILE``
+    Serve TLS: the certificate chain (PEM) and its private key. Both are
+    required to enable TLS. TLS forces the raw fallback off (a raw connection
+    cannot encrypt).
+
+    .. code-block:: text
+
+        vamosd --tls-cert server.pem --tls-key server.key
+
+``--tls-ca FILE``
+    Additionally require every client to present a certificate signed by this
+    CA (mutual TLS).
+
+    .. code-block:: text
+
+        vamosd --tls-cert server.pem --tls-key server.key --tls-ca ca.pem
+
 ``vamosd`` also takes the full machine/runtime configuration that ``vamos``
 takes -- ``-V``/``--volume``, ``-a``/``--assign``, ``-C``/``--cpu``,
 ``-m``/``--ram-size``, ``--shell-bin``, the path/disk/libs/dos/trace options,
@@ -900,6 +939,29 @@ short forms keep only their long form (``--hw-access``, ``--path``).
 ``--ping-interval SEC``
     Send a keepalive ping every ``SEC`` seconds (default off).
 
+``--tls``
+    Connect with TLS.
+
+``--tls-ca FILE``
+    Verify the server certificate against this CA (PEM) instead of the system
+    trust store.
+
+``--tls-no-verify``
+    Do not verify the server certificate or its hostname (a self-signed
+    server).
+
+``--tls-server-name NAME``
+    Verify the server against this hostname instead of the connect host.
+
+``--tls-cert FILE``, ``--tls-key FILE``
+    Present a client certificate (PEM) and its key for a server that requires
+    one (mutual TLS).
+
+    .. code-block:: text
+
+        vamos-rcli --tls --tls-ca ca.pem
+        vamos-rcli --tls --tls-no-verify
+
 The same settings can be given in the ``[server]`` and ``[client]`` sections of
 the configuration file:
 
@@ -919,10 +981,23 @@ the configuration file:
     idle_timeout=0
     max_clients=0
     max_frame=65536
+    auth_token=
+    auth_token_file=
+    tls_cert=
+    tls_key=
+    tls_ca=
 
     [client]
     host=127.0.0.1
     port=6800
     unix=
     proc=false
+    auth_token=
+    auth_token_file=
+    tls=false
+    tls_ca=
+    tls_verify=true
+    tls_server_name=
+    tls_cert=
+    tls_key=
 

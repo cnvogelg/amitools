@@ -36,16 +36,19 @@ from amitools.vamos.log import log_main
 from amitools.vamos.mode import ModeContext, ProcMode, ShellMode
 from amitools.vamos.schedule import SchedulerEvent, TaskState
 
-from amitools.vamos.remote import protocol
+from amitools.vamos.remote import auth, protocol
 from amitools.vamos.remote.channel import FrameChannel
 from amitools.vamos.remote.protocol import (
     CLOSE_ERROR,
     CLOSE_TIMEOUT,
+    ERR_AUTH_FAILED,
+    ERR_AUTH_REQUIRED,
     ERR_BAD_MESSAGE,
     ERR_HANDSHAKE_TIMEOUT,
     ERR_PROTO_MISMATCH,
     ERR_SESSION_DENIED,
     ERR_TOO_MANY_CLIENTS,
+    MSG_AUTH,
     MSG_CLOSE,
     MSG_ERROR,
     MSG_EXIT,
@@ -107,8 +110,14 @@ def _read_timed(channel, timeout_s):
         channel.sock.settimeout(None)
 
 
-def read_handshake(channel, detect_timeout_ms):
-    """read ``HELLO`` + ``SESSION``; return ``(proto, caps, client, kind, cmd)``.
+def read_handshake(channel, detect_timeout_ms, auth_token=""):
+    """read ``HELLO`` (+ optional ``AUTH``) + ``SESSION``.
+
+    Returns ``(proto, caps, client, kind, cmd)``.  When ``auth_token`` is set
+    the client must present a matching ``AUTH`` frame before ``SESSION``: a
+    missing one is ``AUTH_REQUIRED``, a mismatch ``AUTH_FAILED``.  An ``AUTH``
+    frame is accepted and ignored when the server has no token, so a
+    token-configured client can still talk to an auth-less server.
 
     Raises :class:`~amitools.vamos.remote.protocol.ProtocolError` with the
     matching wire code on a bad/absent handshake.
@@ -128,10 +137,23 @@ def read_handshake(channel, detect_timeout_ms):
             ERR_PROTO_MISMATCH,
             "protocol mismatch (server %d, client %d)" % (PROTO_VERSION, proto),
         )
+    # an optional AUTH frame precedes SESSION
     try:
         frame = _read_timed(channel, timeout)
     except (socket.timeout, TimeoutError) as exc:
-        raise ProtocolError(ERR_HANDSHAKE_TIMEOUT, "no SESSION after HELLO") from exc
+        raise ProtocolError(
+            ERR_HANDSHAKE_TIMEOUT, "no AUTH or SESSION after HELLO"
+        ) from exc
+    if frame.type == MSG_AUTH:
+        given = protocol.unpack_auth(frame.payload)
+        if auth_token and not auth.token_matches(auth_token, given):
+            raise ProtocolError(ERR_AUTH_FAILED, "invalid auth token")
+        try:
+            frame = _read_timed(channel, timeout)
+        except (socket.timeout, TimeoutError) as exc:
+            raise ProtocolError(ERR_HANDSHAKE_TIMEOUT, "no SESSION after AUTH") from exc
+    elif auth_token:
+        raise ProtocolError(ERR_AUTH_REQUIRED, "authentication required")
     if frame.type != MSG_SESSION:
         raise ProtocolError(
             ERR_BAD_MESSAGE, "expected SESSION, got %s" % msg_name(frame.type)
@@ -400,7 +422,7 @@ def _start_framed(channel, runtime, config, scheduler=None, full=False):
     """handshake and build a framed session (or reject); returns Session/None."""
     try:
         proto, caps, client, kind, cmdline = read_handshake(
-            channel, config.detect_timeout_ms
+            channel, config.detect_timeout_ms, config.auth_token
         )
     except ProtocolError as exc:
         _reject(channel, exc)

@@ -52,6 +52,9 @@ MSG_EXIT = 0x07
 # session request (client -> server)
 MSG_SESSION = 0x08
 
+# authentication (client -> server)
+MSG_AUTH = 0x09
+
 # console (server -> client)
 MSG_OUTPUT = 0x10
 MSG_SET_MODE = 0x11
@@ -73,6 +76,7 @@ MSG_NAMES = {
     MSG_CLOSE: "CLOSE",
     MSG_EXIT: "EXIT",
     MSG_SESSION: "SESSION",
+    MSG_AUTH: "AUTH",
     MSG_OUTPUT: "OUTPUT",
     MSG_SET_MODE: "SET_MODE",
     MSG_FORCE: "FORCE",
@@ -98,6 +102,8 @@ ERR_SESSION_DENIED = 3
 ERR_HANDSHAKE_TIMEOUT = 4
 ERR_TOO_MANY_CLIENTS = 5
 ERR_IDLE_TIMEOUT = 6
+ERR_AUTH_REQUIRED = 7
+ERR_AUTH_FAILED = 8
 
 ERROR_NAMES = {
     ERR_PROTO_MISMATCH: "PROTO_MISMATCH",
@@ -106,6 +112,8 @@ ERROR_NAMES = {
     ERR_HANDSHAKE_TIMEOUT: "HANDSHAKE_TIMEOUT",
     ERR_TOO_MANY_CLIENTS: "TOO_MANY_CLIENTS",
     ERR_IDLE_TIMEOUT: "IDLE_TIMEOUT",
+    ERR_AUTH_REQUIRED: "AUTH_REQUIRED",
+    ERR_AUTH_FAILED: "AUTH_FAILED",
 }
 
 
@@ -338,6 +346,14 @@ def unpack_session(payload):
     kind = r.u8()
     cmdline = r.string()
     return kind, cmdline
+
+
+def pack_auth(token):
+    return PayloadWriter().string(token).build()
+
+
+def unpack_auth(payload):
+    return PayloadReader(payload).string()
 
 
 def pack_set_mode(mode, medium_ok):

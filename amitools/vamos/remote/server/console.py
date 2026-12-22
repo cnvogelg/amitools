@@ -21,12 +21,12 @@ AnsiBackend` (the client is assumed to speak ANSI/UTF-8).
 """
 
 import select
-import socket
 
 from amitools.vamos.console.backend import AnsiBackend, DumbBackend
 from amitools.vamos.console.modes import SCREEN_MODE_MEDIUM
 from amitools.vamos.remote import protocol
 from amitools.vamos.remote.channel import FrameChannel
+from amitools.vamos.remote.sockio import recv_nowait, send_nowait
 from amitools.vamos.schedule import TaskState
 from amitools.vamos.remote.protocol import (
     CAP_EDITOR,
@@ -59,8 +59,8 @@ __all__ = [
 ]
 
 # recv/send without blocking on a session socket (the socket itself stays
-# blocking so the handshake and writes keep the simple sendall/read path)
-_MSG_DONTWAIT = getattr(socket, "MSG_DONTWAIT", 0)
+# blocking so the handshake and writes keep the simple sendall/read path);
+# the TLS-aware non-blocking helpers live in remote.sockio
 _POLL_SIZE = 65536
 # bytes a session may queue for its client before the writing task yields
 OUTPUT_LIMIT = 256 * 1024
@@ -295,9 +295,7 @@ class RemoteConsoleStream:
         try:
             while sent < total:
                 try:
-                    n = sock.send(view[sent:], _MSG_DONTWAIT)
-                except (BlockingIOError, InterruptedError):
-                    break
+                    n = send_nowait(sock, view[sent:])
                 except OSError:
                     self._closed = True
                     break
@@ -367,11 +365,11 @@ class RemoteConsoleStream:
         sock = self.channel.sock
         while True:
             try:
-                data = sock.recv(_POLL_SIZE, _MSG_DONTWAIT)
-            except (BlockingIOError, InterruptedError):
-                break
+                data = recv_nowait(sock, _POLL_SIZE)
             except OSError:
                 self._eof = True
+                break
+            if data is None:
                 break
             if not data:
                 self._eof = True
@@ -494,9 +492,7 @@ class RawConsoleStream:
         try:
             while sent < total:
                 try:
-                    n = self._sock.send(view[sent:], _MSG_DONTWAIT)
-                except (BlockingIOError, InterruptedError):
-                    break
+                    n = send_nowait(self._sock, view[sent:])
                 except OSError:
                     self._closed = True
                     break
@@ -556,11 +552,11 @@ class RawConsoleStream:
             return False
         while True:
             try:
-                data = self._sock.recv(_POLL_SIZE, _MSG_DONTWAIT)
-            except (BlockingIOError, InterruptedError):
-                break
+                data = recv_nowait(self._sock, _POLL_SIZE)
             except OSError:
                 self._eof = True
+                break
+            if data is None:
                 break
             if not data:
                 self._eof = True

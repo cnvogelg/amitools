@@ -12,6 +12,14 @@ def cfg_client_ini_default_test():
             "port": 6800,
             "unix": "",
             "proc": False,
+            "auth_token": "",
+            "auth_token_file": "",
+            "tls": False,
+            "tls_ca": "",
+            "tls_verify": True,
+            "tls_server_name": "",
+            "tls_cert": "",
+            "tls_key": "",
         }
     }
 
@@ -24,6 +32,14 @@ def cfg_client_ini_test():
             "port": 1234,
             "unix": "/tmp/vamos.sock",
             "proc": True,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
+            "tls": True,
+            "tls_ca": "/tmp/ca.pem",
+            "tls_verify": False,
+            "tls_server_name": "vamos.example",
+            "tls_cert": "/tmp/client.pem",
+            "tls_key": "/tmp/client.key",
         }
     }
     cp.parse_config(ini_dict, "ini")
@@ -33,6 +49,14 @@ def cfg_client_ini_test():
             "port": 1234,
             "unix": "/tmp/vamos.sock",
             "proc": True,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
+            "tls": True,
+            "tls_ca": "/tmp/ca.pem",
+            "tls_verify": False,
+            "tls_server_name": "vamos.example",
+            "tls_cert": "/tmp/client.pem",
+            "tls_key": "/tmp/client.key",
         }
     }
 
@@ -42,7 +66,27 @@ def cfg_client_args_test():
     ap = argparse.ArgumentParser()
     cp.setup_args(ap)
     args = ap.parse_args(
-        ["-H", "example.org", "-p", "1234", "--unix", "/tmp/vamos.sock", "--proc"]
+        [
+            "-H",
+            "example.org",
+            "-p",
+            "1234",
+            "--unix",
+            "/tmp/vamos.sock",
+            "--proc",
+            "--auth-token",
+            "s3cret",
+            "--tls",
+            "--tls-ca",
+            "/tmp/ca.pem",
+            "--tls-no-verify",
+            "--tls-server-name",
+            "vamos.example",
+            "--tls-cert",
+            "/tmp/client.pem",
+            "--tls-key",
+            "/tmp/client.key",
+        ]
     )
     cp.parse_args(args)
     assert cp.get_cfg_dict() == {
@@ -51,6 +95,14 @@ def cfg_client_args_test():
             "port": 1234,
             "unix": "/tmp/vamos.sock",
             "proc": True,
+            "auth_token": "s3cret",
+            "auth_token_file": "",
+            "tls": True,
+            "tls_ca": "/tmp/ca.pem",
+            "tls_verify": False,
+            "tls_server_name": "vamos.example",
+            "tls_cert": "/tmp/client.pem",
+            "tls_key": "/tmp/client.key",
         }
     }
 
@@ -86,6 +138,56 @@ def cfg_vamos_rclient_args_test():
     assert d.host == "1.2.3.4"
     assert d.port == 1111
     assert d.proc is True
+
+
+def cfg_vamos_rclient_auth_args_test():
+    vcp = VamosClientParser()
+    ok = vcp.parse(None, args=["--auth-token", "abc"])
+    assert ok is True
+    assert vcp.get_args().auth_token == "abc"
+
+    vcp = VamosClientParser()
+    ok = vcp.parse(None, args=["--auth-token-file", "/tmp/tok"])
+    assert ok is True
+    assert vcp.get_args().auth_token_file == "/tmp/tok"
+
+
+def cfg_vamos_rclient_tls_args_test():
+    vcp = VamosClientParser()
+    ok = vcp.parse(
+        None,
+        args=[
+            "--tls",
+            "--tls-ca",
+            "/tmp/ca.pem",
+            "--tls-no-verify",
+            "--tls-server-name",
+            "vamos.example",
+            "--tls-cert",
+            "/tmp/client.pem",
+            "--tls-key",
+            "/tmp/client.key",
+        ],
+    )
+    assert ok is True
+    opts = vcp.get_args()
+    assert opts.tls is True
+    assert opts.tls_ca == "/tmp/ca.pem"
+    assert opts.tls_no_verify is False
+    assert opts.tls_server_name == "vamos.example"
+    assert opts.tls_cert == "/tmp/client.pem"
+    assert opts.tls_key == "/tmp/client.key"
+    # the cfg key is tls_verify (the flag is --tls-no-verify)
+    assert vcp.get_client_dict()["client"].tls_verify is False
+
+
+def cfg_vamos_rclient_tls_default_test():
+    vcp = VamosClientParser()
+    vcp.parse(None, args=[])
+    d = vcp.get_client_dict()["client"]
+    assert d.tls is False
+    assert d.tls_verify is True
+    assert d.tls_server_name == ""
 
 
 def cfg_vamos_rclient_cmdline_test():

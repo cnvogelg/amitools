@@ -280,14 +280,62 @@ driven by a script:
     nc 127.0.0.1 6800
 
 By default ``vamosd`` binds only the loopback address and allows a client to
-request either a shell or an arbitrary command (``allow_proc``). Do not expose
-the port: there is no authentication, and a client that can reach the server can
-run any command within the server's volumes. Set ``allow_proc=false`` to serve
-shells only, and ``allow_shell=false`` to refuse shells. When shell sessions are
-allowed, ``vamosd`` checks at startup that the shell seg (``command.shell_bin``,
-``L:shell-seg`` by default) can be loaded and refuses to start otherwise, so a
-missing seg is reported once instead of failing on every connection. See
-:doc:`options` for every ``[server]``/``[client]`` setting.
+request either a shell or an arbitrary command (``allow_proc``). A client that
+can reach the port can run any command within the server's volumes, so bind
+loopback only (the default) or enable authentication and TLS (below). Set
+``allow_proc=false`` to serve shells only, and ``allow_shell=false`` to refuse
+shells. When shell sessions are allowed, ``vamosd`` checks at startup that the
+shell seg (``command.shell_bin``, ``L:shell-seg`` by default) can be loaded and
+refuses to start otherwise, so a missing seg is reported once instead of failing
+on every connection. See :doc:`options` for every ``[server]``/``[client]``
+setting.
+
+.. _server-auth:
+
+Authentication and TLS
+~~~~~~~~~~~~~~~~~~~~~~
+
+By default ``vamosd`` has no authentication: any client that can reach the port
+may open a session. Two independent mechanisms are available, both off by
+default:
+
+* a **shared-secret token** -- the client proves it is allowed to connect
+  during the framed handshake;
+* **TLS** -- encrypts the transport and authenticates the server (and, with a
+  client certificate, the client).
+
+The token is a bearer secret. Give the server a token with ``--auth-token`` (or
+``[server] auth_token``), or keep it out of the shell history and ``ps`` by
+reading it from a file with ``--auth-token-file`` (``[server]
+auth_token_file``); a client presents the same token with ``--auth-token``,
+``--auth-token-file`` or the ``VAMOS_TOKEN`` environment variable:
+
+.. code-block:: text
+
+    vamosd -V wb:$HOME/amiga/wb --auth-token s3cret
+    vamos-rcli --auth-token s3cret
+
+Over plain TCP the token travels in cleartext, so a token alone is only
+meaningful on a trusted network; ``vamosd`` logs a warning when it binds a
+non-loopback address with a token but no TLS. For an untrusted network, add TLS:
+give the server a certificate chain and its key (``--tls-cert``/``--tls-key``)
+and have the client trust the signing CA (``--tls-ca``):
+
+.. code-block:: text
+
+    vamosd --tls-cert server.pem --tls-key server.key
+    vamos-rcli --tls --tls-ca ca.pem
+
+``--tls-no-verify`` turns off certificate and hostname verification on the
+client (for a self-signed server), and ``--tls-server-name`` sets the hostname
+to verify against when it differs from the connect host. A server given
+``--tls-ca`` additionally requires a client certificate signed by that CA
+(mutual TLS); the client presents one with ``--tls-cert``/``--tls-key``.
+
+A raw (non-framed) connection carries no handshake, so it can neither
+authenticate nor encrypt; enabling a token or TLS therefore forces the raw
+fallback off (``vamosd`` logs a warning). The raw ``telnet``/``nc`` access
+described above is only available on an unauthenticated server.
 
 Amiga escape sequences
 ----------------------

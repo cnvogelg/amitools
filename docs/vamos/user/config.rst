@@ -127,6 +127,11 @@ special variables exist:
   ``vamosd`` server and the ``vamos-rcli`` client when they are not given on the
   command line. Precedence is command line, then environment, then the
   ``[server]``/``[client]`` configuration default.
+* ``VAMOS_TOKEN`` -- the default auth token for the ``vamosd`` server and the
+  ``vamos-rcli`` client when neither ``--auth-token`` nor ``--auth-token-file``
+  is given. Precedence is command line, then ``VAMOS_TOKEN``, then the
+  ``[server]``/``[client]`` ``auth_token``/``auth_token_file`` setting. See
+  :ref:`server-auth` in :doc:`running`.
 
 Host environment variables and ``~`` are expanded inside the host part of a
 volume mapping, for example ``sys=$HOME/amiga/system``. They expand to host

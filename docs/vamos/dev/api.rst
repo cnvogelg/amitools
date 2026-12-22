@@ -91,6 +91,18 @@ client layout.
     :members:
     :show-inheritance:
 
+.. automodule:: amitools.vamos.remote.auth
+    :members:
+    :show-inheritance:
+
+.. automodule:: amitools.vamos.remote.tls
+    :members:
+    :show-inheritance:
+
+.. automodule:: amitools.vamos.remote.sockio
+    :members:
+    :show-inheritance:
+
 .. automodule:: amitools.vamos.remote.server
     :members:
     :show-inheritance:
