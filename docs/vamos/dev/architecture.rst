@@ -90,7 +90,8 @@ to a bounded per-session buffer the loop flushes with non-blocking sends -- and 
 ``BREAK`` frame is routed to the task reading that console (not the scheduler's
 current task). ``[server] max_clients`` refuses a connection past the limit and
 ``[server] idle_timeout`` reaps a session parked in ``WAIT`` whose client stopped
-sending. See :doc:`../user/running` for the user-facing workflow.
+sending. See :doc:`../user/running` for the user-facing workflow and
+:doc:`remote` for the wire protocol.
 
 Packages
 --------

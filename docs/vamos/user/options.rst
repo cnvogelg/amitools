@@ -840,10 +840,11 @@ default. The default port is ``6800``. See :doc:`running` for the workflow.
 
         vamos-rcli -p 6800
 
-``vamosd`` only:
-
 ``--unix PATH``
-    Bind a Unix domain socket instead of TCP.
+    Use the Unix domain socket at ``PATH`` instead of TCP: ``vamosd`` binds it
+    and ``vamos-rcli`` connects to it.
+
+``vamosd`` only:
 
 ``--backlog N``
     Listen backlog (default 8).
@@ -907,6 +908,7 @@ the configuration file:
     [server]
     host=127.0.0.1
     port=6800
+    unix=
     backlog=8
     session=shell
     allow_shell=true
@@ -921,5 +923,6 @@ the configuration file:
     [client]
     host=127.0.0.1
     port=6800
+    unix=
     proc=false
 
