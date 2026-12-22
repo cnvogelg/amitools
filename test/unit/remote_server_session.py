@@ -1268,3 +1268,16 @@ def remote_session_finish_drains_before_exit_test():
     # a second finish is a no-op
     finish_session(sess, runtime)
     assert log == ["drain", ("exit", MSG_EXIT), "free", "close"]
+
+
+def remote_session_finish_raw_drains_test():
+    # a raw session sends no EXIT frame, but its queued output is still flushed
+    # before the channel is closed (a process can end in one scheduler slice)
+    log = []
+    stream = _DrainStream(log)
+    channel = _LogChannel(log)
+    sess = Session(channel, False, SESSION_SHELL, stream, object(), object())
+    sess.exit_code = 0
+    runtime = SimpleNamespace(free_console_instance=lambda inst: log.append("free"))
+    finish_session(sess, runtime)
+    assert log == ["drain", "free", "close"]

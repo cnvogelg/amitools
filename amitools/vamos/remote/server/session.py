@@ -523,10 +523,12 @@ def finish_session(session, runtime):
     if session.finished:
         return
     session.finished = True
+    # flush anything the session queued (concurrent path): a process can run to
+    # completion in one scheduler slice, so its last output may still be queued
+    # when the session ends.  Drain it for a framed session (before the closing
+    # frame) and for a raw one (which has no closing frame) alike.
+    _drain_stream(session.stream)
     if session.framed:
-        # flush anything the session queued (concurrent path) so the final
-        # output precedes the closing frame
-        _drain_stream(session.stream)
         if session.close_reason is not None:
             _send_error_close(session.channel, session.close_reason)
         else:
