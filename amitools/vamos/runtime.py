@@ -23,8 +23,30 @@ from .profiler import MainProfiler
 from .mode import ModeContext, ProcArgs
 from .mode.base import run_task_list
 from .disk import DiskSession, DiskController
+from .path.spec import Spec
 
 RET_CODE_CONFIG_ERROR = 1000
+
+
+def _parse_cdrom_spec(value, index):
+    """split a ``--cdrom IMAGE[?opts]`` value into ``(name, path, cfg)``
+
+    The option list reuses the volume-spec syntax. ``?name=CDx`` overrides the
+    auto name (``CD0``, ``CD1``, ...); every other key is passed to the cdrom
+    handler (``backend=``, ``img=``).
+    """
+    text = str(value)
+    pos = text.find("?")
+    if pos < 0:
+        path, cfg = text, {}
+    else:
+        path, cfg = text[:pos], Spec._parse_cfg(text[pos + 1 :])
+    if not path:
+        raise ValueError("no image path in --cdrom spec")
+    name = cfg.pop("name", None)
+    if not name:
+        name = "CD%d" % index
+    return name, path, cfg
 
 
 def _console_fileno():
@@ -172,6 +194,10 @@ class VamosRuntime:
             self.path_mgr = VamosPathManager()
             if not self.path_mgr.parse_config(mp.get_path_dict()):
                 log_main.error("path config failed!")
+                return False
+            # mount the configured CD-ROM images as read-only volumes (a
+            # CD-ROM has no 68k handler binary; the built-in reader serves it)
+            if not self._add_cdrom_volumes(mp.get_disk_dict()):
                 return False
             if not self.path_mgr.setup():
                 log_main.error("path setup failed!")
@@ -405,6 +431,33 @@ class VamosRuntime:
         (one per task).
         """
         return run_task_list(self.scheduler, task_list)
+
+    # ----- CD-ROM volumes -----
+
+    def _add_cdrom_volumes(self, disk_cfg):
+        """mount every ``--cdrom`` image as a read-only volume
+
+        A CD-ROM is exposed through the ``cdrom`` handler (the built-in
+        ISO9660 reader), so no 68k handler binary is needed. Called before
+        ``path_mgr.setup()`` so the volumes are part of the normal setup.
+        """
+        cdroms = (disk_cfg or {}).get("cdroms") or []
+        if not cdroms:
+            return True
+        vol_mgr = self.path_mgr.get_vol_mgr()
+        for index, value in enumerate(cdroms):
+            try:
+                name, path, opts = _parse_cdrom_spec(value, index)
+            except ValueError as exc:
+                log_main.error("invalid --cdrom spec %r: %s", value, exc)
+                return False
+            cfg = {"handler": "cdrom"}
+            cfg.update(opts)
+            spec = Spec(name, [path], cfg)
+            if not vol_mgr.add_volume(spec):
+                log_main.error("can't add cdrom volume: %r", value)
+                return False
+        return True
 
     # ----- per-session consoles -----
 

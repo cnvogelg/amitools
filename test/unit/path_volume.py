@@ -184,3 +184,45 @@ def path_volume_non_host_handler_test(tmpdir):
     # setup/shutdown are no-ops for a volume without a host path
     assert v.setup()
     v.shutdown()
+
+
+def path_volume_iso_image_test(tmpdir):
+    # a .iso file source is a CD-ROM image: the cdrom handler and is_image
+    v = VolumeManager()
+    assert v.setup()
+    path = str(tmpdir.join("disc.iso"))
+    with open(path, "wb") as fh:
+        fh.write(b"\x00" * 32)
+    vol = v.add_volume("CD0:" + path)
+    assert vol
+    assert vol.is_image
+    assert vol.cfg["handler"] == "cdrom"
+    v.shutdown()
+
+
+def path_volume_iso_img_option_test(tmpdir):
+    # ?img=iso selects the cdrom handler even without the .iso extension
+    v = VolumeManager()
+    assert v.setup()
+    path = str(tmpdir.join("disc.bin"))
+    with open(path, "wb") as fh:
+        fh.write(b"\x00" * 32)
+    vol = v.add_volume("CD0:" + path + "?img=iso")
+    assert vol
+    assert vol.is_image
+    assert vol.cfg["handler"] == "cdrom"
+    v.shutdown()
+
+
+def path_volume_adfs_image_default_test(tmpdir):
+    # a non-.iso file source still defaults to the adfs handler
+    v = VolumeManager()
+    assert v.setup()
+    path = str(tmpdir.join("work.adf"))
+    with open(path, "wb") as fh:
+        fh.write(b"\x00" * 32)
+    vol = v.add_volume("work:" + path)
+    assert vol
+    assert vol.is_image
+    assert vol.cfg["handler"] == "adfs"
+    v.shutdown()

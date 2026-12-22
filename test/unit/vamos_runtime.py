@@ -117,3 +117,33 @@ def vamos_runtime_default_console_factory_test():
     rt = VamosRuntime(None, console_backend_factory=factory)
     assert rt.console_backend_factory is factory
     assert rt.console_config is None
+
+
+def vamos_runtime_parse_cdrom_spec_test():
+    from amitools.vamos.runtime import _parse_cdrom_spec
+
+    # auto names are CD0, CD1, ... by position
+    assert _parse_cdrom_spec("disc.iso", 0) == ("CD0", "disc.iso", {})
+    assert _parse_cdrom_spec("data.iso", 2) == ("CD2", "data.iso", {})
+    # ?name= overrides the auto name; other options reach the handler
+    assert _parse_cdrom_spec("disc.iso?name=DATA", 0) == ("DATA", "disc.iso", {})
+    assert _parse_cdrom_spec("disc.iso?backend=pycdlib", 0) == (
+        "CD0",
+        "disc.iso",
+        {"backend": "pycdlib"},
+    )
+    assert _parse_cdrom_spec("disc.iso?name=DATA,img=iso", 0) == (
+        "DATA",
+        "disc.iso",
+        {"img": "iso"},
+    )
+
+
+def vamos_runtime_parse_cdrom_spec_error_test():
+    import pytest
+
+    from amitools.vamos.runtime import _parse_cdrom_spec
+
+    # an empty image path is a config error
+    with pytest.raises(ValueError):
+        _parse_cdrom_spec("?name=DATA", 0)

@@ -8,6 +8,7 @@ def cfg_disk_default_test():
     assert dp.get_cfg_dict() == {
         "disks": None,
         "floppies": None,
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -19,6 +20,7 @@ def cfg_disk_dict_test():
     assert dp.get_cfg_dict() == {
         "disks": ["disk0.hdf", "disk1.hdf"],
         "floppies": None,
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -40,6 +42,7 @@ def cfg_disk_args_test():
     assert dp.get_cfg_dict() == {
         "disks": ["disk0.hdf", "/tmp/disk,with,commas.hdf"],
         "floppies": None,
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -62,6 +65,7 @@ def cfg_disk_keeps_options_comma_safe_test():
     assert dp.get_cfg_dict() == {
         "disks": ["floppy.adf?name=DF0", "work.hdf?rw,bs=512"],
         "floppies": None,
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -77,6 +81,7 @@ def cfg_disk_dict_args_test():
     assert dp.get_cfg_dict() == {
         "disks": ["disk0.hdf", "disk1.hdf"],
         "floppies": None,
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -88,6 +93,7 @@ def cfg_vamos_disk_args_test():
     assert vmp.get_disk_dict() == {
         "disks": ["disk0.hdf"],
         "floppies": None,
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -103,6 +109,7 @@ def cfg_disk_short_args_test():
     assert dp.get_cfg_dict() == {
         "disks": ["disk0.hdf", "disk1.hdf"],
         "floppies": None,
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -114,6 +121,7 @@ def cfg_vamos_disk_short_args_test():
     assert vmp.get_disk_dict() == {
         "disks": ["disk0.hdf"],
         "floppies": None,
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -136,6 +144,7 @@ def cfg_floppy_args_test():
     assert dp.get_cfg_dict() == {
         "disks": None,
         "floppies": ["workbench.adf?ro", "data.adf?unit=1"],
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -147,6 +156,7 @@ def cfg_floppy_dict_test():
     assert dp.get_cfg_dict() == {
         "disks": None,
         "floppies": ["workbench.adf"],
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -158,6 +168,7 @@ def cfg_vamos_floppy_args_test():
     assert vmp.get_disk_dict() == {
         "disks": None,
         "floppies": ["workbench.adf"],
+        "cdroms": None,
         "num_floppy_drives": 4,
         "scsi_device": True,
     }
@@ -223,3 +234,50 @@ def cfg_vamos_no_scsi_device_args_test():
     vmp = VamosMainParser()
     assert vmp.parse(args=["--no-scsi-device", "bin"])
     assert vmp.get_disk_dict()["scsi_device"] is False
+
+
+def cfg_cdrom_args_test():
+    # --cdrom appends CD-ROM image specs, comma-safe like --disk
+    dp = DiskParser()
+    ap = argparse.ArgumentParser()
+    dp.setup_args(ap)
+    args = ap.parse_args(
+        [
+            "--cdrom",
+            "disc.iso",
+            "--cdrom",
+            "data.iso?name=CD5",
+        ]
+    )
+    dp.parse_args(args)
+    assert dp.get_cfg_dict() == {
+        "disks": None,
+        "floppies": None,
+        "cdroms": ["disc.iso", "data.iso?name=CD5"],
+        "num_floppy_drives": 4,
+        "scsi_device": True,
+    }
+
+
+def cfg_cdrom_dict_test():
+    dp = DiskParser()
+    dp.parse_config({"cdroms": ["disc.iso"]}, "dict")
+    assert dp.get_cfg_dict() == {
+        "disks": None,
+        "floppies": None,
+        "cdroms": ["disc.iso"],
+        "num_floppy_drives": 4,
+        "scsi_device": True,
+    }
+
+
+def cfg_vamos_cdrom_args_test():
+    vmp = VamosMainParser()
+    assert vmp.parse(args=["--cdrom", "disc.iso", "bin"])
+    assert vmp.get_disk_dict() == {
+        "disks": None,
+        "floppies": None,
+        "cdroms": ["disc.iso"],
+        "num_floppy_drives": 4,
+        "scsi_device": True,
+    }
