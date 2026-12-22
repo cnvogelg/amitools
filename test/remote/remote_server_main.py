@@ -1,5 +1,6 @@
 """``vamosd`` config wiring: ServerConfig from parser, machine config, main."""
 
+import signal
 from types import SimpleNamespace
 
 import pytest
@@ -326,3 +327,69 @@ def remote_server_main_bad_runtime_config_test(monkeypatch):
     monkeypatch.setattr(server_main, "log_setup", lambda cfg: True)
     monkeypatch.setattr(server_main, "build_runtime", lambda mp: pytest.fail("built"))
     assert server_main.main(None, args=["-C", "not-a-cpu"]) == 1000
+
+
+# ---------------------------------------------------------------------------
+# signal handling (Ctrl-C)
+# ---------------------------------------------------------------------------
+
+
+def remote_server_main_stop_handlers_test(monkeypatch):
+    # _install_stop_handlers routes SIGINT/SIGTERM to Server.stop and returns
+    # the replaced handlers; _restore_stop_handlers puts them back
+    seq = []
+
+    def fake_signal(sig, handler):
+        seq.append((sig, handler))
+        return ("old", sig)
+
+    monkeypatch.setattr(server_main.signal, "signal", fake_signal)
+    calls = []
+    server = SimpleNamespace(stop=lambda: calls.append("stop"))
+
+    old = server_main._install_stop_handlers(server)
+    assert [sig for sig, _ in seq] == [signal.SIGINT, signal.SIGTERM]
+    assert old == {
+        signal.SIGINT: ("old", signal.SIGINT),
+        signal.SIGTERM: ("old", signal.SIGTERM),
+    }
+    # the installed handler stops the server (clean shutdown, no traceback)
+    handler = seq[0][1]
+    handler(signal.SIGINT, None)
+    assert calls == ["stop"]
+
+    seq.clear()
+    server_main._restore_stop_handlers(old)
+    assert [sig for sig, _ in seq] == [signal.SIGINT, signal.SIGTERM]
+    assert seq[0][1] == ("old", signal.SIGINT)
+
+
+def remote_server_main_stop_handlers_off_main_thread_test(monkeypatch):
+    # signal.signal raises off the main thread: installing is a quiet no-op
+    def boom(sig, handler):
+        raise ValueError("signal only works in the main thread")
+
+    monkeypatch.setattr(server_main.signal, "signal", boom)
+    server = SimpleNamespace(stop=lambda: None)
+    old = server_main._install_stop_handlers(server)
+    assert old == {}
+    server_main._restore_stop_handlers(old)  # no-op, must not raise
+
+
+def remote_server_main_serve_interrupt_test(monkeypatch):
+    # a KeyboardInterrupt that slips through (no handler installed, e.g. a
+    # server run off the main thread) still tears down and returns 0
+    class DummySock:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(server_main, "make_listen_socket", lambda config: DummySock())
+    monkeypatch.setattr(server_main, "_install_stop_handlers", lambda server: {})
+    monkeypatch.setattr(server_main, "_restore_stop_handlers", lambda old: None)
+
+    def interrupt(self):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(server_main.Server, "serve_forever", interrupt)
+    runtime = SimpleNamespace(scheduler=SimpleNamespace(config=None))
+    assert server_main.serve(runtime, ServerConfig()) == 0

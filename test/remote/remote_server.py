@@ -13,7 +13,10 @@ need no cross compiler.
 """
 
 import os
+import signal
 import socket
+import subprocess
+import sys
 import threading
 import time
 
@@ -46,6 +49,8 @@ SHELL_PROMPT_SUFFIX = ".SYS:> "
 COMMAND_DIR = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "command")
 )
+# the test/ directory (where test.vamosrc lives); resolved from this file
+TEST_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TIMEOUT = 10.0
 
@@ -437,3 +442,71 @@ def remote_server_raw_fallback_test(remote_server):
         assert "PROCESS 1 ENDING" in text
     finally:
         sock.close()
+
+
+# ---------------------------------------------------------------------------
+# shutdown
+# ---------------------------------------------------------------------------
+
+
+def _free_port():
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+    finally:
+        s.close()
+
+
+def remote_server_sigint_shutdown_test():
+    """SIGINT stops a real ``vamosd`` cleanly: exit 0, no traceback.
+
+    The server installs a SIGINT/SIGTERM handler that closes its listen socket,
+    so the loop leaves through its normal teardown instead of unwinding with a
+    ``KeyboardInterrupt`` traceback.  ``--no-shell`` keeps the test free of the
+    shell seg (nothing connects to a session here).
+    """
+    port = _free_port()
+    env = dict(os.environ)
+    root = os.path.dirname(TEST_DIR)
+    env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "amitools.tools.vamosd",
+            "-c",
+            "test.vamosrc",
+            "--no-shell",
+            "-p",
+            str(port),
+        ],
+        cwd=TEST_DIR,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        # the server is up once its listen socket accepts a connection
+        deadline = time.monotonic() + TIMEOUT
+        while True:
+            if proc.poll() is not None:
+                pytest.fail(
+                    "vamosd exited early: %s" % proc.stdout.read().decode("latin-1")
+                )
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    pytest.fail("vamosd did not start listening")
+                time.sleep(0.05)
+        proc.send_signal(signal.SIGINT)
+        out, _ = proc.communicate(timeout=TIMEOUT)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+    text = out.decode("latin-1")
+    assert proc.returncode == 0, text
+    assert "Traceback" not in text

@@ -266,6 +266,10 @@ may be live at once (a connection past the limit is refused) and
 ``[server] idle_timeout`` (``--idle-timeout``) reaps a session that is waiting
 for input after its client stops sending; see :doc:`options`.
 
+Stop the server with ``Ctrl+C`` (``SIGINT``) or ``SIGTERM``. It closes the
+listen socket, tears the live sessions and the machine down in order and exits
+with status 0, rather than unwinding with an interrupt traceback.
+
 The server also accepts *raw* connections with no protocol banner, for example
 from ``telnet`` or ``nc``. Such a connection runs the default session kind from
 ``[server] session`` (a shell by default) with a raw console, so it can be

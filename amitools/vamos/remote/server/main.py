@@ -14,6 +14,7 @@ CLI live in the tool wrapper (``amitools.tools.vamosd``).
 
 import os
 import select
+import signal
 import socket
 import time
 from dataclasses import dataclass, field
@@ -344,11 +345,48 @@ class Server:
         return self.running
 
 
+def _install_stop_handlers(server):
+    """route SIGINT/SIGTERM to a clean shutdown; return the replaced handlers.
+
+    Ctrl-C (and ``kill``) otherwise just interrupts the blocking ``select`` and
+    unwinds with a ``KeyboardInterrupt`` traceback, skipping the orderly session
+    teardown.  Installing a handler that calls :meth:`Server.stop` lets the loop
+    leave through its normal path.  ``signal.signal`` only works on the main
+    thread, so a server run on another thread (the tests) simply gets no
+    handlers and is stopped by closing its socket instead.
+    """
+
+    def handler(signum, frame):
+        log_main.info("vamosd: got signal %d, shutting down", signum)
+        server.stop()
+
+    old = {}
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            old[sig] = signal.signal(sig, handler)
+        except (ValueError, OSError):
+            pass
+    return old
+
+
+def _restore_stop_handlers(old):
+    for sig, handler in old.items():
+        try:
+            signal.signal(sig, handler)
+        except (ValueError, OSError):
+            pass
+
+
 def serve(runtime, config, on_ready=None):
     """accept connections and serve sessions until stopped.
 
     ``on_ready`` (if given) is called with the bound listen socket once it is
     ready, before the first accept; the tests use it to learn the port.
+
+    SIGINT/SIGTERM stop the server cleanly (the signal handler closes the
+    listen socket, the loop tears the sessions and the runtime down and returns
+    0).  A ``KeyboardInterrupt`` that slips through (no handler could be
+    installed, e.g. a non-main thread) is treated the same way.
     """
     sock = make_listen_socket(config)
     log_main.info(
@@ -358,9 +396,14 @@ def serve(runtime, config, on_ready=None):
     if on_ready is not None:
         on_ready(sock)
     server = Server(runtime, config, sock)
+    old_handlers = _install_stop_handlers(server)
     try:
         return server.serve_forever()
+    except KeyboardInterrupt:
+        log_main.info("vamosd: interrupted, shutting down")
+        return 0
     finally:
+        _restore_stop_handlers(old_handlers)
         _close_socket(sock)
         if config.unix and os.path.exists(config.unix):
             try:
