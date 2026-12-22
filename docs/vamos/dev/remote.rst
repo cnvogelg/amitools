@@ -31,6 +31,16 @@ whether it is framed. It reads up to the length of the :data:`MAGIC` banner
   the server runs its default session kind over a byte passthrough backend
   (``telnet``/``nc``). ``--no-raw-fallback`` refuses such connections instead.
 
+The transport can be wrapped in **TLS**: the socket is wrapped *before* the
+:data:`MAGIC` banner is peeked at, so TLS sits below the framing and the frames
+above it are unchanged. The server presents a certificate (``[server]
+tls_cert``/``tls_key``) and, with ``[server] tls_ca``, requires a client
+certificate; the client verifies the server (``[client]
+tls``/``tls_ca``/``tls_verify``/``tls_server_name``) and may present a client
+certificate of its own. TLS and the token are independent: TLS encrypts the
+transport and authenticates the server, the token gates *who* may connect. A
+raw session can do neither, so a token or TLS forces the raw fallback off.
+
 Framing
 -------
 
@@ -65,6 +75,8 @@ The client opens a framed session with, in order:
 
 #. the :data:`MAGIC` banner (``b"vamos\x00\x01"``);
 #. ``HELLO`` -- protocol version, client capabilities and a client name;
+#. ``AUTH`` -- the shared-secret token, when the server requires one (see
+   below);
 #. ``SESSION`` -- the requested session kind and its command line.
 
 The server replies with either
@@ -84,6 +96,15 @@ protocol version does not match the server is ``PROTO_MISMATCH``; a requested
 session kind that the server forbids (``--no-shell``/``--no-proc``) is
 ``SESSION_DENIED``; a connection accepted past ``[server] max_clients`` is
 ``TOO_MANY_CLIENTS``.
+
+When ``[server] auth_token`` is set the server requires a token: after
+``HELLO`` the *next* frame must be ``AUTH`` (a direct ``SESSION`` is
+``ERR_AUTH_REQUIRED``) and its token is compared in constant time with the
+configured one (a mismatch is ``ERR_AUTH_FAILED``). A server with no token
+configured accepts and ignores an incoming ``AUTH``, so a token-configured
+client can still talk to an auth-less server; an old client that never sends
+``AUTH`` against a server that requires it fails cleanly with
+``ERR_AUTH_REQUIRED``.
 
 Messages
 --------
@@ -129,6 +150,10 @@ Messages
      - ``0x08``
      - client → server
      - the requested session kind and command line
+   * - ``AUTH``
+     - ``0x09``
+     - client → server
+     - the shared-secret token (only sent when the client has one)
    * - ``OUTPUT``
      - ``0x10``
      - server → client
@@ -189,6 +214,8 @@ Payloads
      - ``i32 code``
    * - ``SESSION``
      - ``u8 kind``, ``string cmdline``
+   * - ``AUTH``
+     - ``string token``
    * - ``SET_MODE``
      - ``u8 mode``, ``u8 medium_ok``
    * - ``BREAK``
@@ -300,6 +327,12 @@ Error codes
    * - ``6``
      - ``IDLE_TIMEOUT``
      - ``[server] idle_timeout`` reaped the session
+   * - ``7``
+     - ``ERR_AUTH_REQUIRED``
+     - the server requires a token and the client did not send ``AUTH``
+   * - ``8``
+     - ``ERR_AUTH_FAILED``
+     - the ``AUTH`` token does not match the server's
 
 Raw sessions
 ------------
@@ -329,6 +362,11 @@ Client and server modules
   ``FrameBuffer``/``detect_magic``).
 * :mod:`amitools.vamos.remote.channel` -- :class:`FrameChannel`, the socket
   wrapper both sides use.
+* :mod:`amitools.vamos.remote.auth` -- token resolution (command line,
+  ``VAMOS_TOKEN``, config, file) and the constant-time comparison;
+  :mod:`~amitools.vamos.remote.tls` builds the server/client TLS contexts and
+  :mod:`~amitools.vamos.remote.sockio` provides the TLS-aware non-blocking
+  ``recv``/``send`` helpers the session loop polls with.
 * :mod:`amitools.vamos.remote.server` -- the accept loop and the per-connection
   session; :mod:`~amitools.vamos.remote.server.console` is the ``RemoteBackend``
   that backs a session's ``CONSOLE:``.
@@ -342,7 +380,10 @@ Testing
 The protocol and feature tests live in ``test/remote``: the codecs
 (``remote_protocol.py``), the server session/console/main
 (``remote_server_*.py``), the client console/terminal (``client_*.py``) and the
-live end-to-end server (``remote_server.py``).
+live end-to-end server (``remote_server.py``, with the token, TLS and mTLS
+servers in ``remote_server_auth.py``/``remote_server_tls.py``/
+``remote_server_mtls.py`` and the token/TLS/socket helpers in
+``remote_auth.py``/``remote_tls.py``/``remote_sockio.py``).
 
 See also
 --------
