@@ -307,7 +307,18 @@ def lib_dos_args_strtolong_fail_test():
     val = 0x500
 
     # no leading digits -> -1 and value is set to 0
-    for text in ("abc", "", " \t ", "+", "-", "+abc", "-abc", "/)", "2147483648", "-2147483649"):
+    for text in (
+        "abc",
+        "",
+        " \t ",
+        "+",
+        "-",
+        "+abc",
+        "-abc",
+        "/)",
+        "2147483648",
+        "-2147483649",
+    ):
         mem.w32(val, 0xDEADBEEF)
         mem.w_cstr(0x400, text)
         assert lib.StrToLong(ctx, 0x400, val) == -1
