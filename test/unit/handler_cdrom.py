@@ -208,6 +208,29 @@ def handler_cdrom_registry_test(tmp_path):
     h.shutdown()
 
 
+def handler_cdrom_pycdlib_backend_test(tmp_path):
+    import importlib.util
+
+    if importlib.util.find_spec("pycdlib") is None:
+        pytest.skip("pycdlib is not installed")
+    from amitools.vamos.handler import default_registry
+
+    registry = default_registry()
+    path = build_iso(
+        str(tmp_path / "disc.iso"),
+        [iso_file("Hello.txt", b"hi there", comment="a note", protect=0x1234)],
+        volume_id="TESTCD",
+        rr=True,
+    )
+    h = registry.create("cdrom", "CD0", path, {"backend": "pycdlib"}, None)
+    info = h.examine_object(h.locate_object("Hello.txt"))
+    assert info.name == "Hello.txt"
+    assert info.protection == 0x1234
+    assert info.comment == "a note"
+    assert read_all(h, "Hello.txt") == b"hi there"
+    h.shutdown()
+
+
 def handler_cdrom_bad_image_test(tmp_path):
     path = str(tmp_path / "empty.iso")
     with open(path, "wb") as fh:

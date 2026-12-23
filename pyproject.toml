@@ -27,6 +27,7 @@ dynamic = ["version", "readme"]
 [project.optional-dependencies]
 vamos = ["machine68k >= 0.5.3", "greenlet"]
 graphics = ["pysdl2 >= 0.9.16"]
+cdrom = ["pycdlib >= 1.12"]
 
 [tool.setuptools]
 zip-safe = false

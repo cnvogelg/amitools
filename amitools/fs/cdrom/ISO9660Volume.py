@@ -114,9 +114,9 @@ class ISO9660Volume:
         for sig, _version, payload in rockridge.iter_entries(
             self.root_record.system_use
         ):
-            if sig == rockridge.SP and len(payload) >= 2:
-                # payload[0] is the SP check byte, payload[1] the skip count
-                self.susp_skip = payload[1]
+            if sig == rockridge.SP and len(payload) >= 3:
+                # payload[0..1] are the two SP check bytes, payload[2] the skip
+                self.susp_skip = payload[2]
                 break
 
     # ----- low level reads -----

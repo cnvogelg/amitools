@@ -34,8 +34,8 @@ def _date7(date):
 
 
 def _su_sp():
-    # SP: signature, length 7, version 1, check byte 0xBE, skip 0
-    return b"SP\x07\x01\xbe\x00"
+    # SP: signature, length 7, version 1, check bytes 0xBE 0xEF, skip 0
+    return b"SP\x07\x01\xbe\xef\x00"
 
 
 def _su_px(mode, nlink=1, uid=0, gid=0):
@@ -134,12 +134,17 @@ def _record(identifier, extent, size, flags, system_use, date):
     return bytes(rec)
 
 
-def _su_for(entry, rr, is_dot=False):
+def _su_for(entry, rr, is_dot=False, is_root=False):
     su = bytearray()
-    if rr and not is_dot:
+    if rr:
+        # a valid Rock Ridge ISO carries a PX entry in *every* record,
+        # including the dot/dotdot ones; the SP entry opens the root's dot
+        if is_root and is_dot:
+            su += _su_sp()
         mode = 0o755 if entry.is_dir else 0o644
         su += _su_px(mode)
-        su += _su_nm(entry.name)
+        if not is_dot:
+            su += _su_nm(entry.name)
     if entry.protect is not None:
         su += _su_as_protect(entry.protect)
     if entry.comment:
@@ -194,8 +199,8 @@ def build_iso(
     # 1. compute each directory's data size (record lengths only)
     dirs = _collect_dirs(root)
     for d in dirs:
-        size = _record_len(b"\x00", _su_for(d, rr, is_dot=True))
-        size += _record_len(b"\x01", b"")
+        size = _record_len(b"\x00", _su_for(d, rr, is_dot=True, is_root=(d is root)))
+        size += _record_len(b"\x01", _su_for(d, rr, is_dot=True))
         for c in d.children:
             su = _su_for(c, rr)
             size += _record_len(c.identifier, su)
@@ -220,10 +225,22 @@ def build_iso(
     for d in dirs:
         recs = bytearray()
         recs += _record(
-            b"\x00", d.extent, d.data_size, 0x02, _su_for(d, rr, True), date
+            b"\x00",
+            d.extent,
+            d.data_size,
+            0x02,
+            _su_for(d, rr, is_dot=True, is_root=(d is root)),
+            date,
         )
         parent = d.parent if d.parent is not None else d
-        recs += _record(b"\x01", parent.extent, parent.data_size, 0x02, b"", date)
+        recs += _record(
+            b"\x01",
+            parent.extent,
+            parent.data_size,
+            0x02,
+            _su_for(d, rr, is_dot=True),
+            date,
+        )
         for c in d.children:
             flags = 0x02 if c.is_dir else 0x00
             size = c.data_size if c.is_dir else c.size
@@ -259,7 +276,7 @@ def build_iso(
     assert m_path_block + path_table_blocks <= 20, "path tables overlap directories"
 
     # 6. the Primary Volume Descriptor
-    root_su = _su_sp() if rr else b""
+    root_su = _su_for(root, rr, is_dot=True, is_root=True) if rr else b""
     root_rec = _record(b"\x00", root.extent, root.data_size, 0x02, root_su, date)
 
     pvd = bytearray(bs)

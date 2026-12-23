@@ -281,7 +281,8 @@ CD-ROMs
     * ``name=<NAME>`` overrides the DOS volume name (default ``CD<N>``),
     * ``backend=<builtin|pycdlib>`` selects the reader; ``builtin`` (the
       default) is the pure-Python reader, ``pycdlib`` uses the optional
-      ``pycdlib`` package when it is installed,
+      ``pycdlib`` package (install it with ``pip install amitools[cdrom]`` or
+      ``pip install pycdlib``),
     * ``img=iso`` forces the block layout (also auto-detected from a ``.iso``
       extension).
 

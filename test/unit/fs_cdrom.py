@@ -170,6 +170,16 @@ def _both32(value):
     return struct.pack("<I", value) + struct.pack(">I", value)
 
 
+def sp_skip_layout_test():
+    # the SP payload is [check1, check2, skip]: the reader reads the skip from
+    # the third payload byte, not the second
+    sua = b"SP\x07\x01\xbe\xef\x05"
+    sig, version, payload = next(rockridge.iter_entries(sua))
+    assert sig == rockridge.SP
+    assert version == 1
+    assert payload == b"\xbe\xef\x05"
+
+
 def as_protection_layout_test():
     # user/zero/multi/protection bytes map to the top-to-bottom protection long
     payload = bytes([0x01, 0x12, 0x00, 0x34, 0x56])
