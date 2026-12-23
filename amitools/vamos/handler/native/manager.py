@@ -181,6 +181,7 @@ class NativeHandlerManager:
                 seg_list=program.seg_list_baddr,
                 glob_vec=program.glob_vec,
                 handler=handler_addr,
+                stack_size=handler.config.stack,
             )
             resources = None
             adopted = True
@@ -205,6 +206,7 @@ class NativeHandlerManager:
                 seg_list=program.seg_list_baddr,
                 glob_vec=program.glob_vec,
                 handler=handler_addr,
+                stack_size=handler.config.stack,
             )
             adopted = False
         self.dos_impl.update_dos_list_head()

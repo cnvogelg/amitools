@@ -7,17 +7,8 @@ fixture is absent the test skips.
 
 The test builds a minimal ISO9660 image at run time, exposes it as a CD-ROM
 through ``scsi.device`` and drives the started 68k handler with genuine
-``DosPacket``s: it mounts the volume, locates and examines a file and opens it.
-
-Known limitation
-----------------
-``ACTION_READ`` does not complete under vamos.  To read a CD block the handler
-copies 2048 bytes into a buffer near the top of its task stack; the transfer
-overflows the stack and lands on the caller's ``DosPacket``, zeroing
-``dp_Link``/``dp_Port``.  The handler replies with that zeroed packet, vamos'
-``ReplyPkt`` cannot route it and the caller's reply port is never signalled
-(``HandlerError: no reply from native handler``).  The read is marked ``xfail``
-so the test documents the limitation and flips to ``xpass`` once fixed.
+``DosPacket``s: it mounts the volume, locates and examines a file, opens it and
+reads its data back.
 """
 
 import os
@@ -184,6 +175,10 @@ def handler_native_cdrom_test(tmp_path):
         entry = slm.dos_impl.dos_list.get_entry_by_name("CD0")
         assert entry is not None
         assert entry.struct.dol_Task.aptr == handler.handler_port
+        # the handler reads dn_StackSize back at startup to size its own
+        # context stacks; without it the read handler runs on a zero-length
+        # stack and never replies
+        assert entry.struct.dol_StackSize.val == handler.config.stack
 
         # locate the file and read its FileInfoBlock through the handler
         lock = handler.locate_object(_FILE_NAME)
@@ -194,7 +189,7 @@ def handler_native_cdrom_test(tmp_path):
         assert fib.size == len(_PAYLOAD)
         handler.free_lock(lock)
 
-        # open the file for reading
+        # open the file for reading and read its data back
         fh = handler.find_input(_FILE_NAME)
         assert fh is not None
 
@@ -203,16 +198,10 @@ def handler_native_cdrom_test(tmp_path):
             handler.find_output("NEW.TXT", MODE_NEWFILE)
         assert exc.value.code == ERROR_DISK_WRITE_PROTECTED
 
-        # see the module docstring: the read reply is lost because the handler
-        # overwrites the packet, so this is expected to fail for now
-        try:
-            data = handler.read(fh, len(_PAYLOAD))
-        except HandlerError:
-            pytest.xfail("ACTION_READ reply is lost (handler overwrites the packet)")
+        data = handler.read(fh, len(_PAYLOAD))
         assert data == _PAYLOAD
+        handler.end(fh)
     finally:
-        # a failed read leaves the handler task wedged; only shut it down when
-        # it is still healthy (the transport would otherwise wait forever)
         try:
             slm.close_base_libs()
             slm.cleanup()
