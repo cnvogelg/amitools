@@ -74,6 +74,9 @@ features but may be unstable from time to time.
   scanners look inside `.lha` archives.
 - [pypng](https://pypi.org/project/pypng/) is needed by `icontool` to import
   and export PNG images.
+- [pycdlib](https://pypi.org/project/pycdlib/) is an alternative ISO9660 reader
+  for the vamos CD-ROM support (`pip install 'amitools[cdrom]'`); the built-in
+  reader needs no extra.
 
 ## Tools
 
@@ -137,7 +140,7 @@ The tools are built on packages you can use in your own code:
 
 | Package | Contents |
 | --- | --- |
-| `amitools.fs` | OFS and FFS file systems, block devices and image files, Rigid Disk Blocks and partitions |
+| `amitools.fs` | OFS and FFS file systems, ISO9660 CD-ROM images (Rock Ridge and the Amiga `AS` extension), block devices and image files, Rigid Disk Blocks and partitions |
 | `amitools.binfmt` | Readers for Amiga Hunk binaries (`binfmt.hunk`) and the ELF subset used by AROS m68k (`binfmt.elf`), with relocation |
 | `amitools.rom` | Kickstart ROM parsing, splitting and building |
 | `amitools.icon` | Workbench `.info` icon files |

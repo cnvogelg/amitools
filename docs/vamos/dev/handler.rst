@@ -250,9 +250,9 @@ HandlerRegistry
 
 ``HandlerRegistry`` maps a lower-cased type name to a factory
 ``(name, path, cfg, file_system) -> Handler``. ``default_registry()`` returns a
-registry with the built-in types ``hostfs``, ``adfs``, ``ram``, ``nil``,
-``console``, ``packet`` and ``native``. ``get_all_types()`` lists them and
-``create(...)`` builds one (or returns ``None`` for an unknown type).
+registry with the built-in types ``hostfs``, ``adfs``, ``cdrom``, ``ram``,
+``nil``, ``console``, ``packet`` and ``native``. ``get_all_types()`` lists them
+and ``create(...)`` builds one (or returns ``None`` for an unknown type).
 
 
 Packet decoder
@@ -359,6 +359,22 @@ Built-in handlers
     file extension; ``?img=`` forces it (``adf``/``adf_hd``/``hdf``/``rdb``, or
     ``xdf`` for "raw image, detect"). It is the default handler for a volume
     whose source is a file rather than a directory.
+
+``cdrom`` -- ``CdromHandler``
+    A read-only ISO9660 CD-ROM file system on a flat 2048-byte-block image
+    (``.iso``), through the :mod:`amitools.fs.cdrom` package. It is the default
+    handler for a volume whose source is a ``.iso`` file (or ``?img=iso``), so
+    it can be mounted with ``--cdrom`` or as a plain volume
+    (``-V CD0:disc.iso``). The reader honours the Rock Ridge (SUSP/RRIP)
+    extensions and the Amiga ``AS`` entry (protection bits and comment), and
+    strips the ``;1`` version suffix like every CDFS. ``?backend=`` selects the
+    reader: ``builtin`` (the default, no dependency) or ``pycdlib``, which uses
+    the optional ``pycdlib`` package (the ``cdrom`` extra).
+
+    A CD-ROM is *always* read-only: every mutating action is refused with
+    ``ERROR_WRITE_PROTECTED`` and the disk reports itself as write protected, so
+    there is no ``?rw`` option. Blocks are 2048 bytes and ``InfoData`` counts a
+    file in 2048-byte blocks, whatever its size.
 
 ``ram`` -- ``RamHandler``
     An in-memory AmigaDOS file system. It keeps a tree of files in shared
@@ -508,6 +524,11 @@ defaults to ``adfs`` and the file is not mapped to the host file system::
 
     vamos -V work:disk.adf myprog
     vamos -V work:disk.rdb?part=1 myprog
+
+A ``.iso`` file (or ``?img=iso``) defaults to the ``cdrom`` handler instead::
+
+    vamos -V "CD0:disc.iso" myprog
+    vamos --cdrom disc.iso myprog
 
 The auto ``ram:`` volume uses the ``ram`` handler and the auto ``root:`` volume
 uses ``hostfs``. ``NIL:`` and ``CONSOLE:`` always exist as built-in devices,
