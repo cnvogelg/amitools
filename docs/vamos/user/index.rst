@@ -15,6 +15,7 @@ profile a run.
     console
     binfmt
     hostfs_metadata
+    cdrom
     commands
     usecases
     graphics

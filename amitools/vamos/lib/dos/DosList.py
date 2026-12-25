@@ -381,6 +381,7 @@ class DosList:
         seg_list=0,
         glob_vec=0,
         handler=0,
+        stack_size=0,
     ):
         """Append a DLT_DEVICE backed by a FileSysStartupMsg BPTR.
 
@@ -388,7 +389,10 @@ class DosList:
         ``handler`` the BPTR of the handler binary name (a BSTR) used by
         ``LoadSeg`` when ``seg_list`` is 0. Both default to 0 for the Python
         handlers whose code runs in-process. ``glob_vec`` is the handler's
-        global vector (``-1``/``-2`` for C/asm handlers).
+        global vector (``-1``/``-2`` for C/asm handlers). ``stack_size`` is the
+        handler's ``dn_StackSize`` (``dol_StackSize``): a real handler reads it
+        back at startup to size its own stacks, so a native handler passes its
+        configured stack here.
         """
         entry = DosListEntry(name, DosListDeviceStruct)
         entry.exclusive = exclusive
@@ -398,20 +402,23 @@ class DosList:
         _struct_write(entry.struct, "dol_Task", task)
         _struct_write(entry.struct, "dol_Lock", 0)
         _struct_write(entry.struct, "dol_Handler", handler)
-        _struct_write(entry.struct, "dol_StackSize", 0)
+        _struct_write(entry.struct, "dol_StackSize", stack_size)
         _struct_write(entry.struct, "dol_Priority", 0)
         _struct_write(entry.struct, "dol_Startup", startup_bptr)
         _struct_write(entry.struct, "dol_SegList", seg_list)
         _struct_write(entry.struct, "dol_GlobVec", glob_vec)
         return entry
 
-    def fill_device(self, entry, task=0, seg_list=0, glob_vec=0, handler=0):
+    def fill_device(
+        self, entry, task=0, seg_list=0, glob_vec=0, handler=0, stack_size=0
+    ):
         """Fill in the handler fields of an existing ``DLT_DEVICE`` entry.
 
         Used by the native handler manager to *adopt* a ``--disk`` partition
         node (step 24c): the handler's ``dol_Task``/``dol_SegList``/
-        ``dol_GlobVec``/``dol_Handler`` are set while ``dol_Startup`` - owned by
-        the :class:`~amitools.vamos.disk.DiskSession` - is left untouched. The
+        ``dol_GlobVec``/``dol_Handler``/``dol_StackSize`` are set while
+        ``dol_Startup`` - owned by the
+        :class:`~amitools.vamos.disk.DiskSession` - is left untouched. The
         defaults clear the fields again (e.g. when the handler stops).
         """
         if entry.struct_def is not DosListDeviceStruct:
@@ -420,6 +427,7 @@ class DosList:
         _struct_write(entry.struct, "dol_SegList", seg_list)
         _struct_write(entry.struct, "dol_GlobVec", glob_vec)
         _struct_write(entry.struct, "dol_Handler", handler)
+        _struct_write(entry.struct, "dol_StackSize", stack_size)
         return entry
 
     def remove_entry(self, entry):

@@ -73,17 +73,22 @@ class BlkDevFactory:
     TYPE_HDF = 2
     TYPE_RDB = 3
     TYPE_ADF_HD = 4
+    TYPE_ISO = 5
 
     TYPE_ADF_GZ = TYPE_ADF | GZIP_MASK
     TYPE_HDF_GZ = TYPE_HDF | GZIP_MASK
     TYPE_RDB_GZ = TYPE_RDB | GZIP_MASK
     TYPE_ADF_HD_GZ = TYPE_ADF_HD | GZIP_MASK
 
+    # a CD-ROM image uses 2048-byte logical blocks (ISO9660)
+    ISO_BLOCK_SIZE = 2048
+
     TYPE_MAP = {
         "adf": TYPE_ADF,
         "hdf": TYPE_HDF,
         "rdb": TYPE_RDB,
         "adf_hd": TYPE_ADF_HD,
+        "iso": TYPE_ISO,
         "adf.gz": TYPE_ADF_GZ,
         "hdf.gz": TYPE_HDF_GZ,
         "adf_hd.gz": TYPE_ADF_HD_GZ,
@@ -100,6 +105,7 @@ class BlkDevFactory:
         ".rdisk": TYPE_RDB,
         ".rdb.gz": TYPE_RDB_GZ,
         ".rdisk.gz": TYPE_RDB_GZ,
+        ".iso": TYPE_ISO,
     }
 
     def detect_type(self, img_file, fobj, options=None):
@@ -155,14 +161,14 @@ class BlkDevFactory:
                 return typ
         return None
 
-    def _get_block_size(self, options):
+    def _get_block_size(self, options, default=512):
         if options and "bs" in options:
             bs = int(options["bs"])
             if bs % 512 != 0 and bs < 512:
                 raise ValueError("invalid block size given: %d" % bs)
             return bs
         else:
-            return 512
+            return default
 
     def open(
         self, img_file, read_only=False, options=None, fobj=None, none_if_missing=False
@@ -221,8 +227,9 @@ class BlkDevFactory:
             if size == 0:
                 raise IOError("image file is empty")
 
-        # get block size
-        bs = self._get_block_size(options)
+        # get block size (a CD-ROM image defaults to 2048-byte ISO9660 blocks)
+        default_bs = self.ISO_BLOCK_SIZE if t == self.TYPE_ISO else 512
+        bs = self._get_block_size(options, default_bs)
 
         # now create blkdev
         if t in (self.TYPE_ADF, self.TYPE_ADF_HD):
@@ -242,6 +249,13 @@ class BlkDevFactory:
                 raise IOError("can't detect geometry of HDF image file")
             blkdev = HDFBlockDevice(img_file, read_only, fobj=fobj, block_size=bs)
             blkdev.open(geo)
+        elif t == self.TYPE_ISO:
+            # a CD-ROM image is a flat block device with 2048-byte blocks and
+            # no CHS geometry. Expose a single flat cylinder so the raw disk
+            # backend and a native handler still get a valid DosEnvec.
+            blkdev = RawBlockDevice(img_file, read_only, fobj=fobj, block_bytes=bs)
+            blkdev.open()
+            blkdev._set_geometry(1, 1, blkdev.num_blocks, block_bytes=bs)
         else:
 
             def open_raw(block_bytes):
@@ -288,6 +302,8 @@ class BlkDevFactory:
             raise IOError("can't create gzip'ed image files")
         if t == self.TYPE_RDB:
             raise IOError("can't create rdisk. use rdbtool first")
+        if t == self.TYPE_ISO:
+            raise IOError("can't create a CD-ROM image")
 
         # get block size
         bs = self._get_block_size(options)

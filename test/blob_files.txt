@@ -65,3 +65,6 @@ apps/aztec_c/examples
 
 # --- SAS/C 6.58 (SAS Institute) -- see test/apps/sas_c/README.md ----------
 apps/sas_c/sc
+
+# --- CDFileSystem (AmigaOS 3.2) -- see test/handler/README.md --------------
+handler/CDFileSystem

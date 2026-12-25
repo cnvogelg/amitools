@@ -3,6 +3,17 @@ from .spec import Spec
 from .syspath import SysPathMapper, SysVolume, HostFileSystem, resolve_sys_path
 
 
+def _is_iso_image(path, cfg):
+    """is this volume source a CD-ROM (ISO9660) image?
+
+    True when the spec asks for it explicitly (``?img=iso``) or the file name
+    ends in ``.iso``.
+    """
+    if cfg and cfg.get("img") == "iso":
+        return True
+    return str(path).lower().endswith(".iso")
+
+
 class Volume(object):
     """Amiga side of a volume.
 
@@ -192,11 +203,22 @@ class VolumeManager(object):
             path = resolve_sys_path(src_list[0])
             log_path.debug("resolved path='%s'", path)
             # a file source (not a directory) is an image-backed volume: an
-            # AmigaDOS file system inside an ADF/HDF/RDB image. It defaults to
-            # the adfs handler unless the spec asks for another one.
-            if self.file_system.is_file(path) and handler_type in (None, "adfs"):
-                is_image = True
-                handler_type = "adfs"
+            # AmigaDOS file system inside an ADF/HDF/RDB image (adfs) or a
+            # CD-ROM image (cdrom). Without an explicit handler a ``.iso``
+            # file (or ``?img=iso``) selects the cdrom handler, anything else
+            # the adfs handler.
+            if self.file_system.is_file(path):
+                if handler_type == "cdrom":
+                    is_image = True
+                elif handler_type is None:
+                    if _is_iso_image(path, cfg):
+                        is_image = True
+                        handler_type = "cdrom"
+                    else:
+                        is_image = True
+                        handler_type = "adfs"
+                elif handler_type == "adfs":
+                    is_image = True
         if n > 1:
             log_path.error("only one source in volume spec allowed!")
             return None

@@ -260,6 +260,42 @@ Floppy drives
 
         vamos --num-floppy-drives 2 -F wb.adf myprog
 
+CD-ROMs
+-------
+
+``--cdrom IMAGE``
+    Mount an ISO9660 CD-ROM image as a read-only volume; repeat to add
+    volumes. The image is parsed by a built-in pure-Python reader (no 68k
+    ``CDFileSystem`` and no external dependency), so the Rock Ridge extensions
+    and the Amiga ``AS`` entry (protection bits and comment) are honoured.
+
+    .. code-block:: text
+
+        vamos --cdrom AmigaOS3.2CD.iso myprog
+        vamos --cdrom disc.iso?name=CD0 myprog
+        vamos --cdrom disc.iso --cdrom data.iso myprog   # CD0, CD1
+
+    Volumes are auto-named ``CD0``, ``CD1``, ... in the order given; a value may
+    carry options as ``IMAGE?key=val,key=val``:
+
+    * ``name=<NAME>`` overrides the DOS volume name (default ``CD<N>``),
+    * ``backend=<builtin|pycdlib>`` selects the reader; ``builtin`` (the
+      default) is the pure-Python reader, ``pycdlib`` uses the optional
+      ``pycdlib`` package (install it with ``pip install amitools[cdrom]`` or
+      ``pip install pycdlib``),
+    * ``img=iso`` forces the block layout (also auto-detected from a ``.iso``
+      extension).
+
+    A CD-ROM is **always read-only**: every mutating action is refused with a
+    write-protect error and the volume reports itself write-protected, so there
+    is no ``?rw`` option. Blocks are 2048 bytes, as ISO9660 requires. A volume
+    whose source is a ``.iso`` file is backed by the ``cdrom`` handler
+    automatically, so it can also be declared like any other volume:
+
+    .. code-block:: text
+
+        vamos -V "CD0:disc.iso" myprog
+
 SCSI device
 -----------
 

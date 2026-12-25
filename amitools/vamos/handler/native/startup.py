@@ -163,12 +163,15 @@ def add_device_node(
     seg_list=0,
     glob_vec=0,
     handler=0,
+    stack_size=0,
 ):
     """publish a started handler as a ``DLT_DEVICE`` DOS list entry
 
     ``task`` is the handler's ``pr_MsgPort`` address (``dol_Task``),
     ``seg_list`` the loaded seglist BPTR and ``handler`` the BSTR BPTR of the
-    binary name. Returns the created entry.
+    binary name. ``stack_size`` becomes the node's ``dn_StackSize``, which a
+    real (native) handler reads back to size its own stacks. Returns the
+    created entry.
     """
     return dos_list.add_device(
         name,
@@ -177,4 +180,5 @@ def add_device_node(
         seg_list=seg_list,
         glob_vec=glob_vec,
         handler=handler,
+        stack_size=stack_size,
     )

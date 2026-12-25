@@ -6,6 +6,7 @@ class DiskParser(Parser):
         def_cfg = {
             "disks": ValueList(str, allow_split=False),
             "floppies": ValueList(str, allow_split=False),
+            "cdroms": ValueList(str, allow_split=False),
             "num_floppy_drives": 4,
             "scsi_device": True,
         }
@@ -21,6 +22,11 @@ class DiskParser(Parser):
                 "--floppy",
                 action="append",
                 help="expose a floppy image through trackdisk.device (DFx)",
+            ),
+            "cdroms": Argument(
+                "--cdrom",
+                action="append",
+                help="mount a CD-ROM image (ISO9660) as a read-only volume",
             ),
             "num_floppy_drives": Argument(
                 "--num-floppy-drives",

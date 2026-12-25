@@ -1,0 +1,4 @@
+# CDFileSystem is a copyrighted AmigaOS binary -- never commit it.
+# Populate this file locally with extract.py.
+CDFileSystem
+__pycache__/
