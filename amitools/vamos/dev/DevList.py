@@ -1,13 +1,12 @@
 """Registry of the device implementations vamos ships.
 
 Mirrors :mod:`amitools.vamos.lib.LibList`: ``vamos_devs`` maps a device name to
-its ``LibImpl`` subclass.  The library manager registers both maps, so devices
-can move into the ``dev`` package step by step; the ones not moved yet are
-imported from ``lib`` here.
+its ``LibImpl`` subclass.  The library manager registers both maps, so the
+device implementations (which live in this package) are registered alongside
+the libraries (which live in ``lib``).
 """
 
-from amitools.vamos.lib.ConsoleDevice import ConsoleDevice
-
+from .ConsoleDevice import ConsoleDevice
 from .InputDevice import InputDevice
 from .TimerDevice import TimerDevice
 from .TrackdiskDevice import TrackdiskDevice

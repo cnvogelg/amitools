@@ -165,6 +165,9 @@ class DeviceImpl(LibImpl):
         return 0
 
     def AbortIO(self, ctx, io_request):
+        # a NULL request is accepted (nothing to abort)
+        if not io_request:
+            return 0
         io = self.io_struct(ctx.mem, io_request)
         # a request the device queued (async) is aborted and replied
         if io_request in self._pending:

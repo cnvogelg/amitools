@@ -10,8 +10,9 @@ publishes on the context; unit ``-1`` (``CONU_LIBRARY``) opens no console and
 only exposes the conversion vectors.
 
 The device protocol (``OpenDevice``/``CloseDevice``/``DoIO``/``AbortIO`` and the
-``CD_*KEYMAP`` commands) lives in the engine; this class is the thin LibImpl
-adapter that reads and writes the guest ``IORequest`` and routes
+``CD_*KEYMAP`` commands) lives in the engine; this class is the thin
+:class:`~amitools.vamos.dev.base.DeviceImpl` adapter that reads and writes the
+guest ``IORequest``, routes the commands to the engine and exposes
 ``RawKeyConvert``/``CDInputHandler``.
 """
 
@@ -19,20 +20,25 @@ import sys
 
 from amitools.vamos.console.backend import get_host_backend
 from amitools.vamos.console.device import (
+    CD_ASKDEFAULTKEYMAP,
+    CD_ASKKEYMAP,
+    CD_SETDEFAULTKEYMAP,
+    CD_SETKEYMAP,
+    CMD_CLEAR,
+    CMD_READ,
     CMD_WRITE,
     CONU_LIBRARY,
     CONU_LIBRARY_ADDR,
-    IOERR_ABORTED,
     IOERR_OPENFAIL,
-    IOF_QUICK,
     ConsoleDevice as _ConsoleDevice,
     ConsoleUnit,
     ConsoleUnitConfig,
     ConsoleUnitOptions,
     make_console_break_handler,
 )
-from amitools.vamos.libcore import LibImpl
 from amitools.vamos.libstructs import IORequestStruct
+
+from .base import DeviceImpl
 
 
 def _make_unit_from_config(
@@ -72,8 +78,19 @@ def _make_unit_from_config(
     return ConsoleUnit(backend, options)
 
 
-class ConsoleDevice(LibImpl):
+class ConsoleDevice(DeviceImpl):
     """the ``console.device`` LibImpl: the engine plus the IORequest adapter"""
+
+    device_name = "console.device"
+    commands = {
+        CMD_READ: "read",
+        CMD_WRITE: "write",
+        CMD_CLEAR: "clear",
+        CD_ASKKEYMAP: "ask_keymap",
+        CD_SETKEYMAP: "set_keymap",
+        CD_ASKDEFAULTKEYMAP: "ask_default_keymap",
+        CD_SETDEFAULTKEYMAP: "set_default_keymap",
+    }
 
     def __init__(self, make_unit=None):
         super().__init__()
@@ -101,6 +118,8 @@ class ConsoleDevice(LibImpl):
             reply_queue=self._reply,
         )
 
+    # --- open/close (the engine keeps its own unit registry) ---
+
     def open_dev(self, ctx, io_request, unit, flags):
         # the lib manager publishes the shared console config and the scheduler
         # on the context, so console.device drives the same backend and settings
@@ -127,30 +146,49 @@ class ConsoleDevice(LibImpl):
             self._engine.close_unit(ctx, io.unit.aptr)
             io.unit.aptr = 0
 
-    def BeginIO(self, ctx, io_request):
-        io = IORequestStruct(ctx.mem, io_request)
-        command = io.command.val
-        length = io.length.val
+    def finish_lib(self, ctx):
+        self._engine.shutdown(ctx)
+        super().finish_lib(ctx)
+
+    # --- command handlers (all route to the engine) ---
+
+    def _dispatch(self, ctx, io, command):
+        return self._engine.dispatch(
+            ctx, io.unit.aptr, command, io.length.val, io.data.val
+        )
+
+    def read(self, ctx, io):
+        return self._dispatch(ctx, io, CMD_READ)
+
+    def clear(self, ctx, io):
+        return self._dispatch(ctx, io, CMD_CLEAR)
+
+    def ask_keymap(self, ctx, io):
+        return self._dispatch(ctx, io, CD_ASKKEYMAP)
+
+    def set_keymap(self, ctx, io):
+        return self._dispatch(ctx, io, CD_SETKEYMAP)
+
+    def ask_default_keymap(self, ctx, io):
+        return self._dispatch(ctx, io, CD_ASKDEFAULTKEYMAP)
+
+    def set_default_keymap(self, ctx, io):
+        return self._dispatch(ctx, io, CD_SETDEFAULTKEYMAP)
+
+    def write(self, ctx, io):
         data = io.data.val
-        error, actual = self._engine.dispatch(ctx, io.unit.aptr, command, length, data)
-        io.error.val = error
-        io.actual.val = actual
-        io.flags.val |= IOF_QUICK
-        if error == 0 and command == CMD_WRITE:
+        error, actual = self._engine.dispatch(
+            ctx, io.unit.aptr, CMD_WRITE, io.length.val, data
+        )
+        if error == 0:
             # CMD_WRITE reports the bytes written: io_Length is zero and
             # io_Data is the original pointer plus io_Actual (console.device
             # CMD_WRITE autodoc)
             io.length.val = 0
             io.data.val = data + actual
-        return 0
+        return error, actual
 
-    def AbortIO(self, ctx, io_request):
-        if io_request:
-            io = IORequestStruct(ctx.mem, io_request)
-            io.error.val = IOERR_ABORTED
-            io.actual.val = 0
-            io.flags.val |= IOF_QUICK
-        return 0
+    # --- console.device library vectors ---
 
     def RawKeyConvert(self, ctx, events, buffer, length, keyMap):
         # a negative length is treated as a huge count that can never be
@@ -162,6 +200,3 @@ class ConsoleDevice(LibImpl):
 
     def CDInputHandler(self, ctx, events, consoleDevice):
         return self._engine.input_handler(ctx, events, consoleDevice)
-
-    def finish_lib(self, ctx):
-        self._engine.shutdown(ctx)
