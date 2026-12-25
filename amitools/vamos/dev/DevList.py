@@ -7,10 +7,10 @@ imported from ``lib`` here.
 """
 
 from amitools.vamos.lib.ConsoleDevice import ConsoleDevice
-from amitools.vamos.lib.TrackdiskDevice import TrackdiskDevice
 
 from .InputDevice import InputDevice
 from .TimerDevice import TimerDevice
+from .TrackdiskDevice import TrackdiskDevice
 from .VamosTestDevice import VamosTestDevice
 
 vamos_devs = {

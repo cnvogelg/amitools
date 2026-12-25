@@ -5,10 +5,15 @@ commands to a block backend.  A backend supplies geometry plus
 ``read_blocks()``, ``write_blocks()``, and optionally ``sync()``.  The
 constructor also accepts a provider with ``get_backend(unit)`` so one device
 implementation can route separate IORequests to separate units.
+
+``BeginIO``/``AbortIO`` and the per-open unit registry come from
+:class:`~amitools.vamos.dev.base.DeviceImpl`; the command table below maps the
+trackdisk/SCSI commands onto the lowercase handlers.
 """
 
-from amitools.vamos.libcore import LibImpl
-from amitools.vamos.libstructs import IORequestStruct, SCSICmdStruct, UnitStruct
+from amitools.vamos.libstructs import IORequestStruct, SCSICmdStruct
+
+from .base import DeviceImpl
 
 IOF_QUICK = 0x01
 
@@ -47,34 +52,6 @@ TDERR_NOT_SPECIFIED = 20
 TDERR_WRITE_PROT = 28
 TDERR_NO_MEM = 31
 TDERR_BAD_UNIT_NUM = 32
-
-
-_CMD_NAMES = {
-    CMD_READ: "CMD_READ",
-    CMD_WRITE: "CMD_WRITE",
-    CMD_UPDATE: "CMD_UPDATE",
-    CMD_CLEAR: "CMD_CLEAR",
-    9: "TD_MOTOR",
-    TD_SEEK: "TD_SEEK",
-    TD_FORMAT: "TD_FORMAT",
-    TD_CHANGENUM: "TD_CHANGENUM",
-    TD_CHANGESTATE: "TD_CHANGESTATE",
-    TD_PROTSTATUS: "TD_PROTSTATUS",
-    TD_GETDRIVETYPE: "TD_GETDRIVETYPE",
-    TD_ADDCHANGEINT: "TD_ADDCHANGEINT",
-    TD_REMCHANGEINT: "TD_REMCHANGEINT",
-    TD_GETGEOMETRY: "TD_GETGEOMETRY",
-    TD_READ64: "TD_READ64",
-    TD_WRITE64: "TD_WRITE64",
-    TD_SEEK64: "TD_SEEK64",
-    TD_FORMAT64: "TD_FORMAT64",
-    HD_SCSICMD: "HD_SCSICMD",
-    NSCMD_DEVICEQUERY: "NSCMD_DEVICEQUERY",
-    NSCMD_TD_READ64: "NSCMD_TD_READ64",
-    NSCMD_TD_WRITE64: "NSCMD_TD_WRITE64",
-    NSCMD_TD_SEEK64: "NSCMD_TD_SEEK64",
-    NSCMD_TD_FORMAT64: "NSCMD_TD_FORMAT64",
-}
 
 
 SUPPORTED_COMMANDS = (
@@ -126,8 +103,34 @@ _NEEDS_DISK = frozenset(
 )
 
 
-class ScsiDevice(LibImpl):
+class ScsiDevice(DeviceImpl):
     """Expose one backend, or a per-unit backend provider, as scsi.device."""
+
+    device_name = "scsi.device"
+    commands = {
+        HD_SCSICMD: "scsi_cmd",
+        CMD_READ: "read",
+        CMD_WRITE: "write",
+        TD_READ64: "read64",
+        NSCMD_TD_READ64: "read64",
+        TD_WRITE64: "write64",
+        NSCMD_TD_WRITE64: "write64",
+        TD_GETGEOMETRY: "get_geometry",
+        9: "motor",  # TD_MOTOR
+        TD_FORMAT: "format",
+        TD_FORMAT64: "format64",
+        NSCMD_TD_FORMAT64: "format64",
+        TD_CHANGENUM: "change_num",
+        TD_CHANGESTATE: "change_state",
+        TD_PROTSTATUS: "prot_status",
+        TD_GETDRIVETYPE: "drive_type",
+        TD_SEEK: "seek",
+        TD_SEEK64: "seek",
+        NSCMD_TD_SEEK64: "seek",
+        TD_ADDCHANGEINT: "add_change_int",
+        TD_REMCHANGEINT: "remove_change_int",
+        NSCMD_DEVICEQUERY: "device_query",
+    }
 
     def __init__(
         self,
@@ -152,7 +155,6 @@ class ScsiDevice(LibImpl):
         self.debug = debug
         self.acknowledge_read_only_writes = acknowledge_read_only_writes
         self.acknowledge_unsupported_commands = acknowledge_unsupported_commands
-        self._unit_backends = {}
         self._nsd_cmd_mem = None
         self._nsd_cmd_alloc = None
 
@@ -170,9 +172,7 @@ class ScsiDevice(LibImpl):
             self._nsd_cmd_alloc.free_memory(self._nsd_cmd_mem)
             self._nsd_cmd_mem = None
             self._nsd_cmd_alloc = None
-        for _, _, unit_mem in self._unit_backends.values():
-            unit_mem.free()
-        self._unit_backends.clear()
+        super().finish_lib(ctx)
 
     def _provide_backend(self, unit):
         if self.backend_provider is not None:
@@ -181,32 +181,29 @@ class ScsiDevice(LibImpl):
             return self.backend
         return None
 
-    def open_dev(self, ctx, io_request, unit, flags):
-        """Bind an opened IORequest to the backend for its requested unit."""
+    # --- open/close ---
+
+    def open_unit(self, ctx, unit, flags):
         backend = self._provide_backend(unit)
         if backend is None:
-            return TDERR_BAD_UNIT_NUM
+            return None
+        state = super().open_unit(ctx, unit, flags)
+        state.backend = backend
         if unit == 0:
             self.backend = backend
-        # io_Unit belongs to the device and survives copies of the request.
-        # Each open owns a binding until CloseDevice, including any copies
-        # the caller uses for additional transfers during that open.
-        unit_mem = ctx.alloc.alloc_astruct(UnitStruct, label="scsi.device unit")
-        self._unit_backends[unit_mem.addr] = (backend, unit, unit_mem)
-        IORequestStruct(ctx.mem, io_request).unit.aptr = unit_mem.addr
+        return state
+
+    def open_dev(self, ctx, io_request, unit, flags):
+        state = self.open_unit(ctx, unit, flags)
+        if state is None:
+            return TDERR_BAD_UNIT_NUM
+        IORequestStruct(ctx.mem, io_request).unit.aptr = state.addr
         return 0
 
-    def close_dev(self, ctx, io_request):
-        io = IORequestStruct(ctx.mem, io_request)
-        binding = self._unit_backends.pop(io.unit.aptr, None)
-        if binding is not None:
-            binding[2].free()
-        io.unit.aptr = 0
-
     def _get_backend(self, ior):
-        binding = self._unit_backends.get(ior.unit.aptr)
-        if binding is not None:
-            return binding[0]
+        state = self._units.get(ior.unit.aptr)
+        if state is not None:
+            return state.backend
         # Preserve direct use by AmiFUSE and existing tests that invoke
         # BeginIO without routing through ExecLibrary.OpenDevice().
         if self.backend_provider is not None:
@@ -215,8 +212,8 @@ class ScsiDevice(LibImpl):
 
     def _get_unit(self, ior):
         """the trackdisk/scsi unit an opened request is bound to, or None"""
-        binding = self._unit_backends.get(ior.unit.aptr)
-        return binding[1] if binding is not None else None
+        state = self._units.get(ior.unit.aptr)
+        return state.unit if state is not None else None
 
     def _acknowledges_read_only_writes(self, backend):
         """Return whether protected writes use compatibility semantics.
@@ -521,7 +518,7 @@ class ScsiDevice(LibImpl):
     def _debug_request(self, backend, cmd, offset, length, buf_ptr, io_actual):
         if not self.debug:
             return
-        name = _CMD_NAMES.get(cmd, f"CMD_{cmd}")
+        name = self._cmd_name(cmd)
         extra = ""
         if cmd in (
             TD_READ64,
@@ -542,127 +539,157 @@ class ScsiDevice(LibImpl):
         )
 
     def BeginIO(self, ctx, io_request):
-        mem = ctx.mem
-        ior = IORequestStruct(mem, io_request)
-        cmd = ior.command.val
-        length = ior.length.val
-        offset = ior.offset.val
-        buf_ptr = ior.data.val
-        io_actual = ior.actual.val
-        backend = self._get_backend(ior)
-
-        ior.error.val = 0
-        ior.flags.val |= IOF_QUICK
+        io = IORequestStruct(ctx.mem, io_request)
+        backend = self._get_backend(io)
         if backend is None:
-            self._set_io_error(ior, TDERR_BAD_UNIT_NUM)
+            self._set_io_error(io, TDERR_BAD_UNIT_NUM)
+            io.flags.val |= IOF_QUICK
             return 0
 
+        cmd = io.command.val
         # a valid floppy unit with no disk: the surface commands fail, the
         # control commands below still answer (TD_CHANGESTATE reports "no disk")
         if not getattr(backend, "has_disk", True) and cmd in _NEEDS_DISK:
-            self._set_io_error(ior, TDERR_NOT_SPECIFIED)
+            self._set_io_error(io, TDERR_NOT_SPECIFIED)
+            io.flags.val |= IOF_QUICK
             return 0
 
-        self._debug_request(backend, cmd, offset, length, buf_ptr, io_actual)
+        self._debug_request(
+            backend, cmd, io.offset.val, io.length.val, io.data.val, io.actual.val
+        )
+        return super().BeginIO(ctx, io_request)
 
-        if cmd == HD_SCSICMD:
-            if not buf_ptr:
-                self._set_io_error(ior, IOERR_BADADDRESS)
-            elif length < SCSICmdStruct.get_byte_size():
-                self._set_io_error(ior, IOERR_BADLENGTH)
-            else:
-                self._scsi_cmd(mem, ior, backend, buf_ptr)
-        elif cmd == CMD_READ:
-            self._read(mem, ior, backend, offset, length, buf_ptr)
-        elif cmd == CMD_WRITE:
-            self._write(mem, ior, backend, offset, length, buf_ptr)
-        elif cmd in (TD_READ64, NSCMD_TD_READ64):
-            offset64 = (io_actual << 32) | offset
-            self._read(mem, ior, backend, offset64, length, buf_ptr)
-        elif cmd in (TD_WRITE64, NSCMD_TD_WRITE64):
-            offset64 = (io_actual << 32) | offset
-            self._write(mem, ior, backend, offset64, length, buf_ptr)
-        elif cmd == TD_GETGEOMETRY:
-            if not buf_ptr or length < 32:
-                self._set_io_error(ior, IOERR_BADLENGTH)
-            else:
-                cyl_secs = backend.secs * backend.heads
-                mem.w32(buf_ptr + 0, backend.block_size)
-                mem.w32(buf_ptr + 4, backend.total_blocks)
-                mem.w32(buf_ptr + 8, backend.cyls)
-                mem.w32(buf_ptr + 12, cyl_secs)
-                mem.w32(buf_ptr + 16, backend.heads)
-                mem.w32(buf_ptr + 20, backend.secs)
-                mem.w32(buf_ptr + 24, 1)
-                mem.w8(buf_ptr + 28, 0)
-                mem.w8(buf_ptr + 29, 0)
-                mem.w16(buf_ptr + 30, 0)
-                ior.actual.val = 0
-        elif cmd == 9:  # TD_MOTOR
-            ior.actual.val = 0
-        elif cmd == TD_FORMAT:
-            self._write(mem, ior, backend, offset, length, buf_ptr)
-        elif cmd in (TD_FORMAT64, NSCMD_TD_FORMAT64):
-            offset64 = (io_actual << 32) | offset
-            self._write(mem, ior, backend, offset64, length, buf_ptr)
-        elif cmd == TD_CHANGENUM:
-            provider = self.backend_provider
-            getter = getattr(provider, "get_change_num", None) if provider else None
-            unit = self._get_unit(ior)
-            ior.actual.val = (
-                getter(unit) if getter is not None and unit is not None else 0
-            )
-        elif cmd == TD_CHANGESTATE:
-            ior.actual.val = 0 if getattr(backend, "has_disk", True) else 1
-        elif cmd == TD_PROTSTATUS:
-            ior.actual.val = 1 if backend.read_only else 0
-        elif cmd == TD_GETDRIVETYPE:
-            ior.actual.val = 0
-        elif cmd == CMD_UPDATE:
-            try:
-                if hasattr(backend, "sync"):
-                    backend.sync()
-            except (IOError, OSError):
-                self._set_io_error(ior, TDERR_NOT_SPECIFIED)
-            else:
-                ior.actual.val = 0
-        elif cmd == CMD_CLEAR:
-            ior.actual.val = 0
-        elif cmd in (TD_SEEK, TD_SEEK64, NSCMD_TD_SEEK64):
-            ior.actual.val = 0
-        elif cmd == TD_ADDCHANGEINT:
-            ior.flags.val &= ~IOF_QUICK
-            ior.actual.val = 0
-        elif cmd == TD_REMCHANGEINT:
-            ior.actual.val = 0
-        elif cmd == NSCMD_DEVICEQUERY:
-            if not buf_ptr or length < 16:
-                self._set_io_error(ior, IOERR_NOCMD)
-            else:
-                table_addr = self._get_nsd_command_table(ctx)
-                if not table_addr:
-                    self._set_io_error(ior, TDERR_NO_MEM)
-                else:
-                    mem.w32(buf_ptr + 0, 0)
-                    mem.w32(buf_ptr + 4, 16)
-                    mem.w16(buf_ptr + 8, NSDEVTYPE_TRACKDISK)
-                    mem.w16(buf_ptr + 10, 0)
-                    mem.w32(buf_ptr + 12, table_addr)
-                    ior.actual.val = 16
-        else:
-            if self._acknowledges_unsupported_commands():
-                ior.actual.val = 0
-            else:
-                self._set_io_error(ior, IOERR_NOCMD)
-        return 0
+    # --- command handlers ---
 
-    def AbortIO(self, ctx, io_request):
-        if io_request:
-            ior = IORequestStruct(ctx.mem, io_request)
-            ior.error.val = IOERR_ABORTED
-            ior.actual.val = 0
-            ior.flags.val |= IOF_QUICK
-        return 0
+    def scsi_cmd(self, ctx, io):
+        buf_ptr = io.data.val
+        if not buf_ptr:
+            return IOERR_BADADDRESS, 0
+        if io.length.val < SCSICmdStruct.get_byte_size():
+            return IOERR_BADLENGTH, 0
+        self._scsi_cmd(ctx.mem, io, self._get_backend(io), buf_ptr)
+        return None
+
+    def read(self, ctx, io):
+        return self._read(
+            ctx.mem,
+            io,
+            self._get_backend(io),
+            io.offset.val,
+            io.length.val,
+            io.data.val,
+        )
+
+    def write(self, ctx, io):
+        return self._write(
+            ctx.mem,
+            io,
+            self._get_backend(io),
+            io.offset.val,
+            io.length.val,
+            io.data.val,
+        )
+
+    def read64(self, ctx, io):
+        offset64 = (io.actual.val << 32) | io.offset.val
+        return self._read(
+            ctx.mem, io, self._get_backend(io), offset64, io.length.val, io.data.val
+        )
+
+    def write64(self, ctx, io):
+        offset64 = (io.actual.val << 32) | io.offset.val
+        return self._write(
+            ctx.mem, io, self._get_backend(io), offset64, io.length.val, io.data.val
+        )
+
+    def format(self, ctx, io):
+        return self._write(
+            ctx.mem,
+            io,
+            self._get_backend(io),
+            io.offset.val,
+            io.length.val,
+            io.data.val,
+        )
+
+    def format64(self, ctx, io):
+        offset64 = (io.actual.val << 32) | io.offset.val
+        return self._write(
+            ctx.mem, io, self._get_backend(io), offset64, io.length.val, io.data.val
+        )
+
+    def seek(self, ctx, io):
+        return 0, 0
+
+    def motor(self, ctx, io):
+        return 0, 0
+
+    def get_geometry(self, ctx, io):
+        buf_ptr = io.data.val
+        if not buf_ptr or io.length.val < 32:
+            return IOERR_BADLENGTH, 0
+        backend = self._get_backend(io)
+        mem = ctx.mem
+        cyl_secs = backend.secs * backend.heads
+        mem.w32(buf_ptr + 0, backend.block_size)
+        mem.w32(buf_ptr + 4, backend.total_blocks)
+        mem.w32(buf_ptr + 8, backend.cyls)
+        mem.w32(buf_ptr + 12, cyl_secs)
+        mem.w32(buf_ptr + 16, backend.heads)
+        mem.w32(buf_ptr + 20, backend.secs)
+        mem.w32(buf_ptr + 24, 1)
+        mem.w8(buf_ptr + 28, 0)
+        mem.w8(buf_ptr + 29, 0)
+        mem.w16(buf_ptr + 30, 0)
+        return 0, 0
+
+    def change_num(self, ctx, io):
+        provider = self.backend_provider
+        getter = getattr(provider, "get_change_num", None) if provider else None
+        unit = self._get_unit(io)
+        actual = getter(unit) if getter is not None and unit is not None else 0
+        return 0, actual
+
+    def change_state(self, ctx, io):
+        backend = self._get_backend(io)
+        return 0, (0 if getattr(backend, "has_disk", True) else 1)
+
+    def prot_status(self, ctx, io):
+        return 0, (1 if self._get_backend(io).read_only else 0)
+
+    def drive_type(self, ctx, io):
+        return 0, 0
+
+    def add_change_int(self, ctx, io):
+        self.queue_io(io)
+        return 0, 0
+
+    def remove_change_int(self, ctx, io):
+        return 0, 0
+
+    def update(self, ctx, io):
+        backend = self._get_backend(io)
+        try:
+            if hasattr(backend, "sync"):
+                backend.sync()
+        except (IOError, OSError):
+            return TDERR_NOT_SPECIFIED, 0
+        return 0, 0
+
+    def device_query(self, ctx, io):
+        buf_ptr = io.data.val
+        if not buf_ptr or io.length.val < 16:
+            return IOERR_NOCMD, 0
+        table_addr = self._get_nsd_command_table(ctx)
+        if not table_addr:
+            return TDERR_NO_MEM, 0
+        mem = ctx.mem
+        mem.w32(buf_ptr + 0, 0)
+        mem.w32(buf_ptr + 4, 16)
+        mem.w16(buf_ptr + 8, NSDEVTYPE_TRACKDISK)
+        mem.w16(buf_ptr + 10, 0)
+        mem.w32(buf_ptr + 12, table_addr)
+        return 0, 16
 
 
 __all__ = [

@@ -415,7 +415,7 @@ def command_internal_unassign_auto_test(vrun, tmp_path):
 # and reports the first four bytes plus the unit's disk-change counter. It runs
 # once per shell invocation, so the shell can interleave eject/insert.
 FLOPPY_PROBE = """\
-from amitools.vamos.lib.ScsiDevice import CMD_READ, TD_CHANGENUM
+from amitools.vamos.dev.ScsiDevice import CMD_READ, TD_CHANGENUM
 from amitools.vamos.libstructs import IORequestStruct
 
 
@@ -583,7 +583,7 @@ def command_internal_floppy_num_drives_reduced_test(vrun, tmp_path):
 # bytes of its boot block; it runs once per shell invocation, so the shell can
 # interleave attach/detach.
 SCSI_PROBE = """\
-from amitools.vamos.lib.ScsiDevice import CMD_READ
+from amitools.vamos.dev.ScsiDevice import CMD_READ
 from amitools.vamos.libstructs import IORequestStruct
 
 
