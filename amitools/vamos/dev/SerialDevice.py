@@ -83,6 +83,9 @@ class SerialDevice(DeviceImpl):
         self._nsd_cmd_mem = None
         self._nsd_cmd_alloc = None
         self._backends_open = False
+        # the device's LibCtx, captured on the first open; poll() needs it to
+        # reply to a completed async read (exec_lib/mem)
+        self._ctx = None
         self._open_backends()
 
     def get_version(self):
@@ -120,6 +123,7 @@ class SerialDevice(DeviceImpl):
         # AROS: the request must be at least sizeof(struct IOExtSer)
         if io.message.length.val < IOExtSerStruct.get_byte_size():
             return IOERR_OPENFAIL
+        self._ctx = ctx
         ser_flags = io.ser_flags.val
         openers = self._openers.get(unit, 0)
         if openers and not (ser_flags & SERF_SHARED):
@@ -272,12 +276,17 @@ class SerialDevice(DeviceImpl):
 
     # --- async completion (scheduler idle callback) ---
 
-    def poll(self, ctx):
+    def poll(self, ctx=None):
         """drain the backends and complete the satisfied held reads.
 
-        Returns whether any unit is still open, i.e. whether the device is a
-        live event source for the scheduler idle callback.
+        ``ctx`` defaults to the context captured on the first open.  Returns
+        whether any unit is still open, i.e. whether the device is a live event
+        source for the scheduler idle callback.
         """
+        if ctx is None:
+            ctx = self._ctx
+        if ctx is None:
+            return False
         for engine in self._engines.values():
             engine.poll()
         for addr in list(self._pending):

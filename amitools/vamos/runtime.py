@@ -7,6 +7,7 @@ through ``run_session()``.
 """
 
 import sys
+import select
 
 from .cmdcore import CommandManager
 from .cmdcore.resident import ResidentCommands, register_commands
@@ -355,6 +356,12 @@ class VamosRuntime:
                     log_main.error("serial setup failed: %s", exc)
                     return False
                 slm.lib_mgr.add_impl_cls("serial.device", lambda: self.serial_device)
+                # drive the async read path from a scheduler idle callback:
+                # while a task waits for serial input the callback waits
+                # (bounded) on the host descriptors, drains the backends and
+                # completes any held read
+                self._serial_idle_cb = self._poll_serial
+                self.scheduler.add_idle_callback(self._serial_idle_cb)
 
             # one command manager per run: the segment loader uses it to build a
             # stub for a Python command, so both proc mode (a directly loaded
@@ -555,6 +562,26 @@ class VamosRuntime:
         cleanup failure."""
         self._execution_error = exc
 
+    def _poll_serial(self):
+        """scheduler idle callback: service the serial.device backends.
+
+        While a task waits for serial input, wait (bounded) on the host
+        descriptors, drain the backends and complete any held read.  Returns
+        whether a unit is still open, i.e. whether the device is a live event
+        source for the scheduler.
+        """
+        device = self.serial_device
+        if device is None or not device.has_open_units():
+            return False
+        fds = device.backend_fds()
+        if fds:
+            try:
+                select.select(fds, [], [], 0.05)
+            except (OSError, ValueError):
+                pass
+        device.poll()
+        return device.has_open_units()
+
     def _cleanup_step(self, name, func):
         try:
             func()
@@ -588,6 +615,11 @@ class VamosRuntime:
         if self._slm_is_setup:
             self._cleanup_step("library manager", self.slm.cleanup)
         if self.serial_device is not None:
+            if self.scheduler is not None:
+                self._cleanup_step(
+                    "serial idle",
+                    lambda: self.scheduler.remove_idle_callback(self._serial_idle_cb),
+                )
             self._cleanup_step("serial", self.serial_device.close_backends)
         self._cleanup_step("disk", self.disk_session.close)
         if self.handler_mgr is not None:
