@@ -15,6 +15,7 @@ from .backend import (
     UdsBackend,
     make_backend,
 )
+from .unit import PENDING, SerialUnit
 
 __all__ = [
     "BackendError",
@@ -24,4 +25,6 @@ __all__ = [
     "UdsBackend",
     "TcpBackend",
     "make_backend",
+    "PENDING",
+    "SerialUnit",
 ]
