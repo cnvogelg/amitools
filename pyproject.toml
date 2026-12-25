@@ -28,6 +28,7 @@ dynamic = ["version", "readme"]
 vamos = ["machine68k >= 0.5.3", "greenlet"]
 graphics = ["pysdl2 >= 0.9.16"]
 cdrom = ["pycdlib >= 1.12"]
+serial = ["pyserial >= 3.5"]
 
 [tool.setuptools]
 zip-safe = false

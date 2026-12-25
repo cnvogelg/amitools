@@ -688,6 +688,79 @@ mounts on the same filesystem report overlapping space. The ``NIL:`` and
 (the ``NIL:`` sink and the console), with no startup message. None of these
 entries represent physical block devices and they have no block geometry.
 
+Serial
+------
+
+``--serial SPEC``
+    Add one ``serial.device`` unit backed by the host transport named in
+    ``SPEC``. The option is repeatable: each occurrence configures one unit, and
+    the unit number is the occurrence's position in the list (the first
+    ``--serial`` is unit ``0``, the next unit ``1``, and so on) unless the spec
+    overrides it with ``?unit=N``. Without ``--serial`` the ``serial.device``
+    is absent; a guest ``OpenDevice("serial.device", ...)`` then fails with
+    ``IOERR_OPENFAIL``. Opening an unconfigured unit fails the same way.
+
+    The transport is ``KIND[:ARGS][?OPTIONS]``. The available kinds are:
+
+    ``loopback``
+        A self-contained unit with no host transport: the guest reads back
+        exactly the bytes it wrote. Useful for tests and for a program that only
+        needs a working ``serial.device``.
+
+    ``stdio``
+        The vamos process' own standard input and output. Add ``?raw=1`` to put
+        the host terminal into raw mode for the unit's lifetime, so single keys
+        arrive without line buffering or echo.
+
+    ``uds:PATH``
+        A Unix domain socket at ``PATH``. ``serial.device`` binds and listens;
+        one client is served at a time, and the guest reads what the client
+        sends and writes what the client receives.
+
+    ``tcp:[HOST:]PORT``
+        A listening TCP socket, by default on ``127.0.0.1`` (``tcp:1234``); give
+        an explicit host as ``tcp:HOST:PORT`` or ``tcp:[IPv6]:PORT``. As with
+        ``uds:``, one client is served at a time. Use ``?reconnect=0`` to stop
+        the socket from accepting a new client after the first one disconnects
+        (by default it keeps listening).
+
+    ``serial:PORT``
+        A real host serial port through the optional ``pyserial`` package
+        (install with ``pip install 'amitools[serial]'``). Without it the
+        ``serial:`` transport reports that ``pyserial`` is missing.
+
+    .. code-block:: text
+
+        vamos --serial loopback myprog
+        vamos --serial uds:/tmp/ser.sock --serial tcp:1234 myprog
+        vamos --serial 'tcp:1234?reconnect=0' --serial 'serial:/dev/ttyUSB0' myprog
+
+    ``CMD_READ`` completes with the first bytes that are available, so
+    ``io_Actual`` may be smaller than ``io_Length``; a read issued with
+    ``SendIO`` while the input buffer is empty stays pending until input
+    arrives (or ``AbortIO``/``CMD_RESET``/``CMD_FLUSH`` aborts it). ``SDCMD_QUERY``
+    reports the line status and the number of unread bytes, ``SDCMD_SETPARAMS``
+    validates and stores the serial parameters, and ``SDCMD_BREAK`` sends a
+    break.
+
+    The option is also available as the ``units`` list in the ``serial`` config
+    section:
+
+    .. code-block:: ini
+
+        [serial]
+        units=loopback,tcp:1234
+
+    or, with one entry per line, in a JSON configuration:
+
+    .. code-block:: json
+
+        {
+          "serial": {
+            "units": ["loopback", "uds:/tmp/ser.sock"]
+          }
+        }
+
 Logging
 -------
 

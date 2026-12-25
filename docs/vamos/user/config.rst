@@ -55,6 +55,9 @@ by ``key=value`` lines. For example:
     backend=auto
     palette=7,0,15,4,9,10,14,13
 
+    [serial]
+    units=loopback,tcp:1234
+
     [icon.library]
     mode=off
 

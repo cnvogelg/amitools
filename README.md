@@ -77,6 +77,9 @@ features but may be unstable from time to time.
 - [pycdlib](https://pypi.org/project/pycdlib/) is an alternative ISO9660 reader
   for the vamos CD-ROM support (`pip install 'amitools[cdrom]'`); the built-in
   reader needs no extra.
+- [pyserial](https://pypi.org/project/pyserial/) lets a vamos `serial.device`
+  unit attach to a real host serial port (`pip install 'amitools[serial]'`);
+  the loopback, stdio, Unix-socket and TCP transports need no extra.
 
 ## Tools
 
@@ -121,6 +124,9 @@ vamos -V work:/path/to/dir myprog
 
 # mount a floppy image as DF0: through trackdisk.device
 vamos --floppy workbench.adf myprog
+
+# give the program a serial.device: unit 0 on a TCP port, unit 1 loopback
+vamos --serial tcp:1234 --serial loopback myprog
 
 # run a Python command like an Amiga binary, or publish a command directory
 vamos hello.py world
