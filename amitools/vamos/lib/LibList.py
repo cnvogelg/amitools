@@ -12,7 +12,7 @@ from .DosLibrary import DosLibrary
 from .BsdSocketLibrary import BsdSocketLibrary
 from .ExecLibrary import ExecLibrary
 from .ExpansionLibrary import ExpansionLibrary
-from .InputDevice import InputDevice
+from amitools.vamos.dev.InputDevice import InputDevice
 from .GraphicsLibrary import GraphicsLibrary
 from .IntuitionLibrary import IntuitionLibrary
 from .LocaleLibrary import LocaleLibrary
@@ -26,7 +26,7 @@ from .TimerDevice import TimerDevice
 from .TrackdiskDevice import TrackdiskDevice
 from .UtilityLibrary import UtilityLibrary
 from .VamosTestLibrary import VamosTestLibrary
-from .VamosTestDevice import VamosTestDevice
+from amitools.vamos.dev.VamosTestDevice import VamosTestDevice
 
 vamos_libs = {
     "console.device": ConsoleDevice,

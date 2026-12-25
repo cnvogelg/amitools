@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.fd import generate_fd, read_lib_fd
-from amitools.vamos.lib.InputDevice import InputDevice
+from amitools.vamos.dev.InputDevice import InputDevice
 from amitools.vamos.libcore import LibCtx, LibImplScanner, LibStubGen
 from amitools.vamos.machine import REG_A1, Runtime
 from amitools.vamos.machine.mock import MockMachine

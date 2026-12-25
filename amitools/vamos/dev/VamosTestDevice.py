@@ -1,12 +1,23 @@
+"""``vamostestdev.device``: the test device used by the unit/suite tests."""
+
 from ..machine.regs import REG_D0, REG_D1
-from amitools.vamos.libcore import LibImpl
+from .base import DeviceImpl
 
 
-class VamosTestDevice(LibImpl):
+class VamosTestDevice(DeviceImpl):
+    """A device used by the tests to exercise the device plumbing.
+
+    Its ``BeginIO``/``AbortIO`` come from :class:`DeviceImpl`; ``Add`` is the
+    one real LVO and returns the sum of D0 and D1.
+    """
+
+    device_name = "vamostestdev.device"
+
     def setup_lib(self, ctx, base_addr):
         self.cnt = 0
 
     def finish_lib(self, ctx):
+        super().finish_lib(ctx)
         self.cnt = None
 
     def open_lib(self, ctx, open_cnt):
@@ -20,12 +31,6 @@ class VamosTestDevice(LibImpl):
 
     def get_cnt(self):
         return self.cnt
-
-    def BeginIO(self, ctx, io_request):
-        print("VamosTest: BeginIO")
-
-    def AbortIO(self, ctx, io_request):
-        print("VamosTest: AbortIO")
 
     def Add(self, ctx):
         a = ctx.cpu.r_reg(REG_D0)
