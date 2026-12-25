@@ -2,6 +2,7 @@ from amitools.vamos.handler import build_handler_manager
 from amitools.vamos.lib.dos.DosLibCtx import DosLibCtx
 from amitools.vamos.lib.lexec.ExecLibCtx import ExecLibCtx
 from amitools.vamos.lib.LibList import vamos_libs
+from amitools.vamos.dev.DevList import vamos_devs
 from amitools.vamos.loader import SegmentLoader
 from amitools.vamos.log import log_libmgr
 from amitools.vamos.schedule import SchedulerEvent, TaskState
@@ -146,8 +147,10 @@ class SetupLibManager(object):
         self.lib_mgr.add_ctx("graphics.library", self.exec_ctx)
         self.lib_mgr.add_ctx("dos.library", self.dos_ctx)
         # add all vamos libs
-        for name in vamos_libs:
-            cls = vamos_libs[name]
+        for name, cls in vamos_libs.items():
+            self.lib_mgr.add_impl_cls(name, cls)
+        # add all vamos devices
+        for name, cls in vamos_devs.items():
             self.lib_mgr.add_impl_cls(name, cls)
         # setup scheduler call back
         self.scheduler.set_event_callback(self.scheduler_event_callback)

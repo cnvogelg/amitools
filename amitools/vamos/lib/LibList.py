@@ -1,4 +1,3 @@
-from .ConsoleDevice import ConsoleDevice
 from .AslLibrary import AslLibrary
 from .DiskfontLibrary import DiskfontLibrary
 from .IFFParseLibrary import IFFParseLibrary
@@ -12,7 +11,6 @@ from .DosLibrary import DosLibrary
 from .BsdSocketLibrary import BsdSocketLibrary
 from .ExecLibrary import ExecLibrary
 from .ExpansionLibrary import ExpansionLibrary
-from amitools.vamos.dev.InputDevice import InputDevice
 from .GraphicsLibrary import GraphicsLibrary
 from .IntuitionLibrary import IntuitionLibrary
 from .LocaleLibrary import LocaleLibrary
@@ -22,14 +20,11 @@ from .MathIEEEDoubTransLibrary import MathIEEEDoubTransLibrary
 from .MathIEEESingBasLibrary import MathIEEESingBasLibrary
 from .MathIEEESingTransLibrary import MathIEEESingTransLibrary
 from .MathTransLibrary import MathTransLibrary
-from .TimerDevice import TimerDevice
-from .TrackdiskDevice import TrackdiskDevice
 from .UtilityLibrary import UtilityLibrary
 from .VamosTestLibrary import VamosTestLibrary
-from amitools.vamos.dev.VamosTestDevice import VamosTestDevice
 
+# device implementations live in the DevList (amitools.vamos.dev.DevList)
 vamos_libs = {
-    "console.device": ConsoleDevice,
     "bsdsocket.library": BsdSocketLibrary,
     "asl.library": AslLibrary,
     "diskfont.library": DiskfontLibrary,
@@ -43,7 +38,6 @@ vamos_libs = {
     "dos.library": DosLibrary,
     "exec.library": ExecLibrary,
     "expansion.library": ExpansionLibrary,
-    "input.device": InputDevice,
     "graphics.library": GraphicsLibrary,
     "intuition.library": IntuitionLibrary,
     "locale.library": LocaleLibrary,
@@ -53,9 +47,6 @@ vamos_libs = {
     "mathieeesingbas.library": MathIEEESingBasLibrary,
     "mathieeesingtrans.library": MathIEEESingTransLibrary,
     "mathtrans.library": MathTransLibrary,
-    "timer.device": TimerDevice,
-    "trackdisk.device": TrackdiskDevice,
     "utility.library": UtilityLibrary,
     "vamostest.library": VamosTestLibrary,
-    "vamostestdev.device": VamosTestDevice,
 }

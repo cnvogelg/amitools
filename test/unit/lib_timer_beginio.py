@@ -8,9 +8,9 @@ import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from amitools.vamos.lib.TimerDevice import (
+from amitools.vamos.dev import IOERR_NOCMD
+from amitools.vamos.dev.TimerDevice import (
     AMIGA_EPOCH_OFFSET,
-    IOERR_NOCMD,
     TR_ADDREQUEST,
     TR_GETSYSTIME,
     TR_SETSYSTIME,
@@ -70,7 +70,7 @@ def timer_getsystime_matches_datestamp_epoch_test(monkeypatch):
     from amitools.vamos.lib.dos.AmiTime import sys_to_ami_time
 
     monkeypatch.setattr(time, "time", lambda: HOST_TIME)
-    secs, _ = TimerDevice.get_sys_time()
+    secs, _ = TimerDevice.get_sys_time_values()
     at = sys_to_ami_time(HOST_TIME)
     assert secs == at.tday * 86400 + at.tmin * 60 + at.tick // 50
 

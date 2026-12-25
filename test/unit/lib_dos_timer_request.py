@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.TimerDevice import TimerDevice
+from amitools.vamos.dev.TimerDevice import TimerDevice
 from amitools.vamos.libmgr import LibManager
 from amitools.vamos.libstructs import DosLibraryStruct, TimeRequestStruct, TimeValStruct
 from amitools.vamos.machine import Code, REG_D0, REG_A6
@@ -157,7 +157,9 @@ def lib_dos_timer_request_main_lifecycle_test(
 
     monkeypatch.setattr(LibManager, "close_lib", close)
     monkeypatch.setattr(MemoryAlloc, "alloc_memory", allocate)
-    monkeypatch.setattr(TimerDevice, "get_sys_time", staticmethod(lambda: (123, 456)))
+    monkeypatch.setattr(
+        TimerDevice, "get_sys_time_values", staticmethod(lambda: (123, 456))
+    )
 
     def run(mode_ctx):
         ctx = mode_ctx.dos_ctx

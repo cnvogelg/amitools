@@ -8,7 +8,7 @@ from amitools.vamos.libtypes import TagList, MsgPort, Message, List, Node
 from amitools.vamos.lib.GraphicsLibrary import BFText, BFDraw, BFTemplate
 from amitools.vamos.lib.graphics_support import BitmapBlit
 from amitools.vamos.libcore.impl import LibImpl
-from amitools.vamos.lib.TimerDevice import TimerDevice
+from amitools.vamos.dev.TimerDevice import TimerDevice
 from amitools.vamos.lib.boopsi import Boopsi
 
 from amitools.vamos.lib.graphics import (
@@ -286,7 +286,7 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
         return 1
 
     def CurrentTime(self, ctx, secs_ptr, micros_ptr):
-        secs, micros = TimerDevice.get_sys_time()
+        secs, micros = TimerDevice.get_sys_time_values()
         log_intui.info(
             "CurrentTime(%08x, %08x) -> secs=%d micros=%d",
             secs_ptr,
@@ -1332,7 +1332,7 @@ class IntuitionLibrary(ClassicGadgets, LibImpl):
         )
         msg.Class.val = idcmp_flag
         # every IntuiMessage carries the time of its event
-        msg.Seconds.val, msg.Micros.val = TimerDevice.get_sys_time()
+        msg.Seconds.val, msg.Micros.val = TimerDevice.get_sys_time_values()
         msg.MouseX.val, msg.MouseY.val = mouse_x, mouse_y
         msg.Code.val = code & 0xFFFF
         msg.Qualifier.val = qualifier
