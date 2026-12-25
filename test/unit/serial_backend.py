@@ -1,5 +1,6 @@
 """Tests for the serial.device host backends and the transport spec factory."""
 
+import importlib.util
 import io
 import os
 import shutil
@@ -18,6 +19,8 @@ from amitools.vamos.dev.serial import (
     build_backends,
     make_backend,
 )
+
+HAS_PYSERIAL = importlib.util.find_spec("serial") is not None
 
 
 @pytest.fixture
@@ -111,6 +114,7 @@ def serial_backend_make_bad_spec_test(spec):
         make_backend(spec)
 
 
+@pytest.mark.skipif(HAS_PYSERIAL, reason="pyserial is installed")
 def serial_backend_make_serial_without_pyserial_test():
     with pytest.raises(BackendError) as exc:
         make_backend("serial:/dev/null")

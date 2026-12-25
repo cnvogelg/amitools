@@ -464,15 +464,22 @@ def _parse_tcp(args):
 
 
 def _make_pyserial_backend(args, cfg):
-    """build the optional pyserial backend.
+    """build the optional pyserial backend for a ``serial:PORT`` spec.
 
-    The real backend (and its ``pyserial`` dependency) is added later; without
-    it the ``serial:`` transport is reported as unavailable.
+    The import is deferred to here, so the ``pyserial`` dependency is only
+    required when a ``serial:`` unit is actually configured.  A missing
+    dependency is a startup configuration error.
     """
-    raise BackendError(
-        "the serial: backend needs the optional pyserial package "
-        "(install with: pip install 'amitools[serial]')"
-    )
+    from .pyserial import PyserialBackend, pyserial_available
+
+    if not pyserial_available():
+        raise BackendError(
+            "the serial: backend needs the optional pyserial package "
+            "(install with: pip install 'amitools[serial]')"
+        )
+    if len(args) != 1 or not args[0]:
+        raise BackendError("serial: needs a port name (serial:PORT)")
+    return PyserialBackend(args[0])
 
 
 def make_backend(spec):
