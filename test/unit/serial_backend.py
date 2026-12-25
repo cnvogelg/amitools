@@ -15,6 +15,7 @@ from amitools.vamos.dev.serial import (
     StdioBackend,
     TcpBackend,
     UdsBackend,
+    build_backends,
     make_backend,
 )
 
@@ -114,6 +115,33 @@ def serial_backend_make_serial_without_pyserial_test():
     with pytest.raises(BackendError) as exc:
         make_backend("serial:/dev/null")
     assert "pyserial" in str(exc.value)
+
+
+# --- build_backends -------------------------------------------------------
+
+
+def serial_backend_build_empty_test():
+    assert build_backends(None) == {}
+    assert build_backends([]) == {}
+
+
+def serial_backend_build_positions_test():
+    backends = build_backends(["loopback", "stdio", "tcp:1234"])
+    assert set(backends) == {0, 1, 2}
+    assert isinstance(backends[0], LoopbackBackend)
+    assert isinstance(backends[1], StdioBackend)
+    assert isinstance(backends[2], TcpBackend)
+
+
+def serial_backend_build_unit_override_test():
+    backends = build_backends(["loopback?unit=3"])
+    assert set(backends) == {3}
+    assert isinstance(backends[3], LoopbackBackend)
+
+
+def serial_backend_build_duplicate_unit_test():
+    with pytest.raises(BackendError):
+        build_backends(["loopback", "loopback?unit=0"])
 
 
 # --- loopback -------------------------------------------------------------

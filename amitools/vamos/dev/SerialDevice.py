@@ -82,12 +82,15 @@ class SerialDevice(DeviceImpl):
         self._openers = {}
         self._nsd_cmd_mem = None
         self._nsd_cmd_alloc = None
+        self._backends_open = False
         self._open_backends()
 
     def get_version(self):
         return 40
 
     def _open_backends(self):
+        if self._backends_open:
+            return
         opened = []
         try:
             for backend in self._backends.values():
@@ -97,6 +100,15 @@ class SerialDevice(DeviceImpl):
             for backend in reversed(opened):
                 backend.close()
             raise
+        self._backends_open = True
+
+    def close_backends(self):
+        """close the host backends (idempotent)"""
+        if not self._backends_open:
+            return
+        self._backends_open = False
+        for backend in self._backends.values():
+            backend.close()
 
     # --- open / close ---
 
@@ -146,8 +158,7 @@ class SerialDevice(DeviceImpl):
             self._nsd_cmd_mem = None
             self._nsd_cmd_alloc = None
         super().finish_lib(ctx)
-        for backend in self._backends.values():
-            backend.close()
+        self.close_backends()
         self._engines.clear()
         self._openers.clear()
 

@@ -512,6 +512,25 @@ def make_backend(spec):
     return backend
 
 
+def build_backends(specs):
+    """build the ``{unit: backend}`` map from a list of serial specs.
+
+    The unit number is the spec's position in the list unless the spec
+    overrides it with ``?unit=N``; a unit configured twice is an error.  The
+    backends are not opened here (the device opens them when it is built).
+    """
+    if not specs:
+        return {}
+    backends = {}
+    for index, spec in enumerate(specs):
+        backend = make_backend(spec)
+        unit = backend.unit if backend.unit is not None else index
+        if unit in backends:
+            raise BackendError("serial unit %d is configured twice" % unit)
+        backends[unit] = backend
+    return backends
+
+
 __all__ = [
     "BackendError",
     "SerialBackend",
@@ -520,4 +539,5 @@ __all__ = [
     "UdsBackend",
     "TcpBackend",
     "make_backend",
+    "build_backends",
 ]

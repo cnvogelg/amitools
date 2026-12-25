@@ -13,6 +13,7 @@ from .backend import (
     StdioBackend,
     TcpBackend,
     UdsBackend,
+    build_backends,
     make_backend,
 )
 from .unit import PENDING, SerialUnit
@@ -25,6 +26,7 @@ __all__ = [
     "UdsBackend",
     "TcpBackend",
     "make_backend",
+    "build_backends",
     "PENDING",
     "SerialUnit",
 ]

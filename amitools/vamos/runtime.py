@@ -24,6 +24,9 @@ from .mode import ModeContext, ProcArgs
 from .mode.base import run_task_list
 from .disk import DiskSession, DiskController
 from .path.spec import Spec
+from .dev.SerialDevice import SerialDevice
+from .dev.serial import BackendError as SerialBackendError
+from .dev.serial import build_backends
 
 RET_CODE_CONFIG_ERROR = 1000
 
@@ -140,6 +143,7 @@ class VamosRuntime:
         self.console_config = None
         # filled by setup()
         self.disk_session = None
+        self.serial_device = None
         self.main_profiler = None
         self.machine = None
         self.mem_map = None
@@ -337,6 +341,20 @@ class VamosRuntime:
             slm.setup()
             self.slm = slm
             self._slm_is_setup = True
+
+            # serial.device units (--serial): build and open the host backends
+            # here, so a malformed spec or an unbindable transport fails setup
+            # before any user code runs.  The device is registered only when at
+            # least one unit is configured; without --serial it is absent.
+            serial_units = mp.get_serial_dict().get("units")
+            if serial_units:
+                try:
+                    backends = build_backends(serial_units)
+                    self.serial_device = SerialDevice(backends)
+                except (SerialBackendError, OSError) as exc:
+                    log_main.error("serial setup failed: %s", exc)
+                    return False
+                slm.lib_mgr.add_impl_cls("serial.device", lambda: self.serial_device)
 
             # one command manager per run: the segment loader uses it to build a
             # stub for a Python command, so both proc mode (a directly loaded
@@ -569,6 +587,8 @@ class VamosRuntime:
             self._cleanup_step("profiler", self.main_profiler.shutdown)
         if self._slm_is_setup:
             self._cleanup_step("library manager", self.slm.cleanup)
+        if self.serial_device is not None:
+            self._cleanup_step("serial", self.serial_device.close_backends)
         self._cleanup_step("disk", self.disk_session.close)
         if self.handler_mgr is not None:
             self._cleanup_step("handler manager", self.handler_mgr.shutdown)

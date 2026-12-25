@@ -10,6 +10,7 @@ from .machine import MachineParser
 from .proc import ProcessParser
 from .profile import ProfileParser
 from .schedule import ScheduleParser
+from .serial import SerialParser
 from .display import DisplayParser
 from .runtime import VamosRuntimeParser
 from .server import ServerParser, VamosServerParser
@@ -30,6 +31,7 @@ __all__ = [
     "ProcessParser",
     "ProfileParser",
     "ScheduleParser",
+    "SerialParser",
     "ServerParser",
     "TraceParser",
     "VamosClientParser",

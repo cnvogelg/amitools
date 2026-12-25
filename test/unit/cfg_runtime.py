@@ -22,6 +22,7 @@ def cfg_runtime_defaults_test():
     assert rp.get_schedule_dict() is not None
     assert rp.get_display_dict() is not None
     assert rp.get_console_dict() is not None
+    assert rp.get_serial_dict() == {"units": None}
     assert rp.get_command_dict() is not None
     assert "logging" in rp.get_log_dict()
 

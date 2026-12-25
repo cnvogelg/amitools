@@ -26,6 +26,7 @@ from .path import PathParser
 from .proc import ProcessParser
 from .profile import ProfileParser
 from .schedule import ScheduleParser
+from .serial import SerialParser
 from .trace import TraceParser
 
 
@@ -79,6 +80,9 @@ class VamosRuntimeParser(MainParser):
         # console
         self.console = ConsoleParser()
         self.add_parser(self.console)
+        # serial.device
+        self.serial = SerialParser()
+        self.add_parser(self.serial)
         # python commands
         self.command = CommandParser()
         self.add_parser(self.command)
@@ -118,6 +122,9 @@ class VamosRuntimeParser(MainParser):
 
     def get_console_dict(self):
         return self.console.get_cfg_dict()
+
+    def get_serial_dict(self):
+        return self.serial.get_cfg_dict()
 
     def get_command_dict(self):
         return self.command.get_cfg_dict()
