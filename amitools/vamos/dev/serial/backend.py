@@ -113,6 +113,9 @@ class LoopbackBackend(SerialBackend):
     def is_readable(self):
         return bool(self._buf)
 
+    def flush_input(self):
+        self._buf.clear()
+
 
 # --- host stdio -----------------------------------------------------------
 
