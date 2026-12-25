@@ -36,6 +36,7 @@ log_intuition = logging.getLogger("intuition")
 log_intui = log_intuition
 log_gfx = logging.getLogger("graphics")
 log_timer = logging.getLogger("timer")
+log_device = logging.getLogger("device")
 
 log_proc = logging.getLogger("proc")
 log_prof = logging.getLogger("prof")
@@ -75,6 +76,7 @@ loggers = [
     log_intuition,
     log_gfx,
     log_timer,
+    log_device,
 ]
 
 preset = {log_prof: logging.INFO}
