@@ -13,14 +13,20 @@ trackdisk/SCSI commands onto the lowercase handlers.
 
 from amitools.vamos.libstructs import IORequestStruct, SCSICmdStruct
 
-from .base import DeviceImpl
+from .base import (
+    CMD_CLEAR,
+    CMD_READ,
+    CMD_UPDATE,
+    CMD_WRITE,
+    IOERR_ABORTED,
+    IOERR_BADADDRESS,
+    IOERR_BADLENGTH,
+    IOERR_NOCMD,
+    IOERR_OPENFAIL,
+    IOF_QUICK,
+    DeviceImpl,
+)
 
-IOF_QUICK = 0x01
-
-CMD_READ = 2
-CMD_WRITE = 3
-CMD_UPDATE = 4
-CMD_CLEAR = 5
 TD_SEEK = 10
 TD_FORMAT = 11
 TD_CHANGENUM = 13
@@ -43,11 +49,6 @@ NSCMD_TD_SEEK64 = 0xC002
 NSCMD_TD_FORMAT64 = 0xC003
 NSDEVTYPE_TRACKDISK = 5
 
-IOERR_OPENFAIL = -1
-IOERR_ABORTED = -2
-IOERR_NOCMD = -3
-IOERR_BADLENGTH = -4
-IOERR_BADADDRESS = -5
 TDERR_NOT_SPECIFIED = 20
 TDERR_WRITE_PROT = 28
 TDERR_NO_MEM = 31

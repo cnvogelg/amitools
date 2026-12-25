@@ -11,13 +11,11 @@ from amitools.vamos.console.device import (
     CMD_READ,
     CMD_WRITE,
     CONU_LIBRARY_ADDR,
-    IOERR_ABORTED,
-    IOERR_OPENFAIL,
-    IOF_QUICK,
     KEYMAP_SIZE,
     ConsoleUnit,
     ConsoleUnitConfig,
 )
+from amitools.vamos.dev import IOERR_ABORTED, IOERR_OPENFAIL, IOF_QUICK
 from amitools.vamos.dev.ConsoleDevice import ConsoleDevice
 from amitools.vamos.libstructs import IORequestStruct
 from amitools.vamos.machine import Code, REG_A0, REG_A1, REG_A2, REG_A6, REG_D0, REG_D1

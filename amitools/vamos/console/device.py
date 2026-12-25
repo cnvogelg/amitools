@@ -36,6 +36,15 @@ sequences). The charset translation follows the encoding the backend reports:
 ``None`` (a raw door or a byte stream) means pass the bytes through.
 """
 
+from amitools.vamos.dev.base import (
+    CMD_CLEAR,
+    CMD_NONSTD,
+    CMD_READ,
+    CMD_WRITE,
+    IOERR_BADADDRESS,
+    IOERR_BADLENGTH,
+    IOERR_NOCMD,
+)
 from amitools.vamos.libstructs import UnitStruct
 
 from . import keymap as _keymap
@@ -62,25 +71,12 @@ CONU_LIBRARY_ADDR = 0xFFFFFFFF
 CONFLAG_DEFAULT = 0
 CONFLAG_NODRAW_ON_NEWSIZE = 1
 
-# exec/io.h standard device commands
-CMD_READ = 2
-CMD_WRITE = 3
-CMD_CLEAR = 5
-CMD_NONSTD = 9
-
-# console.device private commands (devices/console.h)
+# console.device private commands (devices/console.h); the CMD_* and IOERR_*
+# constants come from the shared dev/base.py (exec/io.h + exec/errors.h)
 CD_ASKKEYMAP = CMD_NONSTD + 0
 CD_SETKEYMAP = CMD_NONSTD + 1
 CD_ASKDEFAULTKEYMAP = CMD_NONSTD + 2
 CD_SETDEFAULTKEYMAP = CMD_NONSTD + 3
-
-# exec/io.h flags and exec/errors.h errors
-IOF_QUICK = 0x01
-IOERR_OPENFAIL = -1
-IOERR_ABORTED = -2
-IOERR_NOCMD = -3
-IOERR_BADLENGTH = -4
-IOERR_BADADDRESS = -5
 
 # sizeof(struct KeyMap), the buffer the CD_*KEYMAP commands copy
 KEYMAP_SIZE = _keymap.KEYMAP_SIZE

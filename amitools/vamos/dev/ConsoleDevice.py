@@ -29,7 +29,6 @@ from amitools.vamos.console.device import (
     CMD_WRITE,
     CONU_LIBRARY,
     CONU_LIBRARY_ADDR,
-    IOERR_OPENFAIL,
     ConsoleDevice as _ConsoleDevice,
     ConsoleUnit,
     ConsoleUnitConfig,
@@ -38,7 +37,7 @@ from amitools.vamos.console.device import (
 )
 from amitools.vamos.libstructs import IORequestStruct
 
-from .base import DeviceImpl
+from .base import IOERR_OPENFAIL, DeviceImpl
 
 
 def _make_unit_from_config(
