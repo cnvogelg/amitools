@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
+from amitools.vamos.lib.graphics_library import GraphicsLibrary
 from amitools.vamos.lib.graphics import RastPortStruct
 from amitools.vamos.machine import Machine
 from amitools.vamos.machine.regs import REG_A0, REG_A1, REG_D0, REG_D1

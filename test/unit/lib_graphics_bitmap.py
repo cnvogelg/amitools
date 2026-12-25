@@ -10,7 +10,7 @@ from amitools.vamos.lib.fonts.convert_topaz import convert
 from amitools.vamos.lib.graphics import BitMapStruct, RastPortStruct
 from amitools.vamos.lib.graphics_font import load_topaz_font
 from amitools.vamos.lib.graphics_surface import RasterSurface
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary, RPBatch
+from amitools.vamos.lib.graphics_library import GraphicsLibrary, RPBatch
 from amitools.vamos.lib.intuition import TextFontStruct
 from amitools.vamos.machine import (
     REG_A0,

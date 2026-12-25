@@ -1,4 +1,4 @@
-from amitools.vamos.lib.dos.CommandLine import CommandLine
+from amitools.vamos.lib.dos.command_line import CommandLine
 
 
 def dos_cmdline_cmd_test():

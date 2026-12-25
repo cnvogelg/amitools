@@ -27,7 +27,7 @@ from amitools.vamos.handler import (
 )
 from amitools.vamos.handler.dospkt import DP64_INIT, PacketTimeout, packet_factory
 from amitools.vamos.lib.dos.action import DosAction
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.libstructs import (
     DosPacketStruct,
     FileHandleStruct,

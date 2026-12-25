@@ -6,8 +6,8 @@ from unittest.mock import Mock
 import pytest
 
 from amitools.vamos.label import LabelManager
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
-from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
+from amitools.vamos.lib.graphics_library import GraphicsLibrary
+from amitools.vamos.lib.intuition_library import IntuitionLibrary
 from amitools.vamos.lib.graphics import RastPortStruct, TextAttrStruct
 from amitools.vamos.lib.intuition import TextFontStruct
 from amitools.vamos.lib.graphics_font import FontStrike
@@ -58,7 +58,7 @@ class Context:
         # These tests inject SDL lifetime failures; bundled bitmap fonts are
         # covered separately by the native and guest-font tests.
         monkeypatch.setattr(
-            "amitools.vamos.lib.GraphicsLibrary.load_topaz_font", lambda: None
+            "amitools.vamos.lib.graphics_library.load_topaz_font", lambda: None
         )
         monkeypatch.setattr(
             "amitools.vamos.display.sdl_font.read_font_strike",
@@ -375,7 +375,7 @@ def intuition_close_screen_rejects_live_windows_test(ctx):
 
 
 def graphics_queued_text_keeps_closed_host_font_alive_test(ctx):
-    from amitools.vamos.lib.GraphicsLibrary import RPBatch
+    from amitools.vamos.lib.graphics_library import RPBatch
     from amitools.vamos.lib.graphics import RastPortStruct
 
     attr = ctx.attribute("custom.ttf", 10)

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.vamos.display import DisplayConfig, create_display
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary, RPBatch
+from amitools.vamos.lib.graphics_library import GraphicsLibrary, RPBatch
 from amitools.vamos.lib.graphics import RastPortStruct
 from amitools.vamos.lib.intuition import TextFontStruct
 from amitools.vamos.machine import REG_A0, REG_A1, REG_D0
@@ -142,7 +142,7 @@ def graphics_text_word_position_wrap_test(ctx):
 
 
 def intuition_print_itext_count_and_state_test(ctx):
-    from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
+    from amitools.vamos.lib.intuition_library import IntuitionLibrary
     from amitools.vamos.lib.intuition import IntuiTextStruct
     from amitools.vamos.machine import REG_D1
 

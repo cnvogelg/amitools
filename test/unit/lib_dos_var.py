@@ -10,20 +10,20 @@ list relinking can be asserted.
 
 from types import SimpleNamespace
 
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_BAD_NUMBER,
     ERROR_OBJECT_NOT_FOUND,
 )
-from amitools.vamos.lib.dos.Var import (
+from amitools.vamos.lib.dos.var import (
     GVF_BINARY_VAR,
     GVF_GLOBAL_ONLY,
     GVF_LOCAL_ONLY,
     copy_local_vars,
     free_local_vars,
 )
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import LocalVarStruct, MinListStruct, NodeStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.mem import MemoryAlloc

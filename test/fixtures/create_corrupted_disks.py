@@ -9,9 +9,9 @@ that can be used to test fsck repair capabilities.
 import struct
 from pathlib import Path
 
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
 
 
 def create_base_disk(path: str, name: str = "TestDisk", with_content: bool = True):

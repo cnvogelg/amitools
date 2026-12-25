@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from amitools.vamos.lib.dos.FileHandle import FileHandle
+from amitools.vamos.lib.dos.file_handle import FileHandle
 
 
 @pytest.mark.parametrize("buffering", [-1, 0])

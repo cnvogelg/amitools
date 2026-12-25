@@ -2,13 +2,13 @@ import os
 
 import pytest
 
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSError import FSError, INVALID_COMMENT
-from amitools.fs.FSString import FSString
-from amitools.fs.Imager import Imager
-from amitools.fs.Repacker import Repacker
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-import amitools.fs.DosType as DosType
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_error import FSError, INVALID_COMMENT
+from amitools.fs.fs_string import FSString
+from amitools.fs.imager import Imager
+from amitools.fs.repacker import Repacker
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+import amitools.fs.dostype as DosType
 from amitools.tools.xdftool import main as xdftool_main
 
 DOS_TYPES = [DosType.DOS0 + n for n in range(8)]

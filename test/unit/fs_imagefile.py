@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from amitools.fs.blkdev import ImageFile as imagefile_module
-from amitools.fs.blkdev.ImageFile import ImageFile
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
+from amitools.fs.blkdev import image_file as imagefile_module
+from amitools.fs.blkdev.image_file import ImageFile
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
 from amitools.vamos.disk import HostFileLock
 
 

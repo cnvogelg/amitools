@@ -12,8 +12,8 @@ from types import SimpleNamespace
 from native_task import TaskHandler
 
 from amitools.vamos.handler.native import NativeHandler, NativeHandlerManager
-from amitools.vamos.lib.dos.DeviceProc import device_proc
-from amitools.vamos.lib.dos.DosList import DosList
+from amitools.vamos.lib.dos.device_proc import device_proc
+from amitools.vamos.lib.dos.dos_list import DosList
 from amitools.vamos.libmgr import SetupLibManager
 from amitools.vamos.libstructs import DevProcStruct
 from amitools.vamos.machine import Machine, MemoryMap, Runtime

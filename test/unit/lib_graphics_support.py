@@ -5,9 +5,9 @@ import pytest
 
 from amitools.fd import read_lib_fd
 from amitools.vamos.lib.graphics import BitMapStruct, LayerStruct, RastPortStruct
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
+from amitools.vamos.lib.graphics_library import GraphicsLibrary
 from amitools.vamos.lib.intuition import TextFontStruct
-from amitools.vamos.lib.LayersLibrary import LayersLibrary
+from amitools.vamos.lib.layers_library import LayersLibrary
 from amitools.vamos.libcore.impl import LibImplScanner
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.mem import MemoryAlloc

@@ -1,18 +1,18 @@
 import io
 
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.dos.DosFileOpener import DosFileOpener
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.dos.dos_file_opener import DosFileOpener
 from amitools.vamos.loader import SegmentLoader
 from amitools.vamos.machine.regs import REG_D1
 from helper import HostFileOpener
-from amitools.binfmt.hunk.Hunk import (
+from amitools.binfmt.hunk.hunk import (
     HUNK_BREAK,
     HUNK_CODE,
     HUNK_END,
     HUNK_HEADER,
     HUNK_OVERLAY,
 )
-from amitools.binfmt.hunk.HunkBlockFile import (
+from amitools.binfmt.hunk.hunk_block_file import (
     HunkBreakBlock,
     HunkBlockFile,
     HunkEndBlock,
@@ -20,9 +20,9 @@ from amitools.binfmt.hunk.HunkBlockFile import (
     HunkOverlayBlock,
     HunkSegmentBlock,
 )
-from amitools.binfmt.hunk.HunkLoadSegFile import HunkLoadSegFile
-from amitools.binfmt.hunk.HunkReader import HunkReader
-from amitools.binfmt.hunk.HunkShow import HunkShow
+from amitools.binfmt.hunk.hunk_load_seg_file import HunkLoadSegFile
+from amitools.binfmt.hunk.hunk_reader import HunkReader
+from amitools.binfmt.hunk.hunk_show import HunkShow
 
 
 def make_overlay_file(standard_manager=True):

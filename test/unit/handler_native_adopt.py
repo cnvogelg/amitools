@@ -13,13 +13,13 @@ import os
 
 from native_task import TaskHandler
 
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.rdb.RDisk import RDisk
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.rdb.rdisk import RDisk
 from amitools.vamos.disk import DiskSession
 from amitools.vamos.handler.native import NativeHandler, NativeHandlerManager
-from amitools.vamos.lib.dos.DosList import DosList
+from amitools.vamos.lib.dos.dos_list import DosList
 from amitools.vamos.libmgr import SetupLibManager
 from amitools.vamos.machine import Machine, MemoryMap, Runtime
 from amitools.vamos.machine.mock import MockMemory

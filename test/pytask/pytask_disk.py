@@ -1,17 +1,17 @@
-import amitools.fs.DosType as DosType
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.block.BootBlock import BootBlock
-from amitools.fs.rdb.RDisk import RDisk
-from amitools.vamos.dev.ScsiDevice import (
+import amitools.fs.dostype as DosType
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.block.boot_block import BootBlock
+from amitools.fs.rdb.rdisk import RDisk
+from amitools.vamos.dev.scsi_device import (
     CMD_READ,
     CMD_WRITE,
     TDERR_BAD_UNIT_NUM,
     TDERR_WRITE_PROT,
 )
-from amitools.vamos.lib.dos.Error import DOSFALSE, DOSTRUE
+from amitools.vamos.lib.dos.error import DOSFALSE, DOSTRUE
 from amitools.vamos.libstructs import (
     DevProcStruct,
     DosEnvecStruct,
@@ -321,7 +321,7 @@ def pytask_floppy_rw_allows_writes_test(vamos_task, tmp_path):
     assert exit_codes == [0]
 
     # the write actually modified the host image
-    from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+    from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
 
     adf = ADFBlockDevice(str(adf_path))
     adf.open()

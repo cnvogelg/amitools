@@ -1,7 +1,7 @@
 import os
 import struct
 
-from amitools.binfmt.Relocate import Relocate
+from amitools.binfmt.relocate import Relocate
 from .kickrom import KickRomAccess
 
 

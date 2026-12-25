@@ -8,9 +8,9 @@ import argparse
 import os.path
 import time
 
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.validate.Validator import Validator
-from amitools.fs.validate.Progress import Progress
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.validate.validator import Validator
+from amitools.fs.validate.progress import Progress
 
 # ----- logging -----
 

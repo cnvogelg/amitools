@@ -9,7 +9,7 @@ from amitools.vamos.handler import (
     MODE_OLDFILE,
     MODE_READWRITE,
 )
-from amitools.vamos.lib.dos.FileManager import FileManager
+from amitools.vamos.lib.dos.file_manager import FileManager
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc
 

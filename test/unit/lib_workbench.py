@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from amitools.fd import read_lib_fd
-from amitools.vamos.lib.WorkbenchLibrary import WorkbenchLibrary
+from amitools.vamos.lib.workbench_library import WorkbenchLibrary
 from amitools.vamos.libcore import LibImplScanner, LibImplFuncTag
 
 

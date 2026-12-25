@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
 from amitools.vamos.handler import (
     MODE_NEWFILE,
     AdfsHandler,
@@ -22,7 +22,7 @@ from amitools.vamos.handler import (
 )
 from amitools.vamos.console.backend import BackendError
 from amitools.vamos.console.device import ConsoleUnitConfig
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc
 from amitools.vamos.path import PathManager, VamosPathManager

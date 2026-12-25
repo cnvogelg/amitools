@@ -14,7 +14,7 @@ from amitools.vamos.handler import (
     HandlerFileInfo,
     HostFileSysHandler,
 )
-from amitools.vamos.lib.dos.Process import ProcessBase
+from amitools.vamos.lib.dos.process import ProcessBase
 
 
 class FakeSegLoader:

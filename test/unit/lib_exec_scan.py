@@ -8,7 +8,7 @@ left unimplemented are the private ``execPrivate*`` slots.
 """
 
 from amitools.fd import read_lib_fd
-from amitools.vamos.lib.ExecLibrary import ExecLibrary
+from amitools.vamos.lib.exec_library import ExecLibrary
 from amitools.vamos.libcore.impl import LibImplScanner
 
 # Stage 2: every public LVO is implemented (82 Stage 1 + 40 Stage 2).

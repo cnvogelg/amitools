@@ -18,7 +18,7 @@ from amitools.vamos.handler import (
     HandlerFileInfo,
     HostFileSysHandler,
 )
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_BAD_NUMBER,
@@ -29,15 +29,15 @@ from amitools.vamos.lib.dos.Error import (
     ERROR_OBJECT_NOT_FOUND,
     ERROR_OBJECT_WRONG_TYPE,
 )
-from amitools.vamos.lib.dos.FileManager import FileManager
-from amitools.vamos.lib.dos.Lock import (
+from amitools.vamos.lib.dos.file_manager import FileManager
+from amitools.vamos.lib.dos.lock import (
     LOCK_DIFFERENT,
     LOCK_SAME,
     LOCK_SAME_VOLUME,
     Lock,
 )
-from amitools.vamos.lib.dos.LockManager import LockManager
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos.lock_manager import LockManager
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import (
     ExAllControlStruct,
     ExAllDataStruct,

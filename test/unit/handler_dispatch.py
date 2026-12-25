@@ -21,7 +21,7 @@ from amitools.vamos.handler import (
     default_registry,
 )
 from amitools.vamos.lib.dos.action import DosAction
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.libstructs import DosPacketStruct, InfoDataStruct, MessageStruct
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc

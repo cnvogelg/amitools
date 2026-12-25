@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import CLIStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.mem import MemoryAlloc

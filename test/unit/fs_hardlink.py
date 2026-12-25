@@ -10,22 +10,22 @@ import struct
 
 import pytest
 
-from amitools.fs import DosType
-from amitools.fs.ADFSHardLink import ADFSHardLink
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSError import (
+from amitools.fs import dostype
+from amitools.fs.adfs_hard_link import ADFSHardLink
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_error import (
     DELETE_NOT_ALLOWED,
     LINK_NOT_ALLOWED,
     NAME_ALREADY_EXISTS,
     FSError,
 )
-from amitools.fs.FSString import FSString
-from amitools.fs.MetaInfo import MetaInfo
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-from amitools.fs.block.Block import Block
+from amitools.fs.fs_string import FSString
+from amitools.fs.meta_info import MetaInfo
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+from amitools.fs.block.block import Block
 
 
-def make_volume(tmp_path, dos_type=DosType.DOS0):
+def make_volume(tmp_path, dos_type=dostype.DOS0):
     blkdev = ADFBlockDevice(str(tmp_path / "v.adf"))
     blkdev.create()
     volume = ADFSVolume(blkdev)
@@ -54,7 +54,7 @@ def entries(volume):
 
 
 @pytest.mark.parametrize(
-    "dos_type", [DosType.DOS0, DosType.DOS5, DosType.DOS6], ids=["DOS0", "DOS5", "DOS6"]
+    "dos_type", [dostype.DOS0, dostype.DOS5, dostype.DOS6], ids=["DOS0", "DOS5", "DOS6"]
 )
 def create_read_reopen_test(tmp_path, dos_type):
     volume, blkdev = make_volume(tmp_path, dos_type)

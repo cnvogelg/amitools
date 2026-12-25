@@ -5,7 +5,7 @@ from amitools.vamos.libstructs import (
     DosListVolumeStruct,
     FileSysStartupMsgStruct,
 )
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_DEVICE_NOT_MOUNTED,

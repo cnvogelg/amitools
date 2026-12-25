@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from amitools.vamos.astructs import CSTR, LONG
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     DOSTRUE_S,
@@ -11,7 +11,7 @@ from amitools.vamos.lib.dos.Error import (
     ERROR_OBJECT_WRONG_TYPE,
     ERROR_REQUIRED_ARG_MISSING,
 )
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import DosInfoStruct, SegmentStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_A1, REG_D1

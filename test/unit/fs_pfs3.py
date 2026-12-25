@@ -14,9 +14,9 @@ import struct
 
 import pytest
 
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.fsck.FsckResult import Severity
-from amitools.fs.FSError import (
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.fsck.fsck_result import Severity
+from amitools.fs.fs_error import (
     DELETE_NOT_ALLOWED,
     FILE_NOT_FOUND,
     FSError,
@@ -29,15 +29,15 @@ from amitools.fs.FSError import (
     UNSUPPORTED_OPERATION,
     VOLUME_READ_ONLY,
 )
-from amitools.fs.FSString import FSString
-from amitools.fs.Imager import Imager
-from amitools.fs.MetaDB import MetaDB
-from amitools.fs.MetaInfo import MetaInfo
-from amitools.fs.RootMetaInfo import RootMetaInfo
-from amitools.fs.TimeStamp import TimeStamp
-from amitools.fs.VolumeFactory import create_volume, open_volume
+from amitools.fs.fs_string import FSString
+from amitools.fs.imager import Imager
+from amitools.fs.meta_db import MetaDB
+from amitools.fs.meta_info import MetaInfo
+from amitools.fs.root_meta_info import RootMetaInfo
+from amitools.fs.timestamp import TimeStamp
+from amitools.fs.volume_factory import create_volume, open_volume
 from amitools.fs.pfs3 import is_pfs3_blkdev
-from amitools.fs.pfs3.Const import (
+from amitools.fs.pfs3.const import (
     ANODE_EMPTY_BLOCKNR,
     ANODE_ROOTDIR,
     ID_PFS1,
@@ -54,10 +54,10 @@ from amitools.fs.pfs3.Const import (
     ST_SOFTLINK,
     ST_USERDIR,
 )
-from amitools.fs.pfs3.DirEntry import DirEntry, entry_base_size, name_upper
-from amitools.fs.pfs3.Disk import PFS3Disk
-from amitools.fs.pfs3.PFS3Volume import PFS3Volume
-import amitools.fs.DosType as DosType
+from amitools.fs.pfs3.dir_entry import DirEntry, entry_base_size, name_upper
+from amitools.fs.pfs3.disk import PFS3Disk
+from amitools.fs.pfs3.pfs3_volume import PFS3Volume
+import amitools.fs.dostype as DosType
 from amitools.tools.rdbtool import main as rdbtool_main
 from amitools.tools.xdftool import main as xdftool_main
 

@@ -1,6 +1,6 @@
 import pytest
 from amitools.fd import read_lib_fd
-from amitools.vamos.lib.VamosTestLibrary import VamosTestLibrary
+from amitools.vamos.lib.vamos_test_library import VamosTestLibrary
 from amitools.vamos.libcore import (
     LibImplScanner,
     LibImplFuncArg,

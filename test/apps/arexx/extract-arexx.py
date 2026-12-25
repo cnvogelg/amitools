@@ -26,9 +26,9 @@ REPO = os.path.abspath(os.path.join(HERE, os.pardir, os.pardir, os.pardir))
 sys.path.insert(1, REPO)
 
 BlkDevFactory = importlib.import_module(
-    "amitools.fs.blkdev.BlkDevFactory"
+    "amitools.fs.blkdev.blkdev_factory"
 ).BlkDevFactory
-ADFSVolume = importlib.import_module("amitools.fs.ADFSVolume").ADFSVolume
+ADFSVolume = importlib.import_module("amitools.fs.adfs_volume").ADFSVolume
 
 # ---------------------------------------------------------------------------
 # the known ARexx files: relative output path, source file name, version,

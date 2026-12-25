@@ -2,9 +2,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from amitools.vamos.lib.GadToolsLibrary import GadToolsLibrary
+from amitools.vamos.lib.gadtools_library import GadToolsLibrary
 from amitools.vamos.lib.graphics import BitMapStruct, RastPortStruct
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
+from amitools.vamos.lib.graphics_library import GraphicsLibrary
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc
 

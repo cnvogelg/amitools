@@ -175,7 +175,7 @@ def exec_alloc_mem_hiram_test():
 
 
 def exec_max_loc_mem_hiram_test():
-    from amitools.vamos.lib.lexec.ExecLibCtx import ExecLibCtx
+    from amitools.vamos.lib.lexec.exec_lib_ctx import ExecLibCtx
     from amitools.vamos.machine import Machine
     from amitools.vamos.mem import MemoryAlloc
 
@@ -191,7 +191,7 @@ def exec_max_loc_mem_hiram_test():
 
 
 def exec_max_loc_mem_low_only_test():
-    from amitools.vamos.lib.lexec.ExecLibCtx import ExecLibCtx
+    from amitools.vamos.lib.lexec.exec_lib_ctx import ExecLibCtx
     from amitools.vamos.machine import Machine
     from amitools.vamos.mem import MemoryAlloc
 

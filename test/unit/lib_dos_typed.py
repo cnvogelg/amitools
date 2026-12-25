@@ -15,7 +15,7 @@ import ast
 import inspect
 
 from amitools.fd import read_lib_fd
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libcore.impl import LibImplScanner
 
 # fd functions whose DosLibrary method is still on the manual ``(self, ctx)``

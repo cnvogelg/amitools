@@ -16,7 +16,7 @@ from amitools.vamos.console.device import (
     ConsoleUnitConfig,
 )
 from amitools.vamos.dev import IOERR_ABORTED, IOERR_OPENFAIL, IOF_QUICK
-from amitools.vamos.dev.ConsoleDevice import ConsoleDevice
+from amitools.vamos.dev.console_device import ConsoleDevice
 from amitools.vamos.libstructs import IORequestStruct
 from amitools.vamos.machine import Code, REG_A0, REG_A1, REG_A2, REG_A6, REG_D0, REG_D1
 from amitools.vamos.machine.mock import MockMemory
@@ -305,7 +305,7 @@ def console_device_adapter_input_handler_test():
 def console_device_adapter_shared_config_test(monkeypatch):
     # console.device reads the shared ConsoleUnitConfig off the ctx and builds
     # its unit honoring it (backend selector, buffer mode, break signals)
-    import amitools.vamos.dev.ConsoleDevice as cd_mod
+    import amitools.vamos.dev.console_device as cd_mod
 
     seen = {}
 
@@ -343,7 +343,7 @@ def console_device_adapter_shared_geometry_test(monkeypatch):
     # console.device reads the shared window geometry and report queue off the
     # ctx and hands them to its unit, so a window status request made through
     # the device is answered on the same read stream as the CONSOLE: handler
-    import amitools.vamos.dev.ConsoleDevice as cd_mod
+    import amitools.vamos.dev.console_device as cd_mod
     from amitools.vamos.console.geometry import ConsoleGeometry, ReplyQueue
 
     monkeypatch.setattr(
@@ -375,7 +375,7 @@ def console_device_adapter_shared_geometry_test(monkeypatch):
 def console_device_adapter_no_config_defaults_test(monkeypatch):
     # without a shared config on the ctx the auto backend and the defaults are
     # used (the standalone/embedder path)
-    import amitools.vamos.dev.ConsoleDevice as cd_mod
+    import amitools.vamos.dev.console_device as cd_mod
 
     seen = {}
 

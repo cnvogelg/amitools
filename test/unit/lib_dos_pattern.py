@@ -10,14 +10,14 @@ end without a file system.
 
 from types import SimpleNamespace
 
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     ERROR_BAD_TEMPLATE,
     ERROR_NO_MORE_ENTRIES,
     ERROR_OBJECT_NOT_FOUND,
     NO_ERROR,
 )
-from amitools.vamos.lib.dos.PatternMatch import pattern_parse
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos.pattern_match import pattern_parse
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import AnchorPathStruct
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc

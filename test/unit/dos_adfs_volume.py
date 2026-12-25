@@ -13,15 +13,15 @@ and on a PFS3 hardfile.
 
 import pytest
 
-from amitools.fs import DosType
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.VolumeFactory import create_volume, open_volume
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
+from amitools.fs import dostype
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.volume_factory import create_volume, open_volume
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
 from amitools.vamos.astructs import CSTR, LONG
 from amitools.vamos.handler import MODE_NEWFILE, AdfsHandler
-from amitools.vamos.lib.dos.Error import DOSTRUE
+from amitools.vamos.lib.dos.error import DOSTRUE
 from amitools.vamos.libstructs import FileInfoBlockStruct
 from amitools.vamos.machine.regs import REG_D1, REG_D2, REG_D3, REG_D4, REG_D5
 from amitools.vamos.main import main
@@ -37,7 +37,7 @@ def make_image(path, name="work"):
     blkdev = ADFBlockDevice(str(path))
     blkdev.create()
     volume = ADFSVolume(blkdev)
-    volume.create(FSString(name), dos_type=DosType.DOS0)
+    volume.create(FSString(name), dos_type=dostype.DOS0)
     volume.write_file(DATA, FSString("hello.txt"))
     volume.close()
     blkdev.close()
@@ -47,7 +47,7 @@ def make_image(path, name="work"):
 def make_pfs3_image(path, name="work"):
     """create a small PFS3 hardfile with one file and return its path"""
     blkdev = BlkDevFactory().create(str(path), options={"size": "2M"})
-    volume = create_volume(blkdev, FSString(name), dos_type=DosType.PFS3)
+    volume = create_volume(blkdev, FSString(name), dos_type=dostype.PFS3)
     volume.write_file(DATA, FSString("hello.txt"))
     volume.close()
     blkdev.close()

@@ -3,10 +3,10 @@
 
 import sys
 import os.path
-import amitools.util.KeyValue as KeyValue
-import amitools.util.ByteSize as ByteSize
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
+import amitools.util.key_value as KeyValue
+import amitools.util.byte_size as ByteSize
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
 
 
 def main(args=None):

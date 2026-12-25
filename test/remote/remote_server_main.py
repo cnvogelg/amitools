@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.vamos.cfg import VamosServerParser
-from amitools.vamos.lib.dos.Process import SHELL_SEG_DEFAULT
+from amitools.vamos.lib.dos.process import SHELL_SEG_DEFAULT
 from amitools.vamos.remote import protocol
 from amitools.vamos.remote.server import main as server_main
 from amitools.vamos.remote.server.console import null_backend_factory

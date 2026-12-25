@@ -131,7 +131,7 @@ def used_blocks_test(tmp_path):
 
 def bad_block_size_test(tmp_path):
     path = build_iso(str(tmp_path / "disc.iso"), [iso_file("F", b"x")])
-    from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
+    from amitools.fs.blkdev.raw_block_device import RawBlockDevice
 
     blkdev = RawBlockDevice(path, read_only=True, block_bytes=512)
     blkdev.open()
@@ -141,7 +141,7 @@ def bad_block_size_test(tmp_path):
 
 
 def not_an_iso_test(tmp_path):
-    from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
+    from amitools.fs.blkdev.raw_block_device import RawBlockDevice
 
     path = str(tmp_path / "empty.iso")
     with open(path, "wb") as fh:

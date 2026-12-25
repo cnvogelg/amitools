@@ -22,11 +22,11 @@ REPO = os.path.abspath(os.path.join(HERE, os.pardir, os.pardir))
 sys.path.insert(1, REPO)
 
 BlkDevFactory = importlib.import_module(
-    "amitools.fs.blkdev.BlkDevFactory"
+    "amitools.fs.blkdev.blkdev_factory"
 ).BlkDevFactory
-ADFSVolume = importlib.import_module("amitools.fs.ADFSVolume").ADFSVolume
+ADFSVolume = importlib.import_module("amitools.fs.adfs_volume").ADFSVolume
 RomSplitter = importlib.import_module("amitools.rom.romsplitter").RomSplitter
-BinFmtHunk = importlib.import_module("amitools.binfmt.hunk.BinFmtHunk").BinFmtHunk
+BinFmtHunk = importlib.import_module("amitools.binfmt.hunk.bin_fmt_hunk").BinFmtHunk
 
 # ---------------------------------------------------------------------------
 # the known Shell-Seg files: name, SHA-1, kind, AmigaOS release, where it lives

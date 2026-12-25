@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.dos.FileHandle import FileHandle
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.dos.file_handle import FileHandle
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_D1, REG_D2, REG_D3, REG_D4
 from amitools.vamos.mem import MemoryAlloc

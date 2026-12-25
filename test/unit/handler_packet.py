@@ -19,7 +19,7 @@ from amitools.vamos.handler import (
     PacketHandler,
 )
 from amitools.vamos.handler.packet import EXCLUSIVE_LOCK, SHARED_LOCK
-from amitools.vamos.lib.dos.AmiTime import AmiTime, ami_to_sys_time
+from amitools.vamos.lib.dos.ami_time import AmiTime, ami_to_sys_time
 from amitools.vamos.lib.dos.action import DosAction
 from amitools.vamos.libstructs import (
     DateStampStruct,
@@ -442,7 +442,7 @@ def handler_packet_interactive_mode_test(rec):
 
 
 def handler_packet_filehandle_missing_obj_test():
-    from amitools.vamos.lib.dos.FileHandle import FileHandle
+    from amitools.vamos.lib.dos.file_handle import FileHandle
 
     fh = PacketFile(0x11, "f")
     dos_fh = FileHandle(fh.fobj, "f", "f", handler=PacketFile, handler_file=fh)

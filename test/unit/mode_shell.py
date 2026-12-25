@@ -9,7 +9,7 @@ line.  ``-X``/``--shell-exit`` implies ``-x``, so it selects the mode as well.
 
 from types import SimpleNamespace
 
-from amitools.vamos.lib.dos.Process import SHELL_FROM_DEFAULT
+from amitools.vamos.lib.dos.process import SHELL_FROM_DEFAULT
 from amitools.vamos.mode.proc import ProcMode
 from amitools.vamos.mode.setup import ModeSetup
 from amitools.vamos.mode.shell import SHELL_SEG_DEFAULT, ShellMode

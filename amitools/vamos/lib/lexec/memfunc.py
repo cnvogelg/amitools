@@ -11,7 +11,7 @@ from amitools.vamos.libtypes import Node
 from amitools.vamos.log import log_exec
 from amitools.vamos.machine.regs import REG_A0, REG_A1, REG_D0, REG_D1
 
-from . import Alloc
+from . import alloc
 from .funcbase import FuncBaseMixin
 from .memheader import AllocatorMemHeader
 
@@ -128,7 +128,7 @@ class MemoryMixin(FuncBaseMixin):
     def Allocate(self, ctx):
         mh_addr = ctx.cpu.r_reg(REG_A0)
         num_bytes = ctx.cpu.r_reg(REG_D0)
-        blk_addr = Alloc.allocate(ctx, mh_addr, num_bytes)
+        blk_addr = alloc.allocate(ctx, mh_addr, num_bytes)
         log_exec.info("Allocate(%08x, %08x) -> %08x" % (mh_addr, num_bytes, blk_addr))
         return blk_addr
 
@@ -136,7 +136,7 @@ class MemoryMixin(FuncBaseMixin):
         mh_addr = ctx.cpu.r_reg(REG_A0)
         blk_addr = ctx.cpu.r_reg(REG_A1)
         num_bytes = ctx.cpu.r_reg(REG_D0)
-        Alloc.deallocate(ctx, mh_addr, blk_addr, num_bytes)
+        alloc.deallocate(ctx, mh_addr, blk_addr, num_bytes)
         log_exec.info("Deallocate(%08x, %08x, %08x)" % (mh_addr, blk_addr, num_bytes))
 
     # ----- fixed/entry allocations -----

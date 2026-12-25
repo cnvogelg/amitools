@@ -4,7 +4,7 @@ from amitools.vamos.display.base import Event
 from amitools.vamos.lib.intuition_gadgets import chain
 
 from amitools.vamos.lib.intuition import WindowStruct
-from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
+from amitools.vamos.lib.intuition_library import IntuitionLibrary
 from amitools.vamos.machine.mock import MockMemory
 
 

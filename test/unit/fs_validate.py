@@ -3,26 +3,26 @@ import struct
 
 import pytest
 
-from amitools.fs.ADFSDir import ADFSDir
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSError import (
+from amitools.fs.adfs_dir import ADFSDir
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_error import (
     DELETE_NOT_ALLOWED,
     FSError,
     INTERNAL_ERROR,
     INVALID_DIR_CACHE_BLOCK,
     INVALID_ENTRY_BLOCK,
 )
-from amitools.fs.FSString import FSString
-from amitools.fs.FileName import FileName
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.block.Block import Block
-from amitools.fs.block.CommentBlock import CommentBlock
-from amitools.fs.block.DirCacheBlock import DirCacheBlock, DirCacheRecord
-from amitools.fs.block.UserDirBlock import UserDirBlock
-from amitools.fs.validate.Log import Log
-from amitools.fs.validate.Validator import Validator
-import amitools.fs.DosType as DosType
+from amitools.fs.fs_string import FSString
+from amitools.fs.filename import FileName
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.block.block import Block
+from amitools.fs.block.comment_block import CommentBlock
+from amitools.fs.block.dir_cache_block import DirCacheBlock, DirCacheRecord
+from amitools.fs.block.user_dir_block import UserDirBlock
+from amitools.fs.validate.log import Log
+from amitools.fs.validate.validator import Validator
+import amitools.fs.dostype as DosType
 from amitools.tools.xdftool import main as xdftool_main
 
 DOS_TYPES = [DosType.DOS0 + n for n in range(8)]

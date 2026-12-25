@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.vamos.handler import HostFileSysHandler
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     ERROR_BAD_NUMBER,
     ERROR_INVALID_LOCK,
@@ -15,8 +15,8 @@ from amitools.vamos.lib.dos.Error import (
     ERROR_OBJECT_WRONG_TYPE,
     ERROR_READ_PROTECTED,
 )
-from amitools.vamos.lib.dos.Lock import Lock
-from amitools.vamos.lib.dos.PatternMatch import pattern_parse
+from amitools.vamos.lib.dos.lock import Lock
+from amitools.vamos.lib.dos.pattern_match import pattern_parse
 from amitools.vamos.libstructs import (
     ExAllControlStruct,
     ExAllDataStruct,

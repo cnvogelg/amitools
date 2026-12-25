@@ -1,7 +1,7 @@
 import datetime
 
 import pytest
-from amitools.vamos.lib.util.AmiDate import read_clock_data, write_clock_data
+from amitools.vamos.lib.util.ami_date import read_clock_data, write_clock_data
 from amitools.vamos.libstructs import ClockDataStruct
 from amitools.vamos.machine.mock import MockMemory
 

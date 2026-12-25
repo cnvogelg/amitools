@@ -1,5 +1,5 @@
 from amitools.vamos.libstructs import ClockDataStruct
-from amitools.vamos.lib.util.AmiDate import (
+from amitools.vamos.lib.util.ami_date import (
     date_at,
     read_clock_data,
     seconds_since,

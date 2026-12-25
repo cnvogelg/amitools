@@ -1,4 +1,4 @@
-from amitools.binfmt.elf.BinFmtELF import BinFmtELF
+from amitools.binfmt.elf.bin_fmt_elf import BinFmtELF
 
 
 def binfmt_elf_check_elf_test():

@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.fd import read_lib_fd
-from amitools.vamos.lib.AslLibrary import TB, AslLibrary
-from amitools.vamos.lib.DatatypesLibrary import DatatypesLibrary
-from amitools.vamos.lib.DiskfontLibrary import DiskfontLibrary
-from amitools.vamos.lib.IconLibrary import IconLibrary
-from amitools.vamos.lib.IFFParseLibrary import IFFParseLibrary
-from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
+from amitools.vamos.lib.asl_library import TB, AslLibrary
+from amitools.vamos.lib.datatypes_library import DatatypesLibrary
+from amitools.vamos.lib.diskfont_library import DiskfontLibrary
+from amitools.vamos.lib.icon_library import IconLibrary
+from amitools.vamos.lib.iffparse_library import IFFParseLibrary
+from amitools.vamos.lib.intuition_library import IntuitionLibrary
 from amitools.vamos.lib.picture_datatype import decode_ilbm
 from amitools.vamos.libcore.impl import LibImplScanner
 from amitools.vamos.machine.mock import MockCPU, MockMemory
@@ -31,7 +31,7 @@ from amitools.vamos.mem import MemoryAlloc
     ],
 )
 def utility_lower_latin1_test(os_ctx, source, result):
-    from amitools.vamos.lib.UtilityLibrary import UtilityLibrary
+    from amitools.vamos.lib.utility_library import UtilityLibrary
     from amitools.vamos.machine import REG_D0
 
     os_ctx.cpu.w_reg(REG_D0, source)
@@ -54,7 +54,7 @@ def utility_lower_latin1_test(os_ctx, source, result):
     ],
 )
 def utility_upper_latin1_test(os_ctx, source, result):
-    from amitools.vamos.lib.UtilityLibrary import UtilityLibrary
+    from amitools.vamos.lib.utility_library import UtilityLibrary
     from amitools.vamos.machine import REG_D0
 
     os_ctx.cpu.w_reg(REG_D0, source)

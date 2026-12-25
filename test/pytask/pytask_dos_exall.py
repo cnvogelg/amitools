@@ -1,5 +1,5 @@
 from amitools.vamos.libstructs import ExAllControlStruct, ExAllDataStruct
-from amitools.vamos.lib.dos.Error import DOSTRUE, ERROR_NO_MORE_ENTRIES
+from amitools.vamos.lib.dos.error import DOSTRUE, ERROR_NO_MORE_ENTRIES
 
 
 def pytask_dos_exall_end_test(vamos_task, tmp_path):

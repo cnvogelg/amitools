@@ -1,4 +1,4 @@
-from .FDFormat import (
+from .fd_format import (
     generate_fd,
     get_base_name,
     get_data_sub_dir,
@@ -10,8 +10,8 @@ from .FDFormat import (
     read_lib_fd,
     write_fd,
 )
-from .FuncDef import FuncDef
-from .FuncTable import FuncTable
+from .func_def import FuncDef
+from .func_table import FuncTable
 
 __all__ = [
     "FuncDef",

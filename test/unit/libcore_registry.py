@@ -1,5 +1,5 @@
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.ExecLibrary import ExecLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.exec_library import ExecLibrary
 from amitools.vamos.libcore import LibRegistry
 
 

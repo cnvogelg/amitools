@@ -4,14 +4,14 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.vamos.astructs import LONG
-from amitools.vamos.lib.dos import Date as DateModule
-from amitools.vamos.lib.dos.AmiTime import sys_to_ami_time
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos import date as DateModule
+from amitools.vamos.lib.dos.ami_time import sys_to_ami_time
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_OBJECT_NOT_FOUND,
 )
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import DateStampStruct, DateTimeStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_D1, REG_D2
@@ -68,7 +68,7 @@ def lib_dos_date_to_str_default_format_test():
 def lib_dos_date_to_str_substitution_flags_test(monkeypatch):
     amiga_epoch = 252460800
     monkeypatch.setattr(
-        "amitools.vamos.lib.dos.Date.time.time",
+        "amitools.vamos.lib.dos.date.time.time",
         lambda: amiga_epoch + 100 * 24 * 60 * 60,
     )
 
@@ -81,7 +81,7 @@ def lib_dos_date_to_str_substitution_flags_test(monkeypatch):
 def lib_dos_date_to_str_without_substitution_test(monkeypatch):
     amiga_epoch = 252460800
     monkeypatch.setattr(
-        "amitools.vamos.lib.dos.Date.time.time",
+        "amitools.vamos.lib.dos.date.time.time",
         lambda: amiga_epoch + 100 * 24 * 60 * 60,
     )
     assert _date_to_str(FORMAT_DOS, day=100)[1] == "11-Apr-78"
@@ -161,7 +161,7 @@ def lib_dos_str_to_date_y2k_test():
 
 def lib_dos_str_to_date_relative_test(monkeypatch):
     fixed_time = 252460800 + 100 * 24 * 60 * 60
-    monkeypatch.setattr("amitools.vamos.lib.dos.Date.time.time", lambda: fixed_time)
+    monkeypatch.setattr("amitools.vamos.lib.dos.date.time.time", lambda: fixed_time)
     today = sys_to_ami_time(fixed_time).tday
 
     assert _str_to_date(FORMAT_DOS, "Today")[1].dat_Stamp.ds_Days.val == today
@@ -234,7 +234,7 @@ def lib_dos_compare_dates_test():
 
 def lib_dos_date_stamp_test(monkeypatch):
     fixed_time = 252460800
-    monkeypatch.setattr("amitools.vamos.lib.dos.Date.time.time", lambda: fixed_time)
+    monkeypatch.setattr("amitools.vamos.lib.dos.date.time.time", lambda: fixed_time)
     mem = MockMemory()
     lib = DosLibrary()
     ctx = SimpleNamespace(mem=mem, cpu=MockCPU())

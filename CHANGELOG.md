@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+### global
+
+* **Breaking change:** every Python module and package name is now PEP 8 `lower_case`, and the six `Math*Library` modules moved into a new `amitools.vamos.lib.math` sub-package: for example `amitools.fs.ADFSVolume` is now `amitools.fs.adfs_volume`, `amitools.vamos.lib.DosLibrary` is now `amitools.vamos.lib.dos_library`, `amitools.util.Math`/`amitools.util.Logging` are now `amitools.util.math_util`/`amitools.util.logging_util`, and `amitools.vamos.lib.MathFFPLibrary` is now `amitools.vamos.lib.math.ffp`. Class and function names are unchanged, and there are no compatibility aliases, so any code importing the old module paths must be updated
+
 ## [0.11.0][14] (2026-12-25)
 
 ### filesystem

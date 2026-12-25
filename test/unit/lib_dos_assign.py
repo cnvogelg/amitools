@@ -7,13 +7,13 @@ into the path manager; AssignAdd/RemAssignList update the directory lock list.
 from types import SimpleNamespace
 
 from amitools.vamos.astructs import CSTR, LONG
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.dos.DosList import DosList
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.dos.dos_list import DosList
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_D1, REG_D2
 from amitools.vamos.mem import MemoryAlloc
 
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_INVALID_COMPONENT_NAME,

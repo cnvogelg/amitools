@@ -7,11 +7,11 @@ backend can read and write several blocks in one call.
 
 import pytest
 
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.HDFBlockDevice import HDFBlockDevice
-from amitools.fs.blkdev.ImageFile import ImageFile
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.hdf_block_device import HDFBlockDevice
+from amitools.fs.blkdev.image_file import ImageFile
 
 
 def adf_block_device_multi_block_test(tmp_path):

@@ -14,7 +14,7 @@ from cdrom_iso import build_iso, iso_file
 
 from amitools.vamos.astructs import CSTR
 from amitools.vamos.handler import MODE_NEWFILE, CdromHandler
-from amitools.vamos.lib.dos.Error import DOSTRUE
+from amitools.vamos.lib.dos.error import DOSTRUE
 from amitools.vamos.libstructs import FileInfoBlockStruct
 from amitools.vamos.machine.regs import REG_D1, REG_D2
 from amitools.vamos.main import main

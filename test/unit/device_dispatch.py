@@ -17,7 +17,7 @@ from amitools.vamos.dev import (
     DeviceImpl,
     device_command,
 )
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.libstructs import IORequestStruct, NodeType, TimeRequestStruct
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc

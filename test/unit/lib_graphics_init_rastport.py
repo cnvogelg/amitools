@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.vamos.label import LabelManager
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary, RPBatch
+from amitools.vamos.lib.graphics_library import GraphicsLibrary, RPBatch
 from amitools.vamos.lib.graphics import BitMapStruct, RastPortStruct
 from amitools.vamos.lib.intuition import TextFontStruct
 from amitools.vamos.machine import (

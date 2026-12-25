@@ -1,7 +1,7 @@
 """dos.library argument/template functions.
 
 These tests drive the real :class:`DosLibrary` front-ends that delegate to
-``amitools.vamos.lib.dos.Args``:
+``amitools.vamos.lib.dos.args``:
 
 ``ReadArgs``, ``FindArg``, ``ReadItem``, ``StrToLong`` and ``FreeArgs``.
 
@@ -12,12 +12,12 @@ tiny fake file handle is wired into the context. Everything else is plain
 
 from types import SimpleNamespace
 
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     ERROR_BAD_TEMPLATE,
     ERROR_REQUIRED_ARG_MISSING,
 )
-from amitools.vamos.lib.dos.Item import ItemParser
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos.item import ItemParser
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import CSourceStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.mem import MemoryAlloc

@@ -2,14 +2,14 @@ import pytest
 import collections
 import os
 
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.FileName import FileName
-from amitools.fs import DosType
-from amitools.fs.block.Block import Block
-from amitools.fs.block.UserDirBlock import UserDirBlock
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.filename import FileName
+from amitools.fs import dostype
+from amitools.fs.block.block import Block
+from amitools.fs.block.user_dir_block import UserDirBlock
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
 
 
 # tag a parameter for full testing
@@ -737,7 +737,7 @@ def _open_file_node(img_file, ami_path):
     blkdev = factory.open(img_file, read_only=True)
     vol = ADFSVolume(blkdev)
     vol.open()
-    from amitools.fs.FSString import FSString
+    from amitools.fs.fs_string import FSString
 
     node = vol.get_path_name(FSString(ami_path))
     assert node is not None and node.is_file()
@@ -906,7 +906,7 @@ def xdftool_defrag_test(xdftool, xdf_img, tmpdir):
     # as latin-1 by the test runner)
     out = xdftool(img, "defrag")
     assert any(line.startswith("defrag '") for line in out)
-    assert any(DosType.get_dos_type_str(dos_before) in line for line in out)
+    assert any(dostype.get_dos_type_str(dos_before) in line for line in out)
     assert any("2 nodes defragmented (2 files, 0 dirs)" in line for line in out)
     # data must round-trip
     assert xdftool(img, ("type", "a"), raw_output=True) == data_a
@@ -994,8 +994,8 @@ def xdftool_defrag_rollback_test(xdftool, toolrun, xdf_img, tmpdir):
     if toolrun.run_subproc:
         pytest.skip("needs in-process tool run")
     from unittest import mock
-    from amitools.fs.ADFSDir import ADFSDir
-    from amitools.fs.FSError import FSError, NO_FREE_BLOCKS
+    from amitools.fs.adfs_dir import ADFSDir
+    from amitools.fs.fs_error import FSError, NO_FREE_BLOCKS
 
     img = xdf_img.file_name
     data = _write_sized_file(xdftool, img, tmpdir, "f", 10)

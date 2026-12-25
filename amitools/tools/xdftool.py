@@ -7,22 +7,22 @@ import sys
 import argparse
 import os.path
 
-from amitools.fs.ADFSHardLink import ADFSHardLink
-from amitools.fs.ADFSHardLinkDir import ADFSHardLinkDir
-from amitools.fs.ADFSSoftLink import ADFSSoftLink
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from ..fs.FSError import FSError, INVALID_USER_DIR_BLOCK, UNSUPPORTED_DIR_BLOCK
-from ..util.HexDump import print_hex
-from amitools.fs.Imager import Imager
-from amitools.fs.Repacker import Repacker
-from amitools.fs.block.BootBlock import BootBlock
-from amitools.fs.block.Block import Block
-from amitools.fs.block.BlockFactory import BlockFactory
-from amitools.util.CommandQueue import CommandQueue
-import amitools.util.KeyValue as KeyValue
-from amitools.fs.FSString import FSString
-import amitools.fs.DosType as DosType
-from amitools.fs.VolumeFactory import open_volume, create_volume
+from amitools.fs.adfs_hard_link import ADFSHardLink
+from amitools.fs.adfs_hard_link_dir import ADFSHardLinkDir
+from amitools.fs.adfs_soft_link import ADFSSoftLink
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from ..fs.fs_error import FSError, INVALID_USER_DIR_BLOCK, UNSUPPORTED_DIR_BLOCK
+from ..util.hex_dump import print_hex
+from amitools.fs.imager import Imager
+from amitools.fs.repacker import Repacker
+from amitools.fs.block.boot_block import BootBlock
+from amitools.fs.block.block import Block
+from amitools.fs.block.block_factory import BlockFactory
+from amitools.util.command_queue import CommandQueue
+import amitools.util.key_value as KeyValue
+from amitools.fs.fs_string import FSString
+import amitools.fs.dostype as DosType
+from amitools.fs.volume_factory import open_volume, create_volume
 from amitools.fs.pfs3 import is_pfs3_blkdev
 
 
@@ -1169,7 +1169,7 @@ class FsckCmd(Command):
 
     def __init__(self, args, opts):
         # Import here to avoid circular imports
-        from amitools.fs.fsck.FsckConfig import FsckConfig
+        from amitools.fs.fsck.fsck_config import FsckConfig
 
         # Parse options to determine if we're editing
         self.config = FsckConfig.from_opts(opts)
@@ -1177,7 +1177,7 @@ class FsckCmd(Command):
         Command.__init__(self, args, opts, edit=edit_mode)
 
     def handle_blkdev(self, blkdev):
-        from amitools.fs.fsck.Fsck import Fsck
+        from amitools.fs.fsck.fsck import Fsck
 
         # Handle --output mode: copy image first
         if self.config.output_path:
@@ -1185,7 +1185,7 @@ class FsckCmd(Command):
 
             shutil.copy2(self.args.image_file, self.config.output_path)
             # Reopen the copy for modifications
-            from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
+            from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
 
             factory = BlkDevFactory()
             blkdev = factory.open(self.config.output_path, read_only=False)
@@ -1210,7 +1210,7 @@ class FsckCmd(Command):
             return 1
 
     def _check_pfs3(self, blkdev):
-        from amitools.fs.pfs3.PFS3Volume import PFS3Volume
+        from amitools.fs.pfs3.pfs3_volume import PFS3Volume
 
         if self.config.repair or self.config.salvage:
             print("fsck: PFS3 volumes can only be checked, not repaired")
@@ -1221,7 +1221,7 @@ class FsckCmd(Command):
         return 0 if result.is_clean else 1
 
     def _print_results(self, result):
-        from amitools.fs.fsck.FsckResult import Severity
+        from amitools.fs.fsck.fsck_result import Severity
 
         # Determine minimum severity to show
         if self.config.quiet:

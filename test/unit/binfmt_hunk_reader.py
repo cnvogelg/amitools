@@ -1,4 +1,4 @@
-from amitools.binfmt.hunk.Hunk import (
+from amitools.binfmt.hunk.hunk import (
     HUNK_CODE,
     HUNK_DATA,
     HUNK_DEBUG,
@@ -7,7 +7,7 @@ from amitools.binfmt.hunk.Hunk import (
     HUNK_SYMBOL,
     hunk_names,
 )
-from amitools.binfmt.hunk.HunkReader import HunkReader
+from amitools.binfmt.hunk.hunk_reader import HunkReader
 
 
 def make_hunk(hunk_type, **fields):

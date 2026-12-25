@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from amitools.fs.rdb.Partition import Partition
-from amitools.fs.rdb.RDisk import RDisk
+from amitools.fs.rdb.partition import Partition
+from amitools.fs.rdb.rdisk import RDisk
 
 
 def fs_rdb_partition_uses_partition_geometry_test():
@@ -69,10 +69,10 @@ def _rdb_image(tmp_path):
     Returns the open device and the block numbers of the partition block,
     the filesystem header and the LSEG blocks.
     """
-    from amitools.fs.FSString import FSString
-    from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-    from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-    import amitools.fs.DosType as DosType
+    from amitools.fs.fs_string import FSString
+    from amitools.fs.blkdev.disk_geometry import DiskGeometry
+    from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+    import amitools.fs.dostype as DosType
 
     raw = RawBlockDevice(str(tmp_path / "loop.hdf"), read_only=False, block_bytes=512)
     raw.create(160)
@@ -104,7 +104,7 @@ def fs_rdb_open_reads_the_lists_test(tmp_path):
 
 
 def fs_rdb_open_stops_at_a_looping_lseg_chain_test(tmp_path):
-    from amitools.fs.block.rdb.LoadSegBlock import LoadSegBlock
+    from amitools.fs.block.rdb.load_seg_block import LoadSegBlock
 
     raw, (_, _, lseg_blks) = _rdb_image(tmp_path)
     try:
@@ -119,7 +119,7 @@ def fs_rdb_open_stops_at_a_looping_lseg_chain_test(tmp_path):
 
 
 def fs_rdb_open_stops_at_a_looping_filesystem_list_test(tmp_path):
-    from amitools.fs.block.rdb.FSHeaderBlock import FSHeaderBlock
+    from amitools.fs.block.rdb.fs_header_block import FSHeaderBlock
 
     raw, (_, fshd_blk, _) = _rdb_image(tmp_path)
     try:
@@ -133,7 +133,7 @@ def fs_rdb_open_stops_at_a_looping_filesystem_list_test(tmp_path):
 
 
 def fs_rdb_open_stops_at_a_looping_partition_list_test(tmp_path):
-    from amitools.fs.block.rdb.PartitionBlock import PartitionBlock
+    from amitools.fs.block.rdb.partition_block import PartitionBlock
 
     raw, (part_blk, _, _) = _rdb_image(tmp_path)
     try:

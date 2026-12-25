@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 from amitools.vamos.lib.dos import bcpl_runtime
 from amitools.vamos.lib.dos.bcpl import BcplGlobVec
-from amitools.vamos.lib.dos.Error import ERROR_NO_FREE_STORE
+from amitools.vamos.lib.dos.error import ERROR_NO_FREE_STORE
 from amitools.vamos.lib.dos.bcpl_runtime import (
     BcplRuntime,
     GV_CLIINIT,

@@ -20,7 +20,7 @@ import ssl
 import time
 from dataclasses import dataclass, field
 
-from amitools.vamos.lib.dos.Process import SHELL_SEG_DEFAULT
+from amitools.vamos.lib.dos.process import SHELL_SEG_DEFAULT
 from amitools.vamos.log import log_help, log_main, log_setup
 from amitools.vamos.remote import auth, protocol, tls
 from amitools.vamos.remote.protocol import SESSION_PROC, SESSION_SHELL

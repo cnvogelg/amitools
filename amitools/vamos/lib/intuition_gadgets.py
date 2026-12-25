@@ -80,7 +80,7 @@ class ClassicGadgets:
         return x, y, max(0, w), max(0, h)
 
     def _gadget_fill(self, ctx, rp_addr, x, y, w, h, pen, mode=0):
-        from .GraphicsLibrary import BFRectFill
+        from .graphics_library import BFRectFill
 
         rp = RastPortStruct(ctx.mem, rp_addr)
         backing = self.graphics_lib.get_rp_graphics(rp_addr)
@@ -95,7 +95,7 @@ class ClassicGadgets:
             backing.batch.add(BFRectFill(x, y, w, h, None, mode, state))
 
     def DrawBorder(self, ctx, rp, border, leftOffset, topOffset):
-        from .GraphicsLibrary import BFDraw
+        from .graphics_library import BFDraw
 
         port = RastPortStruct(ctx.mem, rp)
         backing = self.graphics_lib.get_rp_graphics(rp)

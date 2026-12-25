@@ -7,8 +7,8 @@ import pytest
 
 from amitools.vamos.display import DisplayConfig, create_display, get_display
 from amitools.vamos.label import LabelManager
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
-from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
+from amitools.vamos.lib.graphics_library import GraphicsLibrary
+from amitools.vamos.lib.intuition_library import IntuitionLibrary
 from amitools.vamos.lib.graphics import (
     RastPortStruct,
     LayerStruct,
@@ -23,7 +23,7 @@ from amitools.vamos.lib.intuition import (
     WindowStruct,
 )
 from amitools.vamos.lib.lexec.msgfunc import MessageMixin
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.libtypes import MsgPort
 from amitools.vamos.machine import REG_A0
 from amitools.vamos.machine.mock import MockCPU, MockMemory

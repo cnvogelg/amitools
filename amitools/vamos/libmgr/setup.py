@@ -1,8 +1,8 @@
 from amitools.vamos.handler import build_handler_manager
-from amitools.vamos.lib.dos.DosLibCtx import DosLibCtx
-from amitools.vamos.lib.lexec.ExecLibCtx import ExecLibCtx
-from amitools.vamos.lib.LibList import vamos_libs
-from amitools.vamos.dev.DevList import vamos_devs
+from amitools.vamos.lib.dos.dos_lib_ctx import DosLibCtx
+from amitools.vamos.lib.lexec.exec_lib_ctx import ExecLibCtx
+from amitools.vamos.lib.lib_list import vamos_libs
+from amitools.vamos.dev.dev_list import vamos_devs
 from amitools.vamos.loader import SegmentLoader
 from amitools.vamos.log import log_libmgr
 from amitools.vamos.schedule import SchedulerEvent, TaskState

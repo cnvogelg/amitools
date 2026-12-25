@@ -10,9 +10,9 @@ down without needing a full vamos context.
 
 from types import SimpleNamespace
 
-from amitools.vamos.lib.dos.Process import BinProcess, ProcessBase, ShellProcess
+from amitools.vamos.lib.dos.process import BinProcess, ProcessBase, ShellProcess
 from amitools.vamos.lib.dos.bcpl import BcplGlobVec
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.libcore.bcpl import BCPL_FRAME_SIZE
 from amitools.vamos.libstructs import CLIStruct, DosPacketStruct, MessageStruct
 from amitools.vamos.loader import BcplTable

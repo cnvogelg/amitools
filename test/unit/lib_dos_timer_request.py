@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.dev.TimerDevice import TimerDevice
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.dev.timer_device import TimerDevice
 from amitools.vamos.libmgr import LibManager
 from amitools.vamos.libstructs import DosLibraryStruct, TimeRequestStruct, TimeValStruct
 from amitools.vamos.machine import Code, REG_D0, REG_A6

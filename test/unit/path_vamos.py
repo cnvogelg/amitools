@@ -1,5 +1,5 @@
 from amitools.vamos.path import VamosPathManager
-from amitools.vamos.lib.dos.MatchFirstNext import MatchFirstNext
+from amitools.vamos.lib.dos.match_first_next import MatchFirstNext
 
 
 def path_vamos_mgr_test(tmpdir):

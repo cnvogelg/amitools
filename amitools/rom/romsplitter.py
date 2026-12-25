@@ -3,8 +3,8 @@ import struct
 
 from . import kickrom
 from . import remusfile
-import amitools.util.DataDir as DataDir
-from amitools.binfmt.BinImage import (
+import amitools.util.data_dir as DataDir
+from amitools.binfmt.bin_image import (
     BinImage,
     Segment,
     Relocations,

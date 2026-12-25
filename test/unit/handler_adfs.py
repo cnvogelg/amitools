@@ -10,15 +10,15 @@ from types import SimpleNamespace
 import pytest
 from handler_contract import HandlerContract, expect_error, make_file
 
-from amitools.fs import DosType
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.HDFBlockDevice import HDFBlockDevice
-from amitools.fs.blkdev.PartBlockDevice import PartBlockDevice
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.rdb.RDisk import RDisk
+from amitools.fs import dostype
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.hdf_block_device import HDFBlockDevice
+from amitools.fs.blkdev.part_block_device import PartBlockDevice
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.rdb.rdisk import RDisk
 from amitools.vamos.handler import (
     MODE_NEWFILE,
     MODE_READWRITE,
@@ -27,7 +27,7 @@ from amitools.vamos.handler import (
 )
 
 
-def make_handler(path, name="work", dos_type=DosType.DOS0):
+def make_handler(path, name="work", dos_type=dostype.DOS0):
     """build a fresh ADFS volume in an image and open a handler on it"""
     blkdev = ADFBlockDevice(str(path))
     blkdev.create()
@@ -224,7 +224,7 @@ def handler_adfs_format_test(tmp_path):
 
 
 def handler_adfs_link_test(tmp_path):
-    from amitools.fs.block.Block import Block
+    from amitools.fs.block.block import Block
 
     h = make_handler(tmp_path / "work.adf")
     write_file(h, "target", b"data")

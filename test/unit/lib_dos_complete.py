@@ -6,7 +6,7 @@ scanner maps each function to its fd registers.
 """
 
 from amitools.fd import read_lib_fd
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libcore.impl import LibImplScanner
 
 

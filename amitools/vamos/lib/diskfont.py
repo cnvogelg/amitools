@@ -2,9 +2,9 @@
 
 import struct
 
-from amitools.binfmt.BinFmt import BinFmt
-from amitools.binfmt.hunk.HunkBlockFile import HunkParseError
-from amitools.binfmt.Relocate import Relocate
+from amitools.binfmt.bin_fmt import BinFmt
+from amitools.binfmt.hunk.hunk_block_file import HunkParseError
+from amitools.binfmt.relocate import Relocate
 
 from .graphics_font import BitmapFont, FontStrike
 

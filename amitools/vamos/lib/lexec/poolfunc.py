@@ -2,7 +2,7 @@ from amitools.vamos.error import VamosInternalError
 from amitools.vamos.log import log_exec
 from amitools.vamos.machine.regs import REG_A0, REG_A1, REG_D0, REG_D1, REG_D2
 
-from .Pool import Pool
+from .pool import Pool
 from .funcbase import FuncBaseMixin
 
 

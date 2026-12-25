@@ -5,10 +5,10 @@ image (ADF/HDF/RDB): it defaults to the ``adfs`` handler and is never mapped to
 the host file system.
 """
 
-from amitools.fs import DosType
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs import dostype
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
 from amitools.vamos.path import VolumeManager
 
 
@@ -16,7 +16,7 @@ def make_image(path, name="work"):
     blkdev = ADFBlockDevice(str(path))
     blkdev.create()
     volume = ADFSVolume(blkdev)
-    volume.create(FSString(name), dos_type=DosType.DOS0)
+    volume.create(FSString(name), dos_type=dostype.DOS0)
     volume.close()
     blkdev.close()
     return str(path)

@@ -415,7 +415,7 @@ def command_internal_unassign_auto_test(vrun, tmp_path):
 # and reports the first four bytes plus the unit's disk-change counter. It runs
 # once per shell invocation, so the shell can interleave eject/insert.
 FLOPPY_PROBE = """\
-from amitools.vamos.dev.ScsiDevice import CMD_READ, TD_CHANGENUM
+from amitools.vamos.dev.scsi_device import CMD_READ, TD_CHANGENUM
 from amitools.vamos.libstructs import IORequestStruct
 
 
@@ -454,8 +454,8 @@ def main(ctx, arg_line, prog_name):
 
 
 def _make_floppy(path, dos_type):
-    from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-    from amitools.fs.block.BootBlock import BootBlock
+    from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+    from amitools.fs.block.boot_block import BootBlock
 
     adf = ADFBlockDevice(str(path))
     adf.create()
@@ -473,7 +473,7 @@ def command_internal_floppy_insert_eject_test(vrun, tmp_path):
     eject`` the read fails with the "no disk" error and the counter advanced;
     after ``vamos insert`` of ``b.adf`` (DOS3) the probe sees the new disk.
     """
-    from amitools.fs.DosType import DOS1, DOS3
+    from amitools.fs.dostype import DOS1, DOS3
 
     a = tmp_path / "a.adf"
     b = tmp_path / "b.adf"
@@ -514,7 +514,7 @@ def command_internal_floppy_insert_eject_test(vrun, tmp_path):
 
 def command_internal_floppy_insert_cold_start_test(vrun, tmp_path):
     """insert works without any --floppy: the unit starts empty"""
-    from amitools.fs.DosType import DOS3
+    from amitools.fs.dostype import DOS3
 
     b = tmp_path / "b.adf"
     _make_floppy(b, DOS3)
@@ -533,7 +533,7 @@ def command_internal_floppy_insert_cold_start_test(vrun, tmp_path):
 
 def command_internal_floppy_num_drives_zero_test(vrun, tmp_path):
     """--num-floppy-drives 0 removes trackdisk.device entirely"""
-    from amitools.fs.DosType import DOS3
+    from amitools.fs.dostype import DOS3
 
     b = tmp_path / "b.adf"
     _make_floppy(b, DOS3)
@@ -556,7 +556,7 @@ def command_internal_floppy_num_drives_zero_test(vrun, tmp_path):
 
 def command_internal_floppy_num_drives_reduced_test(vrun, tmp_path):
     """--num-floppy-drives 1 leaves only DF0:"""
-    from amitools.fs.DosType import DOS3
+    from amitools.fs.dostype import DOS3
 
     b = tmp_path / "b.adf"
     _make_floppy(b, DOS3)
@@ -583,7 +583,7 @@ def command_internal_floppy_num_drives_reduced_test(vrun, tmp_path):
 # bytes of its boot block; it runs once per shell invocation, so the shell can
 # interleave attach/detach.
 SCSI_PROBE = """\
-from amitools.vamos.dev.ScsiDevice import CMD_READ
+from amitools.vamos.dev.scsi_device import CMD_READ
 from amitools.vamos.libstructs import IORequestStruct
 
 
@@ -623,7 +623,7 @@ def command_internal_scsi_attach_detach_test(vrun, tmp_path):
     probe reads the boot block; after ``vamos detach`` (by DOS device name) the
     unit is gone again and the probe fails.
     """
-    from amitools.fs.DosType import DOS3
+    from amitools.fs.dostype import DOS3
 
     image = tmp_path / "disk.adf"
     _make_floppy(image, DOS3)
@@ -651,7 +651,7 @@ def command_internal_scsi_attach_detach_test(vrun, tmp_path):
 
 def command_internal_scsi_device_disabled_test(vrun, tmp_path):
     """--no-scsi-device removes scsi.device, so attach is impossible"""
-    from amitools.fs.DosType import DOS3
+    from amitools.fs.dostype import DOS3
 
     image = tmp_path / "disk.adf"
     _make_floppy(image, DOS3)

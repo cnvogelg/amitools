@@ -13,8 +13,8 @@ Importing this module needs the repository root on ``sys.path`` so that
 import hashlib
 import os
 
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
 
 # extensions that are treated as Amiga disk images
 DISK_EXTS = (

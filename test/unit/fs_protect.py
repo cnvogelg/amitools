@@ -9,14 +9,14 @@ hex mask that a detailed listing shows only when they are set.
 
 import pytest
 
-from amitools.fs import DosType
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.ProtectFlags import ProtectFlags
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs import dostype
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.protect_flags import ProtectFlags
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
 
 
-def make_volume(tmp_path, name="work", dos_type=DosType.DOS5):
+def make_volume(tmp_path, name="work", dos_type=dostype.DOS5):
     blkdev = ADFBlockDevice(str(tmp_path / "v.adf"))
     blkdev.create()
     volume = ADFSVolume(blkdev)
@@ -70,7 +70,7 @@ def fs_protect_flags_parse_full_test():
     assert str(p) == "----rwed"
 
 
-@pytest.mark.parametrize("dos_type", [DosType.DOS0, DosType.DOS5])
+@pytest.mark.parametrize("dos_type", [dostype.DOS0, dostype.DOS5])
 def fs_protect_volume_roundtrip_test(tmp_path, dos_type):
     volume, blkdev = make_volume(tmp_path, dos_type=dos_type)
     volume.write_file(b"x", FSString("f"))

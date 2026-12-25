@@ -19,7 +19,7 @@ from amitools.vamos.handler import (
     SCREEN_MODE_RAW,
     HandlerError,
 )
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_ACTION_NOT_KNOWN,
@@ -27,9 +27,9 @@ from amitools.vamos.lib.dos.Error import (
     ERROR_OBJECT_NOT_FOUND,
     ERROR_SEEK_ERROR,
 )
-from amitools.vamos.lib.dos.FileHandle import FileHandle
-from amitools.vamos.lib.dos.FileManager import FileManager
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos.file_handle import FileHandle
+from amitools.vamos.lib.dos.file_manager import FileManager
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import DateStampStruct, ProcessStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_D1, REG_D2

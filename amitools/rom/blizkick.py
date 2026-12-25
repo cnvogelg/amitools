@@ -1,7 +1,7 @@
 """handle BlizKick modules."""
 
 import struct
-import amitools.binfmt.BinImage as BinImage
+import amitools.binfmt.bin_image as BinImage
 
 BKMODULE_ID = 0x707A4E75
 BK_MODULE_ID = 0x4AFC
@@ -82,7 +82,7 @@ class BlizKickModule:
 # test
 if __name__ == "__main__":
     import sys
-    from amitools.binfmt.BinFmt import BinFmt
+    from amitools.binfmt.bin_fmt import BinFmt
 
     bfmt = BinFmt()
     for f in sys.argv[1:]:

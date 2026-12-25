@@ -3,8 +3,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.ExecLibrary import ExecLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.exec_library import ExecLibrary
 from amitools.vamos.machine import Machine, REG_A1, REG_D0, REG_D1
 from amitools.vamos.mem import MemoryAlloc
 from amitools.vamos.task import DosProcess

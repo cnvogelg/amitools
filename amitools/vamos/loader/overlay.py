@@ -1,4 +1,4 @@
-from amitools.binfmt.hunk import Hunk, HunkReader
+from amitools.binfmt.hunk import hunk, hunk_reader
 from amitools.vamos.log import log_segload
 
 
@@ -40,15 +40,19 @@ class OverlayInfo(object):
         hunk_table = None
         try:
             # read the overlay metadata from the already opened file
-            reader = HunkReader.HunkReader()
+            reader = hunk_reader.HunkReader()
             result = reader.read_file_obj(str(ami_file), fobj)
-            if result != Hunk.RESULT_OK:
+            if result != hunk.RESULT_OK:
                 raise ValueError(
                     "can't read overlay metadata for '%s': %s"
                     % (ami_file, reader.error_string)
                 )
             overlay = next(
-                (hunk for hunk in reader.hunks if hunk["type"] == Hunk.HUNK_OVERLAY),
+                (
+                    hunk_block
+                    for hunk_block in reader.hunks
+                    if hunk_block["type"] == hunk.HUNK_OVERLAY
+                ),
                 None,
             )
             if overlay is None:

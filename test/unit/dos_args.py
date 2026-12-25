@@ -1,11 +1,11 @@
-from amitools.vamos.lib.dos.CSource import CSource
-from amitools.vamos.lib.dos.Args import (
+from amitools.vamos.lib.dos.c_source import CSource
+from amitools.vamos.lib.dos.args import (
     ArgsParser,
     ParseResultList,
     TemplateArg,
     TemplateArgList,
 )
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     ERROR_BAD_NUMBER,
     ERROR_KEY_NEEDS_ARG,
     ERROR_REQUIRED_ARG_MISSING,

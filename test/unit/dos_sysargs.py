@@ -1,4 +1,4 @@
-from amitools.vamos.lib.dos.SysArgs import (
+from amitools.vamos.lib.dos.sys_args import (
     ami_quote_str,
     sys_arg_to_ami_arg,
     sys_args_to_ami_arg_str,

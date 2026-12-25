@@ -8,12 +8,12 @@ import argparse
 import os
 import logging
 
-from amitools.util.Logging import setup_logging, add_logging_options
-from amitools.util.HexDump import print_hex_diff, print_hex
-import amitools.util.KeyValue as KeyValue
+from amitools.util.logging_util import setup_logging, add_logging_options
+from amitools.util.hex_dump import print_hex_diff, print_hex
+import amitools.util.key_value as KeyValue
 import amitools.rom as rom
-from amitools.binfmt.hunk.BinFmtHunk import BinFmtHunk
-from amitools.binfmt.BinFmt import BinFmt
+from amitools.binfmt.hunk.bin_fmt_hunk import BinFmtHunk
+from amitools.binfmt.bin_fmt import BinFmt
 
 
 DESC = """romtool allows you to dissect, inspect, or create Amiga ROM files"""

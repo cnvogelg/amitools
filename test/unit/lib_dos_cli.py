@@ -6,22 +6,22 @@ import pytest
 
 from amitools.vamos.astructs import CSTR, LONG
 from amitools.vamos.error import VamosInternalError
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_LINE_TOO_LONG,
     ERROR_OBJECT_NOT_FOUND,
     ERROR_OBJECT_WRONG_TYPE,
 )
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.dos import Cli
-from amitools.vamos.lib.dos.Cli import (
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.dos import cli
+from amitools.vamos.lib.dos.cli import (
     _new_proc_tags,
     _resolve_child_dir,
     _resolve_child_fh,
     _resolve_redirection,
 )
-from amitools.vamos.lib.dos.CommandLine import CommandLine
+from amitools.vamos.lib.dos.command_line import CommandLine
 from amitools.vamos.libstructs import CLIStruct, ProcessFlags, ProcessStruct
 from amitools.vamos.libtypes import DosPacket, DosTag, TagList
 from amitools.vamos.machine import Code, Machine, Runtime
@@ -176,7 +176,7 @@ def lib_dos_cli_find_and_max_test():
 
 
 def lib_dos_cli_process_table_test():
-    from amitools.vamos.lib.dos.DosLibCtx import DosLibCtx
+    from amitools.vamos.lib.dos.dos_lib_ctx import DosLibCtx
 
     machine = Machine(use_labels=False)
     try:
@@ -644,7 +644,7 @@ def lib_dos_cli_run_command_test(monkeypatch):
         lib.io_err = 42
         return 7
 
-    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    monkeypatch.setattr("amitools.vamos.lib.dos.cli.run_sub_command", fake_run)
     assert lib.RunCommand(ctx, 0x10, 8, DEST_ADDR, 4) == 7
     # the stack is rounded up and the seglist is resolved to its program start;
     # pr_Arguments/pr_ReturnAddr are set while the command runs, and a plain C
@@ -684,7 +684,7 @@ def lib_dos_cli_run_command_cli_module_test(monkeypatch):
         seen.append(cli.cli_Module.bptr)
         return 0
 
-    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    monkeypatch.setattr("amitools.vamos.lib.dos.cli.run_sub_command", fake_run)
     assert lib.RunCommand(ctx, 0x10, 0, DEST_ADDR, 4) == 0
     assert seen == [0x10]
     # the previous value is restored afterwards
@@ -734,7 +734,7 @@ def lib_dos_cli_run_command_fh_restore_test(monkeypatch):
         )
         return 0
 
-    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    monkeypatch.setattr("amitools.vamos.lib.dos.cli.run_sub_command", fake_run)
     assert lib.RunCommand(ctx, 0x10, 0, DEST_ADDR, 4) == 0
     assert seen == [(DEST_ADDR >> 2, 0, 4)]
     # a command that leaves fh_End alone gets the original buffer state back
@@ -755,7 +755,7 @@ def lib_dos_cli_run_command_faked_eof_test(monkeypatch):
         input_fh.struct.fh_End.val = 0
         return 0
 
-    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    monkeypatch.setattr("amitools.vamos.lib.dos.cli.run_sub_command", fake_run)
     assert lib.RunCommand(ctx, 0x10, 0, DEST_ADDR, 4) == 0
     # the faked EOF survives the buffer restore, so the shell sees EOF next
     assert input_fh.struct.fh_End.val == 0
@@ -806,7 +806,7 @@ def lib_dos_cli_run_command_bcpl_test(monkeypatch):
         gv[145] = 1
         return 7
 
-    monkeypatch.setattr("amitools.vamos.lib.dos.Cli.run_sub_command", fake_run)
+    monkeypatch.setattr("amitools.vamos.lib.dos.cli.run_sub_command", fake_run)
     assert lib.RunCommand(ctx, 0x10, 0, DEST_ADDR, 4) == 7
     # the binder saw the command's seglist and the runner got its START entry
     assert bound == [seglist]
@@ -1324,7 +1324,7 @@ def lib_dos_cli_resolve_redirection_sys_tags_test():
 
 
 def lib_dos_cli_system_tag_list_redir_test(monkeypatch):
-    from amitools.vamos.lib.dos import Cli
+    from amitools.vamos.lib.dos import cli
 
     mem = MockMemory()
     fm = _RedirFileMgr()
@@ -1365,13 +1365,13 @@ def lib_dos_cli_system_tag_list_redir_test(monkeypatch):
         def free(self):
             pass
 
-    monkeypatch.setattr(Cli, "BinProcess", FakeProcess)
+    monkeypatch.setattr(cli, "BinProcess", FakeProcess)
     monkeypatch.setattr(
-        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
+        cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
     )
 
     # '<in >out' opens both files, passes them to the process and closes them
-    assert Cli.system_tag_list(dos, ctx, "type foo <in.txt >out.txt", None) == 0
+    assert cli.system_tag_list(dos, ctx, "type foo <in.txt >out.txt", None) == 0
     assert fm.opened == [("LOCK", "in.txt", "r"), ("LOCK", "out.txt", "w")]
     assert captured["binary"] == "type"
     assert captured["arg_str"].strip() == "foo"
@@ -1384,7 +1384,7 @@ def lib_dos_cli_system_tag_list_redir_test(monkeypatch):
     fm.opened.clear()
     fm.closed.clear()
     fm.fail = {"in.txt"}
-    assert Cli.system_tag_list(dos, ctx, "type foo <in.txt", None) == 10
+    assert cli.system_tag_list(dos, ctx, "type foo <in.txt", None) == 10
     assert captured == {}
 
     # a SYS_Output tag is passed through and not closed by SystemTagList
@@ -1394,7 +1394,7 @@ def lib_dos_cli_system_tag_list_redir_test(monkeypatch):
     tag_list = TagList.alloc(alloc, (DosTag.SYS_Output, 0x77))
     captured.clear()
     fm.closed.clear()
-    assert Cli.system_tag_list(dos, ctx, "dir", tag_list) == 0
+    assert cli.system_tag_list(dos, ctx, "dir", tag_list) == 0
     assert captured["input_fh"] is None
     assert captured["output_fh"] == "OUT"
     assert fm.closed == []
@@ -1479,16 +1479,16 @@ def lib_dos_cli_user_shell_sync_test(monkeypatch):
     dos = SimpleNamespace(file_mgr=_RedirFileMgr(), local_vars={})
     calls = []
 
-    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(cli, "ShellProcess", _FakeShellProcess)
     monkeypatch.setattr(
-        Cli,
+        cli,
         "run_sub_process",
         lambda sched, runner, proc, on_exit=None: calls.append(proc) or 7,
     )
 
     # a command string runs through the shell, which then exits
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
-    assert Cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 7
+    assert cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 7
     cap = _FakeShellProcess.captured
     assert cap["binary"] == "wb:l/Shell-Seg"
     assert cap["arg_str"] == "dir work:"
@@ -1501,7 +1501,7 @@ def lib_dos_cli_user_shell_sync_test(monkeypatch):
 
     # a NULL command opens an interactive shell using the configured startup
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
-    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 7
+    assert cli.system_tag_list(dos, ctx, "", tag_list) == 7
     cap = _FakeShellProcess.captured
     assert cap["arg_str"] == ""
     assert cap["shell_from"] == "work:startup"
@@ -1519,9 +1519,9 @@ def lib_dos_cli_user_shell_cmd_stream_test(monkeypatch):
     fm.by_b[0x55] = "OUT"
     dos = SimpleNamespace(file_mgr=fm, local_vars={})
 
-    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(cli, "ShellProcess", _FakeShellProcess)
     monkeypatch.setattr(
-        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
+        cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
     )
 
     name = alloc.alloc_cstr("CONSOLE:")
@@ -1532,7 +1532,7 @@ def lib_dos_cli_user_shell_cmd_stream_test(monkeypatch):
         (DosTag.SYS_Output, 0x55),
         (DosTag.SYS_InName, name.addr),
     )
-    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 0
+    assert cli.system_tag_list(dos, ctx, "", tag_list) == 0
     cap = _FakeShellProcess.captured
     # SYS_CmdStream becomes the shell's command file, SYS_Output its output
     assert cap["cmd_stream_fh"] == "CMDSTREAM"
@@ -1548,7 +1548,7 @@ def lib_dos_cli_user_shell_cmd_stream_test(monkeypatch):
     tag_list = TagList.alloc(
         alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_InName, name.addr)
     )
-    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 0
+    assert cli.system_tag_list(dos, ctx, "", tag_list) == 0
     assert _FakeShellProcess.captured["input_fh"] is None
     tag_list.free()
     alloc.free_cstr(name)
@@ -1570,15 +1570,15 @@ def lib_dos_cli_user_shell_flag_zero_test(monkeypatch):
             built["bin"] = True
             self.ok = True
 
-    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
-    monkeypatch.setattr(Cli, "BinProcess", _FakeBinProcess)
+    monkeypatch.setattr(cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(cli, "BinProcess", _FakeBinProcess)
     monkeypatch.setattr(
-        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
+        cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
     )
 
     # SYS_UserShell=0 is not a user shell request: the normal binary path runs
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 0))
-    assert Cli.system_tag_list(dos, ctx, "dir", tag_list) == 0
+    assert cli.system_tag_list(dos, ctx, "dir", tag_list) == 0
     assert built == {"shell": False, "bin": True}
     tag_list.free()
 
@@ -1604,22 +1604,22 @@ def lib_dos_cli_user_shell_missing_fallback_test(monkeypatch):
             built["bin"] = True
             self.ok = True
 
-    monkeypatch.setattr(Cli, "ShellProcess", _FailingShellProcess)
-    monkeypatch.setattr(Cli, "BinProcess", _FakeBinProcess)
+    monkeypatch.setattr(cli, "ShellProcess", _FailingShellProcess)
+    monkeypatch.setattr(cli, "BinProcess", _FakeBinProcess)
     monkeypatch.setattr(
-        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
+        cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 0
     )
 
     # a command runs as an ordinary process when the shell cannot be opened
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
-    assert Cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 0
+    assert cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 0
     assert built == {"shell": True, "bin": True}
     tag_list.free()
 
     # an interactive new shell (NULL command) has no fallback: RETURN_ERROR
     built.update(shell=False, bin=False)
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
-    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 10
+    assert cli.system_tag_list(dos, ctx, "", tag_list) == 10
     assert built == {"shell": True, "bin": False}
     tag_list.free()
 
@@ -1634,24 +1634,24 @@ def lib_dos_cli_user_shell_native_run_test(monkeypatch):
     ctx = _user_shell_ctx()
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Input, 0x99))
     # a plain (non-shell) caller always gets a new shell
-    assert Cli._user_shell_requested(tag_list) is True
-    assert Cli._new_shell_launch(ctx, None, tag_list) is True
+    assert cli._user_shell_requested(tag_list) is True
+    assert cli._new_shell_launch(ctx, None, tag_list) is True
     # a native shell caller with only a SYS_Input handle runs through the
     # current shell instead
     ctx.process = SimpleNamespace(is_native_shell=lambda: True)
-    assert Cli._new_shell_launch(ctx, None, tag_list) is False
+    assert cli._new_shell_launch(ctx, None, tag_list) is False
     # ... but a command string marks a *program* the shell runs inline (the
     # RunCommand overload keeps is_native_shell() true): that gets a real shell
-    assert Cli._new_shell_launch(ctx, "dir work:", tag_list) is True
+    assert cli._new_shell_launch(ctx, "dir work:", tag_list) is True
     tag_list.free()
 
     # any NewCLI/NewShell tag makes a native shell open a new shell process
     for tag in (DosTag.SYS_Asynch, DosTag.SYS_CmdStream, DosTag.SYS_InName):
         tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (tag, 1))
-        assert Cli._new_shell_launch(ctx, None, tag_list) is True
+        assert cli._new_shell_launch(ctx, None, tag_list) is True
         tag_list.free()
     # no tag list is never a user-shell request
-    assert Cli._new_shell_launch(ctx, None, None) is False
+    assert cli._new_shell_launch(ctx, None, None) is False
 
 
 def lib_dos_cli_user_shell_native_command_shell_test(monkeypatch):
@@ -1677,13 +1677,13 @@ def lib_dos_cli_user_shell_native_command_shell_test(monkeypatch):
             built["shell"] = True
             super().__init__(*a, **k)
 
-    monkeypatch.setattr(Cli, "ShellProcess", _TrackingShellProcess)
+    monkeypatch.setattr(cli, "ShellProcess", _TrackingShellProcess)
     monkeypatch.setattr(
-        Cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 7
+        cli, "run_sub_process", lambda sched, runner, proc, on_exit=None: 7
     )
 
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1))
-    assert Cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 7
+    assert cli.system_tag_list(dos, ctx, "dir work:", tag_list) == 7
     assert built["shell"] is True
     assert _FakeShellProcess.captured["arg_str"] == "dir work:"
     tag_list.free()
@@ -1701,17 +1701,17 @@ def lib_dos_cli_user_shell_return_code_test(monkeypatch):
     proc = SimpleNamespace(_local_vars={})
     node = SimpleNamespace(lv_Value=SimpleNamespace(aptr=0))
     # no RC variable: fall back to the shell's own exit code
-    assert Cli._shell_rc(ctx, proc, 3972) == 3972
+    assert cli._shell_rc(ctx, proc, 3972) == 3972
     # an RC variable holds the command's code as a string
     value = alloc.alloc_cstr("10")
     node.lv_Value.aptr = value.addr
     proc._local_vars[("rc", 0)] = node
-    assert Cli._shell_rc(ctx, proc, 3972) == 10
+    assert cli._shell_rc(ctx, proc, 3972) == 10
     # a non-numeric RC is ignored
     alloc.free_cstr(value)
     value = alloc.alloc_cstr("nope")
     node.lv_Value.aptr = value.addr
-    assert Cli._shell_rc(ctx, proc, 3972) == 3972
+    assert cli._shell_rc(ctx, proc, 3972) == 3972
     alloc.free_cstr(value)
 
 
@@ -1747,7 +1747,7 @@ def lib_dos_cli_run_sub_process_on_exit_test():
         seen.append((p, ret_code))
         return 42
 
-    rc = Cli.run_sub_process(
+    rc = cli.run_sub_process(
         _Scheduler(),
         lambda code: SimpleNamespace(regs={REG_D0: 5}),
         proc,
@@ -1766,10 +1766,10 @@ def lib_dos_cli_user_shell_native_newcli_test(monkeypatch):
     ctx.process = SimpleNamespace(is_native_shell=lambda: True, cwd="root:")
     dos = SimpleNamespace(file_mgr=_RedirFileMgr(), child_procs={})
 
-    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(cli, "ShellProcess", _FakeShellProcess)
 
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Asynch, 1))
-    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 0
+    assert cli.system_tag_list(dos, ctx, "", tag_list) == 0
     assert _FakeShellProcess.captured["binary"] == "wb:l/Shell-Seg"
     assert ctx.scheduler.added == ["SHELL_TASK"]
     tag_list.free()
@@ -1779,11 +1779,11 @@ def lib_dos_cli_user_shell_native_newcli_test(monkeypatch):
     ctx = _user_shell_ctx()
     dos = SimpleNamespace(file_mgr=_RedirFileMgr(), child_procs={})
 
-    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(cli, "ShellProcess", _FakeShellProcess)
 
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Asynch, 1))
     # SYS_Asynch returns immediately (0 = success) without blocking
-    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 0
+    assert cli.system_tag_list(dos, ctx, "", tag_list) == 0
     # the shell process is registered for child_proc_event and scheduled
     assert isinstance(dos.child_procs["SHELL_TASK"], _FakeShellProcess)
     assert ctx.scheduler.added == ["SHELL_TASK"]
@@ -1797,11 +1797,11 @@ def lib_dos_cli_user_shell_no_scheduler_test(monkeypatch):
     ctx.scheduler = None
     dos = SimpleNamespace(file_mgr=_RedirFileMgr(), child_procs={})
 
-    monkeypatch.setattr(Cli, "ShellProcess", _FakeShellProcess)
+    monkeypatch.setattr(cli, "ShellProcess", _FakeShellProcess)
 
     tag_list = TagList.alloc(alloc, (DosTag.SYS_UserShell, 1), (DosTag.SYS_Asynch, 1))
     # without a scheduler the async request cannot be honored
-    assert Cli.system_tag_list(dos, ctx, "", tag_list) == 10
+    assert cli.system_tag_list(dos, ctx, "", tag_list) == 10
     assert dos.child_procs == {}
     tag_list.free()
 
@@ -1831,18 +1831,18 @@ def _run_ctx(existing):
 def dos_cli_run_builtin_without_command_test(name):
     # the 2.0+ shell builds Run in: there is no C:Run to load
     ctx, _ = _run_ctx(existing=())
-    assert Cli._is_run_builtin(ctx, None, name) is True
+    assert cli._is_run_builtin(ctx, None, name) is True
 
 
 def dos_cli_run_command_on_path_test():
     # a real Run command (the 1.3 C:Run) is run like any other command
     ctx, opened = _run_ctx(existing=("run",))
-    assert Cli._is_run_builtin(ctx, None, "Run") is False
+    assert cli._is_run_builtin(ctx, None, "Run") is False
     # the probe does not leave the file open
     assert opened == ["c:Run"]
 
 
 def dos_cli_run_builtin_other_command_test():
     ctx, _ = _run_ctx(existing=())
-    assert Cli._is_run_builtin(ctx, None, "Runner") is False
-    assert Cli._is_run_builtin(ctx, None, "c:list") is False
+    assert cli._is_run_builtin(ctx, None, "Runner") is False
+    assert cli._is_run_builtin(ctx, None, "c:list") is False

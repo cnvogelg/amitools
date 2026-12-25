@@ -6,7 +6,7 @@ from amitools.vamos.libcore import (
 )
 from amitools.vamos.machine.mock import MockMachine
 from amitools.vamos.machine import Runtime
-from amitools.vamos.lib.VamosTestLibrary import VamosTestLibrary
+from amitools.vamos.lib.vamos_test_library import VamosTestLibrary
 from amitools.vamos.mem import MemoryAlloc
 from amitools.fd import read_lib_fd
 from amitools.vamos.machine.opcodes import op_jmp

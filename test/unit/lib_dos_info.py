@@ -4,9 +4,9 @@ from unittest.mock import Mock
 import pytest
 
 from amitools.vamos.handler import HandlerError, HandlerFileInfo, HandlerInfoData
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.dos.Error import DOSFALSE, DOSTRUE
-from amitools.vamos.lib.dos.Lock import Lock
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.dos.error import DOSFALSE, DOSTRUE
+from amitools.vamos.lib.dos.lock import Lock
 from amitools.vamos.libstructs import FileInfoBlockStruct, InfoDataStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_D1, REG_D2

@@ -4,7 +4,7 @@
 Unix domain socket, TCP listener) and the spec factory; ``pyserial.py`` is the
 optional real-serial-port transport; ``unit.py`` is the renderer-agnostic
 per-unit ``IOExtSer`` engine.  The thin ``serial.device`` adapter lives in
-:mod:`amitools.vamos.dev.SerialDevice`.
+:mod:`amitools.vamos.dev.serial_device`.
 """
 
 from .backend import (

@@ -1,9 +1,9 @@
 """CD-ROM handler: a read-only ISO9660 file system on a block device.
 
-The handler wraps :class:`~amitools.fs.cdrom.CdromVolume` so an ISO9660 image
+The handler wraps :class:`~amitools.fs.cdrom.cdrom_volume` so an ISO9660 image
 (with Rock Ridge and the Amiga ``AS`` extension) is usable through the handler
 API. It is *block* based: the source of blocks is an
-:class:`amitools.fs.blkdev.BlockDevice`, so the handler never touches the host
+:class:`amitools.fs.blkdev.block_device`, so the handler never touches the host
 file system.
 
 A CD-ROM is always read-only: every mutating action is refused with
@@ -12,7 +12,7 @@ separators; resolution is case-insensitive and collapses AmigaDOS parent
 steps.
 """
 
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
 from amitools.fs.cdrom import BACKEND_BUILTIN, CdromVolume
 from amitools.vamos.log import log_handler
 from amitools.vamos.path.amipath import collapse_parent_steps

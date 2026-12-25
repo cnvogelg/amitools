@@ -31,7 +31,7 @@ path packets use the ZERO lock and a BSTR path, fh/lock packets carry the DOS
 handle id, and ``dp_Res2`` reports the :class:`HandlerError` code.
 """
 
-from amitools.vamos.lib.dos.AmiTime import AmiTime, ami_to_sys_time, sys_to_ami_time
+from amitools.vamos.lib.dos.ami_time import AmiTime, ami_to_sys_time, sys_to_ami_time
 from amitools.vamos.lib.dos.action import DosAction
 from amitools.vamos.libstructs import (
     DateStampStruct,

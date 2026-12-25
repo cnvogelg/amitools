@@ -10,22 +10,22 @@ from types import SimpleNamespace
 import pytest
 from handler_contract import HandlerContract, expect_error, make_dir, make_file
 
-from amitools.fs import DosType
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.VolumeFactory import create_volume, open_volume
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.pfs3.PFS3Volume import PFS3Volume
-from amitools.fs.rdb.RDisk import RDisk
+from amitools.fs import dostype
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.volume_factory import create_volume, open_volume
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.pfs3.pfs3_volume import PFS3Volume
+from amitools.fs.rdb.rdisk import RDisk
 from amitools.vamos.handler import AdfsHandler, open_adfs_blkdev
 
 
 def make_handler(path, name="work"):
     """build a fresh PFS3 volume in a hardfile and open a handler on it"""
     blkdev = BlkDevFactory().create(str(path), options={"size": "2M"})
-    create_volume(blkdev, FSString(name), dos_type=DosType.PFS3)
+    create_volume(blkdev, FSString(name), dos_type=dostype.PFS3)
     return AdfsHandler(name, blkdev)
 
 
@@ -157,10 +157,10 @@ def handler_pfs3_format_test(tmp_path):
     assert h.examine_object(h.locate_object("")).name == "fresh"
     expect_error(205, h.locate_object, "f")
     # a dos type chooses the file system
-    h.format("ffs", DosType.DOS3)
+    h.format("ffs", dostype.DOS3)
     assert isinstance(h.volume, ADFSVolume)
-    assert h.volume.get_dos_type() == DosType.DOS3
-    h.format("pfs", DosType.PFS3)
+    assert h.volume.get_dos_type() == dostype.DOS3
+    h.format("pfs", dostype.PFS3)
     assert isinstance(h.volume, PFS3Volume)
     make_file(h, "g", b"y")
     assert read_file(h, "g") == b"y"
@@ -172,11 +172,11 @@ def handler_pfs3_rdb_partition_test(tmp_path):
     raw.create(2 + 64 * 64)
     rdisk = RDisk(raw)
     rdisk.create(DiskGeometry(65, 1, 64), rdb_cyls=1)
-    assert rdisk.add_partition(FSString("DH0"), (1, 64), dos_type=DosType.PFS3)
+    assert rdisk.add_partition(FSString("DH0"), (1, 64), dos_type=dostype.PFS3)
     raw.flush()
     raw.close()
     blkdev = open_adfs_blkdev(str(path), img="rdb", part="DH0")
-    create_volume(blkdev, FSString("Work"), dos_type=DosType.PFS3)
+    create_volume(blkdev, FSString("Work"), dos_type=dostype.PFS3)
     h = AdfsHandler("Work", blkdev)
     assert isinstance(h.volume, PFS3Volume)
     make_file(h, "f", b"part")

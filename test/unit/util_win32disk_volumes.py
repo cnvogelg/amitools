@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from amitools.util.Win32Disk import _Disk
+from amitools.util.win32_disk import _Disk
 
 
 @pytest.mark.parametrize("failure", ["open", "extents"])

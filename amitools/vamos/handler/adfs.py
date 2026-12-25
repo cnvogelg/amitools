@@ -4,7 +4,7 @@ The handler wraps :mod:`amitools.fs` so an OFS/FFS or PFS3 volume (a DD/HD
 floppy image, a hardfile or one RDB partition) is usable through the handler
 API. The file system is chosen from the volume's boot block.
 It is *block* based: the source of blocks is an
-:class:`amitools.fs.blkdev.BlockDevice`, so the handler never touches the
+:class:`amitools.fs.blkdev.block_device`, so the handler never touches the
 host file system.
 
 All paths it receives are volume-relative and use AmigaDOS ``/`` separators.
@@ -16,10 +16,10 @@ read-only: a lookup follows it to the real directory, but ``make_link`` still
 refuses to create one (AmigaDOS behavior).
 """
 
-from amitools.fs import DosType
-from amitools.fs.ADFSDir import MAX_LINK_DEPTH
-from amitools.fs.ADFSSoftLink import ADFSSoftLink
-from amitools.fs.FSError import (
+from amitools.fs import dostype
+from amitools.fs.adfs_dir import MAX_LINK_DEPTH
+from amitools.fs.adfs_soft_link import ADFSSoftLink
+from amitools.fs.fs_error import (
     DELETE_NOT_ALLOWED,
     FILE_NOT_FOUND,
     INVALID_COMMENT,
@@ -31,13 +31,13 @@ from amitools.fs.FSError import (
     NO_FREE_BLOCKS,
     TOO_MANY_LEVELS,
 )
-from amitools.fs.FileName import FileName
-from amitools.fs.FSString import FSString
-from amitools.fs.TimeStamp import TimeStamp, amiga_epoch
-from amitools.fs.VolumeFactory import create_volume, open_volume
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.pfs3.PFS3Node import PFS3DirLink, PFS3FileLink, PFS3SoftLink
-from amitools.fs.pfs3.PFS3Volume import PFS3Volume
+from amitools.fs.filename import FileName
+from amitools.fs.fs_string import FSString
+from amitools.fs.timestamp import TimeStamp, amiga_epoch
+from amitools.fs.volume_factory import create_volume, open_volume
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.pfs3.pfs3_node import PFS3DirLink, PFS3FileLink, PFS3SoftLink
+from amitools.fs.pfs3.pfs3_volume import PFS3Volume
 from amitools.vamos.log import log_handler
 from amitools.vamos.path.amipath import collapse_parent_steps
 
@@ -667,9 +667,9 @@ class AdfsHandler(FileSystemHandler):
         self._check_writable()
         if not dos_type:
             if isinstance(self.volume, PFS3Volume):
-                dos_type = DosType.PFS3
+                dos_type = dostype.PFS3
             else:
-                dos_type = DosType.DOS0
+                dos_type = dostype.DOS0
         try:
             self.volume = create_volume(
                 self.blkdev, FSString(vol_name), dos_type=dos_type

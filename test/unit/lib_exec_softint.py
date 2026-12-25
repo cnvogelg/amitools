@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from amitools.vamos.lib.lexec.msgfunc import MessageMixin
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.lib.lexec.softint import SoftIntFunc
 from amitools.vamos.libstructs import InterruptStruct, MsgPortFlags, NodeType
 from amitools.vamos.libtypes import Message, MsgPort

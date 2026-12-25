@@ -3,8 +3,8 @@
 from types import SimpleNamespace
 
 from amitools.vamos.cmdcore import CommandManager, ResidentCommands
-from amitools.vamos.lib.dos.Helper import alloc_mem, free_mem
-from amitools.vamos.lib.dos.Segments import add_segment, find_segment
+from amitools.vamos.lib.dos.helper import alloc_mem, free_mem
+from amitools.vamos.lib.dos.segments import add_segment, find_segment
 from amitools.vamos.libstructs import DosInfoStruct
 from amitools.vamos.machine import Machine, Runtime
 from amitools.vamos.mem import MemoryAlloc

@@ -3,11 +3,11 @@
 import pytest
 import shutil
 
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
 from amitools.fs.fsck import Fsck, FsckConfig, FsckResult
-from amitools.fs.fsck.FsckResult import IssueType, Severity
+from amitools.fs.fsck.fsck_result import IssueType, Severity
 
 
 class TestFsckConfig:
@@ -245,7 +245,7 @@ class TestFsckOutputMode:
 
         # Run fsck with output
         copy_path = tmp_path / "copy.adf"
-        from amitools.fs.fsck.Fsck import fsck_image
+        from amitools.fs.fsck.fsck import fsck_image
 
         config = FsckConfig()
         config.repair = True

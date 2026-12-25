@@ -1,5 +1,5 @@
 from .proc import ProcessModeBase
-from amitools.vamos.lib.dos.Process import (
+from amitools.vamos.lib.dos.process import (
     SHELL_FROM_DEFAULT,
     SHELL_SEG_DEFAULT,
     ShellProcess,

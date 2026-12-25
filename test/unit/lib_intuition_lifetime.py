@@ -6,8 +6,8 @@ import pytest
 
 from amitools.vamos.label import LabelManager
 from amitools.vamos.display import DisplayConfig, create_display
-from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
+from amitools.vamos.lib.intuition_library import IntuitionLibrary
+from amitools.vamos.lib.graphics_library import GraphicsLibrary
 from amitools.vamos.lib.graphics import TextAttrStruct
 from amitools.vamos.lib.intuition import NewScreenStruct, TextFontStruct
 from amitools.vamos.machine import REG_A0, REG_D0

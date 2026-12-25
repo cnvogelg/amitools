@@ -9,8 +9,8 @@ from types import MethodType, SimpleNamespace
 
 from amitools.vamos.astructs import CSTR, LONG
 from amitools.vamos.handler import HandlerError
-from amitools.vamos.lib.dos.DosList import DosList
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.dos_list import DosList
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_DEVICE_NOT_MOUNTED,
@@ -21,8 +21,8 @@ from amitools.vamos.lib.dos.Error import (
     ERROR_REQUIRED_ARG_MISSING,
     NO_ERROR,
 )
-from amitools.vamos.lib.dos.FileManager import FileManager
-from amitools.vamos.lib.DosLibrary import DosLibrary
+from amitools.vamos.lib.dos.file_manager import FileManager
+from amitools.vamos.lib.dos_library import DosLibrary
 from amitools.vamos.libstructs import NotifyRequestStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_D0, REG_D1, REG_D2, REG_D3, REG_D4, REG_D5

@@ -7,7 +7,7 @@ the Stage 2 set of implemented functions must not shrink.
 """
 
 from amitools.fd import read_lib_fd
-from amitools.vamos.lib.UtilityLibrary import UtilityLibrary
+from amitools.vamos.lib.utility_library import UtilityLibrary
 from amitools.vamos.libcore.impl import LibImplScanner
 
 # Stage 2: every public LVO is implemented (27 Stage 1 + 16 Stage 2).

@@ -1,6 +1,6 @@
 from amitools.vamos.libstructs import TimeRequestStruct
 from amitools.vamos.libtypes import TimeVal
-from amitools.vamos.dev.TimerDevice import TimerDevice
+from amitools.vamos.dev.timer_device import TimerDevice
 
 
 def gen_timer_task(timer_func):

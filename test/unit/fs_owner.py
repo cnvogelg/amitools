@@ -10,13 +10,13 @@ import struct
 
 import pytest
 
-from amitools.fs import DosType
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs import dostype
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
 
 
-def make_volume(tmp_path, name="work", dos_type=DosType.DOS0):
+def make_volume(tmp_path, name="work", dos_type=dostype.DOS0):
     blkdev = ADFBlockDevice(str(tmp_path / "v.adf"))
     blkdev.create()
     volume = ADFSVolume(blkdev)
@@ -44,7 +44,7 @@ def fs_owner_default_test(tmp_path):
 
 @pytest.mark.parametrize(
     "dos_type",
-    [DosType.DOS0, DosType.DOS3, DosType.DOS5, DosType.DOS7],
+    [dostype.DOS0, dostype.DOS3, dostype.DOS5, dostype.DOS7],
     ids=["ofs", "ffs", "dircache", "longname"],
 )
 def fs_owner_roundtrip_test(tmp_path, dos_type):
@@ -81,7 +81,7 @@ def fs_owner_hand_written_test(tmp_path):
 
 
 def fs_owner_dircache_record_test(tmp_path):
-    volume, blkdev = make_volume(tmp_path, dos_type=DosType.DOS5)
+    volume, blkdev = make_volume(tmp_path, dos_type=dostype.DOS5)
     volume.write_file(b"hello", FSString("f"))
     node = volume.get_path_name(FSString("f"))
     node.change_owner(7, 8)

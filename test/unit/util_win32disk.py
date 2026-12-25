@@ -10,7 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from amitools.util.Win32Disk import _Win32
+from amitools.util.win32_disk import _Win32
 
 
 @pytest.mark.parametrize("error", [0, 183, 5])
@@ -41,7 +41,7 @@ def native_disk_lock_process_test():
     api = _Win32()
     handle = api.lock_disk(number)
     code = (
-        "from amitools.util.Win32Disk import _Win32; a=_Win32(); "
+        "from amitools.util.win32_disk import _Win32; a=_Win32(); "
         "a.close(a.lock_disk(%d))" % number
     )
     root = Path(__file__).resolve().parents[2]

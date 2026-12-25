@@ -501,8 +501,8 @@ class DiskSession:
         device is installed at all: the default stub is removed so
         ``OpenDevice("trackdisk.device")`` fails and no ``DFx:`` unit exists.
         """
-        from amitools.vamos.dev.ScsiDevice import ScsiDevice
-        from amitools.vamos.dev.TrackdiskDevice import TrackdiskDevice
+        from amitools.vamos.dev.scsi_device import ScsiDevice
+        from amitools.vamos.dev.trackdisk_device import TrackdiskDevice
 
         if self._installed:
             raise RuntimeError("disk devices are already installed")

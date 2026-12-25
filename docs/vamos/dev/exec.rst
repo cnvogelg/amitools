@@ -8,7 +8,7 @@ vamos has to provide a reasonably faithful implementation before any real
 program can run.
 
 vamos implements the ``exec.library`` API in Python. The entry point is
-:class:`amitools.vamos.lib.ExecLibrary.ExecLibrary`; the actual LVOs are grouped
+:class:`amitools.vamos.lib.exec_library.ExecLibrary`; the actual LVOs are grouped
 by topic into mixin classes in :mod:`amitools.vamos.lib.lexec`. This page
 describes that layout. For how a library call is trapped and dispatched in
 general, see :doc:`architecture` and :doc:`lib`.

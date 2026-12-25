@@ -24,7 +24,7 @@ Keeping the boundary packet-shaped has two advantages:
 
 The handler API lives in :mod:`amitools.vamos.handler`. The registry and
 volume/device plumbing live in :mod:`amitools.vamos.handler.mgr`; the DOS
-layer in :mod:`amitools.vamos.lib.DosLibrary` calls into it.
+layer in :mod:`amitools.vamos.lib.dos_library` calls into it.
 
 
 API reference

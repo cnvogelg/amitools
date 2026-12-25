@@ -2,7 +2,7 @@ import pytest
 
 from amitools.vamos.libcore import LibCtx, LibProxyGen
 from amitools.vamos.libcore.util import SR_NEGATIVE, SR_ZERO, set_sr_from_d0
-from amitools.vamos.lib.VamosTestLibrary import VamosTestLibrary
+from amitools.vamos.lib.vamos_test_library import VamosTestLibrary
 from amitools.vamos.machine.mock import MockMachine
 from amitools.vamos.machine import Runtime
 from amitools.vamos.mem import MemoryAlloc

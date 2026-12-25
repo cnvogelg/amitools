@@ -11,14 +11,14 @@ import shutil
 
 import pytest
 
-import amitools.fs.DosType as DosType
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.HDFBlockDevice import HDFBlockDevice
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.block.BootBlock import BootBlock
-from amitools.fs.rdb.RDisk import RDisk
+import amitools.fs.dostype as DosType
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.hdf_block_device import HDFBlockDevice
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.block.boot_block import BootBlock
+from amitools.fs.rdb.rdisk import RDisk
 from amitools.vamos.disk import DiskImage, DiskSession, RawDiskImage, open_disk_backend
 
 

@@ -1,6 +1,6 @@
 import pytest
 
-from amitools.fs.FSString import FSString
+from amitools.fs.fs_string import FSString
 
 
 @pytest.mark.parametrize("value", range(256))

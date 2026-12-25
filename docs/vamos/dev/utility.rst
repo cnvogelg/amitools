@@ -7,7 +7,7 @@ routines, the hook callback dispatcher, the 32/64-bit integer math helpers and
 the V39 named-object name spaces.
 
 vamos implements the ``utility.library`` API in Python. The entry point is
-:class:`amitools.vamos.lib.UtilityLibrary.UtilityLibrary`; the actual LVOs are
+:class:`amitools.vamos.lib.utility_library.UtilityLibrary`; the actual LVOs are
 grouped by topic into mixin classes in :mod:`amitools.vamos.lib.util`. This
 page describes that layout. For how a library call is trapped and dispatched in
 general, see :doc:`architecture` and :doc:`lib`, and :doc:`exec` for the same
@@ -58,7 +58,7 @@ of the topic mixins it inherits from. The split follows the comment banners of
 
 The ``UtilityLibrary`` MRO places all mixins before ``LibImpl``, so the scanner
 in :mod:`amitools.vamos.libcore.impl` sees each LVO as a normal method of the
-library. The date helpers (``AmiDate.py``) and the flag enums (``flags.py``)
+library. The date helpers (``ami_date.py``) and the flag enums (``flags.py``)
 live next to the mixins; they are not mixins themselves.
 
 The tag LVOs accept ``TagList`` / ``TagArray`` / ``TagItem`` wrappers from
@@ -117,7 +117,7 @@ vamos implements every public ``utility.library`` LVO, including the five
   terminator, or ``NULL`` when the buffer was too small (a partial copy is
   still made).
 - ``VSNPrintf`` reuses the ``printf()`` helper from
-  :mod:`amitools.vamos.lib.dos.Printf` and returns the required buffer size
+  :mod:`amitools.vamos.lib.dos.printf` and returns the required buffer size
   including the trailing NUL.
 
 The split is reported by ``test/unit/lib_utility_scan.py``, which scans

@@ -24,7 +24,7 @@ Layering
              │  DOS packet                       │  OpenDevice / DoIO
              ▼                                   ▼
         CONSOLE: handler                   console.device LibImpl
-        (handler/console.py)               (lib/ConsoleDevice.py)
+        (handler/console.py)               (dev/console_device.py)
              │  ConsoleUnit                      │  ConsoleUnit
              └───────────────┬──────────────────┘
                              ▼
@@ -216,8 +216,8 @@ closes the unit (which releases the geometry install it took; see
 ``console.device`` LibImpl
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-:class:`~amitools.vamos.lib.ConsoleDevice.ConsoleDevice` (in
-:mod:`amitools.vamos.lib.ConsoleDevice`) is the AmigaOS-compatible face. It is a
+:class:`~amitools.vamos.dev.console_device.ConsoleDevice` (in
+:mod:`amitools.vamos.dev.console_device`) is the AmigaOS-compatible face. It is a
 thin ``LibImpl`` adapter that reads and writes the guest ``IORequest`` and
 routes ``RawKeyConvert``/``CDInputHandler`` to the engine:
 

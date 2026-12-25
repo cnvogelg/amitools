@@ -132,7 +132,7 @@ def graphics_native_sdl_window_and_render_test(monkeypatch):
         ctx.cpu.w_reg(REG_A0, block.addr)
         ctx.cpu.w_reg(REG_D0, 2)
         graphics.Text(ctx)
-        from amitools.vamos.lib.GraphicsLibrary import BFTemplate
+        from amitools.vamos.lib.graphics_library import BFTemplate
 
         assert (
             len([cmd for cmd in backing.batch.commands if isinstance(cmd, BFTemplate)])

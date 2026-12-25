@@ -1,4 +1,4 @@
-from amitools.vamos.lib.dos.DosList import DosList
+from amitools.vamos.lib.dos.dos_list import DosList
 
 LDF_DEVICES = 1 << 2
 LDF_VOLUMES = 1 << 3

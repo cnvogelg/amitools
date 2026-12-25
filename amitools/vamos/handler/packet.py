@@ -18,7 +18,7 @@ implements :meth:`_dopkt` with real ``SendPkt``/``WaitPkt`` calls against a
 native handler port.
 """
 
-from amitools.vamos.lib.dos.AmiTime import AmiTime, ami_to_sys_time, sys_to_ami_time
+from amitools.vamos.lib.dos.ami_time import AmiTime, ami_to_sys_time, sys_to_ami_time
 from amitools.vamos.lib.dos.action import DosAction
 from amitools.vamos.libstructs import (
     DateStampStruct,

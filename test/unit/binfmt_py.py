@@ -1,7 +1,7 @@
 import io
 
-from amitools.binfmt.BinFmt import BinFmt
-from amitools.binfmt.BinImage import BIN_IMAGE_TYPE_PY
+from amitools.binfmt.bin_fmt import BinFmt
+from amitools.binfmt.bin_image import BIN_IMAGE_TYPE_PY
 from amitools.binfmt.py import BinFmtPy, is_python_shebang, read_shebang
 
 

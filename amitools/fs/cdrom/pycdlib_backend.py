@@ -1,6 +1,6 @@
 """Optional ``pycdlib`` backend for the CD-ROM reader.
 
-The built-in :mod:`~amitools.fs.cdrom.ISO9660Volume` reader is the default and
+The built-in :mod:`~amitools.fs.cdrom.iso9660_volume` reader is the default and
 has no dependency. This module is the alternative backend selected with
 ``?backend=pycdlib``; it uses the third-party ``pycdlib`` package when it is
 installed (``amitools[cdrom]`` or ``pip install pycdlib``). It is never a hard
@@ -20,7 +20,7 @@ import calendar
 import struct
 
 from . import rockridge
-from .ISO9660Volume import DEFAULT_VOLUME_NAME, DOS_TYPE_ISO
+from .iso9660_volume import DEFAULT_VOLUME_NAME, DOS_TYPE_ISO
 
 # the SUSP entries pycdlib knows how to parse; anything else is stripped from
 # the System Use Area so it cannot abort pycdlib (the Amiga ``AS`` in particular)
@@ -178,7 +178,7 @@ def _install_shim():
 
 
 class _BlkDevFile:
-    """present a :class:`~amitools.fs.blkdev.BlockDevice` as a read-only file
+    """present a :class:`~amitools.fs.blkdev.block_device` as a read-only file
 
     ``pycdlib`` wants a seekable binary file object; the CD-ROM is a block
     device, so this adapts one to the other. Reads are served block by block.

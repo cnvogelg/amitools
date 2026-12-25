@@ -1,4 +1,4 @@
-from amitools.vamos.lib.dos.Printf import printf
+from amitools.vamos.lib.dos.printf import printf
 from amitools.vamos.log import log_utility
 from amitools.vamos.machine.regs import REG_A0, REG_A1, REG_A2, REG_D0
 

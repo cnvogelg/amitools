@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from amitools.vamos.label import LabelManager
-from amitools.vamos.lib.BsdSocketLibrary import BsdSocketLibrary, SockAddrStruct
+from amitools.vamos.lib.bsdsocket_library import BsdSocketLibrary, SockAddrStruct
 from amitools.vamos.machine import (
     REG_A0,
     REG_A1,

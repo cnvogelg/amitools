@@ -25,7 +25,7 @@ from .mode import ModeContext, ProcArgs
 from .mode.base import run_task_list
 from .disk import DiskSession, DiskController
 from .path.spec import Spec
-from .dev.SerialDevice import SerialDevice
+from .dev.serial_device import SerialDevice
 from .dev.serial import BackendError as SerialBackendError
 from .dev.serial import build_backends
 

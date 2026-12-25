@@ -11,15 +11,15 @@ import argparse
 import pprint
 import time
 
-from amitools.scan.FileScanner import FileScanner
-from amitools.scan.ADFSScanner import ADFSScanner
-from amitools.scan.ArchiveScanner import ZipScanner, LhaScanner
-from amitools.binfmt.hunk import Hunk
-from amitools.binfmt.hunk import HunkReader
-from amitools.binfmt.hunk import HunkShow
-from amitools.binfmt.hunk import HunkRelocate
+from amitools.scan.file_scanner import FileScanner
+from amitools.scan.adfs_scanner import ADFSScanner
+from amitools.scan.archive_scanner import ZipScanner, LhaScanner
+from amitools.binfmt.hunk import hunk
+from amitools.binfmt.hunk import hunk_reader
+from amitools.binfmt.hunk import hunk_show
+from amitools.binfmt.hunk import hunk_relocate
 import amitools.binfmt.elf
-from ..util.HexDump import print_hex
+from ..util.hex_dump import print_hex
 
 
 def print_pretty(data):
@@ -44,8 +44,8 @@ class HunkCommand:
         print("%s (%.4fs)" % (path, delta), end=" ")
 
         # abort if hunk parser failed!
-        if error_code != Hunk.RESULT_OK:
-            print(Hunk.result_names[error_code], hunk_file.error_string)
+        if error_code != hunk.RESULT_OK:
+            print(hunk.result_names[error_code], hunk_file.error_string)
             if self.args.dump:
                 print_pretty(hunk_file.hunks)
             self.failed_files.append((path, "READ: " + hunk_file.error_string))
@@ -67,7 +67,7 @@ class HunkCommand:
             return not self.args.stop
 
         # print recognized file type name
-        print(Hunk.type_names[hunk_file.type], end=" ")
+        print(hunk.type_names[hunk_file.type], end=" ")
 
         # if verbose then print hunk structure
         if self.args.verbose:
@@ -87,7 +87,7 @@ class HunkCommand:
 
     def result(self):
         for code in list(self.counts.keys()):
-            print(Hunk.result_names[code], ":", self.counts[code])
+            print(hunk.result_names[code], ":", self.counts[code])
         for failed in self.failed_files:
             print(failed[0], failed[1])
         return 0
@@ -95,13 +95,13 @@ class HunkCommand:
     def process_file(self, scan_file):
         path = scan_file.get_path()
         fobj = scan_file.get_fobj()
-        hunk_file = HunkReader.HunkReader()
+        hunk_file = hunk_reader.HunkReader()
         start = time.perf_counter()
         result = hunk_file.read_file_obj(path, fobj)
         end = time.perf_counter()
         delta = end - start
         # ignore non hunk files
-        if result == Hunk.RESULT_NO_HUNK_FILE:
+        if result == hunk.RESULT_NO_HUNK_FILE:
             return True
         return self.handle_file(path, hunk_file, result, delta)
 
@@ -146,7 +146,7 @@ class Info(HunkCommand):
     def handle_hunk_file(self, path, hunk_file):
         args = self.args
         # verbose all hunk
-        hs = HunkShow.HunkShow(
+        hs = hunk_show.HunkShow(
             hunk_file,
             show_relocs=args.show_relocs,
             show_debug=args.show_debug,
@@ -165,11 +165,11 @@ class Info(HunkCommand):
 
 class Relocate(HunkCommand):
     def handle_hunk_file(self, path, hunk_file):
-        if hunk_file.type != Hunk.TYPE_LOADSEG:
+        if hunk_file.type != hunk.TYPE_LOADSEG:
             print("ERROR: can only relocate LoadSeg()able files:", path)
             return False
 
-        rel = HunkRelocate.HunkRelocate(hunk_file, verbose=self.args.verbose)
+        rel = hunk_relocate.HunkRelocate(hunk_file, verbose=self.args.verbose)
         # get sizes of all segments
         sizes = rel.get_sizes()
         # calc begin addrs for all segments
@@ -201,12 +201,12 @@ class ElfInfo:
 
     def run(self):
         for f in self.args.files:
-            reader = amitools.binfmt.elf.ELFReader()
+            reader = amitools.binfmt.elf.elf_reader()
             elf = reader.load(open(f, "rb"))
             if elf is None:
                 print("ERROR loading ELF:", elf.error_string)
                 return 1
-            dumper = amitools.binfmt.elf.ELFDumper(elf)
+            dumper = amitools.binfmt.elf.elf_dumper(elf)
             dumper.dump_sections(
                 show_relocs=self.args.show_relocs, show_debug=self.args.show_debug
             )

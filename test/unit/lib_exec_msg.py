@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from amitools.vamos.lib.lexec.msgfunc import MessageMixin
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.libstructs import MessageStruct, MsgPortStruct, MsgPortFlags
 from amitools.vamos.libtypes import Message, MsgPort
 from amitools.vamos.machine.mock import MockMemory

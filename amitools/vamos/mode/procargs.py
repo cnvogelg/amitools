@@ -1,5 +1,5 @@
-from amitools.vamos.lib.dos.CommandLine import CommandLine
-from amitools.vamos.lib.dos.SysArgs import sys_args_to_ami_arg_str
+from amitools.vamos.lib.dos.command_line import CommandLine
+from amitools.vamos.lib.dos.sys_args import sys_args_to_ami_arg_str
 from amitools.vamos.log import log_proc
 
 

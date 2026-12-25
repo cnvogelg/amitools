@@ -32,14 +32,14 @@ from amitools.vamos.machine.regs import (
     REG_D1,
 )
 
-from .Args import free_args, read_args, read_item
-from .Cli import create_proc, execute, run_command
-from .Date import date_stamp
-from .DeviceProc import device_proc
-from .DosList import add_dos_entry, free_dos_entry, make_dos_entry
-from .DosPacket import do_pkt, reply_pkt, send_pkt, wait_pkt
-from .Error import ERROR_NO_FREE_STORE
-from .FileIO import (
+from .args import free_args, read_args, read_item
+from .cli import create_proc, execute, run_command
+from .date import date_stamp
+from .device_proc import device_proc
+from .dos_list import add_dos_entry, free_dos_entry, make_dos_entry
+from .dos_packet import do_pkt, reply_pkt, send_pkt, wait_pkt
+from .error import ERROR_NO_FREE_STORE
+from .file_io import (
     close_file,
     create_dir,
     delete_file,
@@ -59,7 +59,7 @@ from .FileIO import (
     ungetc,
     write_file,
 )
-from .Lock import (
+from .lock import (
     current_dir,
     examine,
     exnext,
@@ -68,9 +68,9 @@ from .Lock import (
     parent_dir,
     unlock as dos_unlock,
 )
-from .PathPart import split_name
-from .Segments import load_seg, unload_seg
-from .Stdio import io_err
+from .path_part import split_name
+from .segments import load_seg, unload_seg
+from .stdio import io_err
 
 # ---------------------------------------------------------------------------
 # GV slot indices (byte offset >> 2), from AROS ``bcpl.inc``.

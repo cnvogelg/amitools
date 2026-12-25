@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from amitools.vamos.lib.UtilityLibrary import UtilityLibrary
+from amitools.vamos.lib.utility_library import UtilityLibrary
 from amitools.vamos.lib.util.namefunc import (
     ANO_Flags,
     ANO_NameSpace,

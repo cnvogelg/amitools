@@ -106,7 +106,7 @@ class ResidentCommands:
             self.entries = []
             return
         # imported lazily: the dos.library module is heavy and only needed here
-        from amitools.vamos.lib.dos.Segments import rem_segment
+        from amitools.vamos.lib.dos.segments import rem_segment
 
         for name, seg_addr, b_addr in self.entries:
             rem_segment(self.dos, self.ctx, seg_addr)

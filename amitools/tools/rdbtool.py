@@ -8,19 +8,19 @@ import argparse
 import os.path
 import json
 
-from amitools.util.CommandQueue import CommandQueue
-from amitools.fs.FSError import FSError
-from amitools.fs.FSString import FSString
-from amitools.fs.rdb.RDisk import RDisk, open_rdb_blkdev
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.ImageFile import ImageFile
-from ..fs.DosType import num_to_tag_str, parse_dos_type_str, read_dostype_from_file
-from amitools.fs.block.rdb.PartitionBlock import PartitionBlock, PartitionDosEnv
-from amitools.fs.block.rdb.FSHeaderBlock import FSHeaderDeviceNode
-import amitools.util.KeyValue as KeyValue
-import amitools.util.ByteSize as ByteSize
-import amitools.util.VerTag as VerTag
+from amitools.util.command_queue import CommandQueue
+from amitools.fs.fs_error import FSError
+from amitools.fs.fs_string import FSString
+from amitools.fs.rdb.rdisk import RDisk, open_rdb_blkdev
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.image_file import ImageFile
+from ..fs.dostype import num_to_tag_str, parse_dos_type_str, read_dostype_from_file
+from amitools.fs.block.rdb.partition_block import PartitionBlock, PartitionDosEnv
+from amitools.fs.block.rdb.fs_header_block import FSHeaderDeviceNode
+import amitools.util.key_value as KeyValue
+import amitools.util.byte_size as ByteSize
+import amitools.util.ver_tag as VerTag
 
 
 # ----- commands -----

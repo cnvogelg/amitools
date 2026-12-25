@@ -19,7 +19,7 @@ import pytest
 from amitools.vamos.disk import DiskSession
 from amitools.vamos.handler.base import MODE_NEWFILE, HandlerError
 from amitools.vamos.handler.native import NativeHandler
-from amitools.vamos.lib.dos.Error import ERROR_DISK_WRITE_PROTECTED
+from amitools.vamos.lib.dos.error import ERROR_DISK_WRITE_PROTECTED
 from amitools.vamos.libmgr import SetupLibManager
 from amitools.vamos.main import wire_handler_transports
 from amitools.vamos.machine import Machine, MemoryMap, Runtime

@@ -12,11 +12,11 @@ import os
 
 import pytest
 
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.HDFBlockDevice import HDFBlockDevice
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.rdb.RDisk import RDisk
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.hdf_block_device import HDFBlockDevice
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.rdb.rdisk import RDisk
 from amitools.vamos.disk import DiskSession
 from amitools.vamos.handler.base import MODE_NEWFILE
 from amitools.vamos.handler.native import NativeHandler

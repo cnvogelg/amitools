@@ -1,4 +1,4 @@
-from amitools.vamos.lib.dos.PatternMatch import (
+from amitools.vamos.lib.dos.pattern_match import (
     pattern_parse,
     pattern_match,
 )

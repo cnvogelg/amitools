@@ -25,7 +25,7 @@ def graphics_lifetime_setup_rollback_test(monkeypatch, labels, failure):
     sdl.SDL_Color = lambda *args: args
     if failure == "palette":
         monkeypatch.setattr(
-            "amitools.vamos.lib.GraphicsLibrary.create_amiga_palette",
+            "amitools.vamos.lib.graphics_library.create_amiga_palette",
             Mock(side_effect=RuntimeError("palette")),
         )
     allocate = ctx.alloc.alloc_memory

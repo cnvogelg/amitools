@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from amitools.vamos.dev import IOERR_NOCMD
-from amitools.vamos.dev.TimerDevice import (
+from amitools.vamos.dev.timer_device import (
     AMIGA_EPOCH_OFFSET,
     TR_ADDREQUEST,
     TR_GETSYSTIME,
@@ -67,7 +67,7 @@ def timer_beginio_unknown_command_test():
 
 
 def timer_getsystime_matches_datestamp_epoch_test(monkeypatch):
-    from amitools.vamos.lib.dos.AmiTime import sys_to_ami_time
+    from amitools.vamos.lib.dos.ami_time import sys_to_ami_time
 
     monkeypatch.setattr(time, "time", lambda: HOST_TIME)
     secs, _ = TimerDevice.get_sys_time_values()

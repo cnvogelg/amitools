@@ -143,8 +143,8 @@ def romtool_split_build_bcpl_rom_test(toolrun, tmpdir):
     # pre-2.0 Kickstart ROMs (here 34.5) contain old-style BCPL relocations in
     # dos.library. A split/build round-trip must preserve them and write them
     # back in the same place.
-    from amitools.binfmt.hunk.Hunk import HUNK_AMITOOLS_BCPLRELOC32
-    from amitools.binfmt.hunk.HunkBlockFile import HunkBlockFile
+    from amitools.binfmt.hunk.hunk import HUNK_AMITOOLS_BCPLRELOC32
+    from amitools.binfmt.hunk.hunk_block_file import HunkBlockFile
     from amitools.rom import kickrom
 
     rom = "roms/amiga-os-130.rom"

@@ -4,8 +4,8 @@ from unittest.mock import Mock
 import pytest
 
 from amitools.vamos.display.base import Color, Display
-from amitools.vamos.lib.GraphicsLibrary import RPBatch, BFText, BFDraw, BFRectFill
-from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
+from amitools.vamos.lib.graphics_library import RPBatch, BFText, BFDraw, BFRectFill
+from amitools.vamos.lib.intuition_library import IntuitionLibrary
 from amitools.vamos.lib.graphics_surface import RasterSurface, RasterState
 
 

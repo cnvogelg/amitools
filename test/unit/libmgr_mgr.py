@@ -5,12 +5,12 @@ from amitools.vamos.libcore import LibCtx
 from amitools.vamos.libmgr import LibManager, LibMgrCfg, LibCfg
 from amitools.vamos.machine import Machine, Runtime
 from amitools.vamos.mem import MemoryAlloc
-from amitools.vamos.lib.lexec.ExecLibCtx import ExecLibCtx
-from amitools.vamos.lib.dos.DosLibCtx import DosLibCtx
-from amitools.vamos.lib.ExecLibrary import ExecLibrary
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.VamosTestLibrary import VamosTestLibrary
-from amitools.vamos.dev.VamosTestDevice import VamosTestDevice
+from amitools.vamos.lib.lexec.exec_lib_ctx import ExecLibCtx
+from amitools.vamos.lib.dos.dos_lib_ctx import DosLibCtx
+from amitools.vamos.lib.exec_library import ExecLibrary
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.vamos_test_library import VamosTestLibrary
+from amitools.vamos.dev.vamos_test_device import VamosTestDevice
 from amitools.vamos.loader import SegmentLoader
 from amitools.vamos.trace import TraceManager
 from helper import HostFileOpener

@@ -1,7 +1,7 @@
 import pytest
 
 from amitools.vamos.error import UnsupportedFeatureError
-from amitools.vamos.lib.dos.Error import (
+from amitools.vamos.lib.dos.error import (
     DOSFALSE,
     DOSTRUE,
     ERROR_NO_MORE_ENTRIES,

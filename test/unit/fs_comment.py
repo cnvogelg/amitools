@@ -2,25 +2,25 @@ import struct
 
 import pytest
 
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSError import FSError, INVALID_COMMENT, NO_FREE_BLOCKS
-from amitools.fs.FSString import FSString
-from amitools.fs.FileName import FileName
-from amitools.fs.Imager import Imager
-from amitools.fs.MetaInfo import MetaInfo
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.HDFBlockDevice import HDFBlockDevice
-from amitools.fs.block.Block import Block
-from amitools.fs.block.CommentBlock import CommentBlock
-from amitools.fs.block.DirCacheBlock import DirCacheBlock, DirCacheRecord
-from amitools.fs.block.FileDataBlock import FileDataBlock
-from amitools.fs.block.FileHeaderBlock import FileHeaderBlock
-from amitools.fs.block.RootBlock import RootBlock
-from amitools.fs.block.UserDirBlock import UserDirBlock
-from amitools.fs.validate.Log import Log
-from amitools.fs.validate.Validator import Validator
-import amitools.fs.DosType as DosType
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_error import FSError, INVALID_COMMENT, NO_FREE_BLOCKS
+from amitools.fs.fs_string import FSString
+from amitools.fs.filename import FileName
+from amitools.fs.imager import Imager
+from amitools.fs.meta_info import MetaInfo
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.hdf_block_device import HDFBlockDevice
+from amitools.fs.block.block import Block
+from amitools.fs.block.comment_block import CommentBlock
+from amitools.fs.block.dir_cache_block import DirCacheBlock, DirCacheRecord
+from amitools.fs.block.file_data_block import FileDataBlock
+from amitools.fs.block.file_header_block import FileHeaderBlock
+from amitools.fs.block.root_block import RootBlock
+from amitools.fs.block.user_dir_block import UserDirBlock
+from amitools.fs.validate.log import Log
+from amitools.fs.validate.validator import Validator
+import amitools.fs.dostype as DosType
 from amitools.tools.xdftool import main as xdftool_main
 
 DOS_TYPES = [DosType.DOS0 + n for n in range(8)]

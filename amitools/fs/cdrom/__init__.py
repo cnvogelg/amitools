@@ -11,11 +11,11 @@ The package implements the parts of ISO9660 an Amiga CD-ROM uses:
 optional second backend.
 """
 
-from .CdromVolume import BACKEND_BUILTIN, BACKEND_PYCDLIB, CdromVolume
-from .ISO9660Dir import ISO9660Dir
-from .ISO9660File import ISO9660File
-from .ISO9660Record import ISO9660Record
-from .ISO9660Volume import DOS_TYPE_ISO, ISO9660Volume
+from .cdrom_volume import BACKEND_BUILTIN, BACKEND_PYCDLIB, CdromVolume
+from .iso9660_dir import ISO9660Dir
+from .iso9660_file import ISO9660File
+from .iso9660_record import ISO9660Record
+from .iso9660_volume import DOS_TYPE_ISO, ISO9660Volume
 
 __all__ = [
     "BACKEND_BUILTIN",

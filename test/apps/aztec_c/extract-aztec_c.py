@@ -33,8 +33,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, os.pardir, os.pardir, os.pardir))
 sys.path.insert(1, REPO)
 
-from amitools.fs.ADFSVolume import ADFSVolume  # noqa: E402
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory  # noqa: E402
+from amitools.fs.adfs_volume import ADFSVolume  # noqa: E402
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # the public download and the exact floppies it must contain

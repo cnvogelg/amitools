@@ -15,7 +15,7 @@ from amitools.vamos.handler.base import (
     ERROR_RECORD_NOT_LOCKED,
     REC_EXCLUSIVE,
 )
-from amitools.vamos.lib.dos.FileHandle import FileHandle
+from amitools.vamos.lib.dos.file_handle import FileHandle
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc
 

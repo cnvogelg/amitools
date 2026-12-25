@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 from amitools.fd import generate_fd, read_lib_fd
 from amitools.vamos.disk.backend import EmptyFloppy
-from amitools.vamos.dev.TrackdiskDevice import TDERR_NotSpecified, TrackdiskDevice
-from amitools.vamos.dev.ScsiDevice import (
+from amitools.vamos.dev.trackdisk_device import TDERR_NotSpecified, TrackdiskDevice
+from amitools.vamos.dev.scsi_device import (
     CMD_READ,
     CMD_WRITE,
     TD_CHANGENUM,

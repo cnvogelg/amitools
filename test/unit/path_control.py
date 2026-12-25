@@ -11,10 +11,10 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.vamos.handler import build_handler_manager
-from amitools.vamos.lib.dos.DosList import DosList
-from amitools.vamos.lib.dos.FileManager import FileManager
-from amitools.vamos.lib.dos.LockManager import LockManager
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.dos.dos_list import DosList
+from amitools.vamos.lib.dos.file_manager import FileManager
+from amitools.vamos.lib.dos.lock_manager import LockManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.machine.mock import MockMemory
 from amitools.vamos.mem import MemoryAlloc
 from amitools.vamos.path import VamosPathManager

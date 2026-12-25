@@ -2,14 +2,14 @@
 
 import struct
 
-from .Const import DISK_TYPES
+from .const import DISK_TYPES
 
 
 def is_pfs3_blkdev(blkdev):
     """does the block device hold a PFS3 volume? Looks at its boot block,
     where PFS3 has it: at the start of the partition aligned to its block
     size"""
-    from .BlockIO import PFS3BlockIO
+    from .block_io import PFS3BlockIO
 
     try:
         data = PFS3BlockIO(blkdev).read(0)

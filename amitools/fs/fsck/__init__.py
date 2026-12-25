@@ -2,9 +2,9 @@
 amitools.fs.fsck - Filesystem check and repair for Amiga disk images
 """
 
-from .FsckConfig import FsckConfig
-from .FsckResult import FsckResult, FsckIssue, IssueType, Severity
-from .Fsck import Fsck
+from .fsck_config import FsckConfig
+from .fsck_result import FsckResult, FsckIssue, IssueType, Severity
+from .fsck import Fsck
 
 __all__ = [
     "Fsck",

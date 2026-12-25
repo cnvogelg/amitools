@@ -7,7 +7,7 @@ command map, the unit binding and the async completion path are covered.
 
 from types import SimpleNamespace
 
-from amitools.vamos.dev.SerialDevice import (
+from amitools.vamos.dev.serial_device import (
     SUPPORTED_COMMANDS,
     SerialDevice,
 )
@@ -23,7 +23,7 @@ from amitools.vamos.dev.base import (
     IOF_QUICK,
 )
 from amitools.vamos.dev.serial import LoopbackBackend
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.libstructs import (
     IOExtSerStruct,
     NSCMD_DEVICEQUERY,

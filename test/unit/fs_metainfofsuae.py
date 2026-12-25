@@ -1,4 +1,4 @@
-from amitools.fs.MetaInfoFSUAE import MetaInfoFSUAE
+from amitools.fs.meta_info_fsuae import MetaInfoFSUAE
 
 
 def fs_metainfofsuae_is_file_test():

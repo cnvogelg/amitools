@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
+from amitools.vamos.lib.intuition_library import IntuitionLibrary
 from amitools.vamos.display.sdl import SDLDisplay
 from amitools.vamos.machine import Code, Machine, REG_D0
 from amitools.vamos.mem import MemoryAlloc

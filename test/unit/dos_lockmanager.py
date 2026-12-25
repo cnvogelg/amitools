@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 from amitools.vamos.handler import HandlerError, HandlerLock
 from amitools.vamos.handler.base import HandlerInstance, KeySpace
-from amitools.vamos.lib.dos.Lock import Lock
-from amitools.vamos.lib.dos.LockManager import LockManager
+from amitools.vamos.lib.dos.lock import Lock
+from amitools.vamos.lib.dos.lock_manager import LockManager
 from amitools.vamos.path.amipath import AmiPath
 
 

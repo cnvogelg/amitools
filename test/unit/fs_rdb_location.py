@@ -8,14 +8,14 @@ factory used by xdftool, rdbtool and vamos.
 
 import pytest
 
-import amitools.fs.DosType as DosType
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.HDFBlockDevice import HDFBlockDevice
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.block.rdb.RDBlock import RDBlock
-from amitools.fs.rdb.RDisk import RDisk, open_rdb_blkdev
+import amitools.fs.dostype as DosType
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.hdf_block_device import HDFBlockDevice
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.block.rdb.rd_block import RDBlock
+from amitools.fs.rdb.rdisk import RDisk, open_rdb_blkdev
 from amitools.tools import rdbtool
 from amitools.vamos.disk.backend import DiskImage, open_disk_backend
 

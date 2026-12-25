@@ -1,7 +1,7 @@
 import logging
 
 from amitools.vamos.libcore import LibStubGen, LibCtx, LibImplScanner
-from amitools.vamos.lib.VamosTestLibrary import VamosTestLibrary
+from amitools.vamos.lib.vamos_test_library import VamosTestLibrary
 from amitools.vamos.machine.mock import MockMachine
 from amitools.vamos.machine import Runtime
 from amitools.vamos.mem import MemoryAlloc

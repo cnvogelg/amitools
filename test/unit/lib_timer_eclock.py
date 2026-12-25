@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 
-from amitools.vamos.dev.TimerDevice import TimerDevice
+from amitools.vamos.dev.timer_device import TimerDevice
 
 
 def timer_eclock_pal_rate_test(monkeypatch):

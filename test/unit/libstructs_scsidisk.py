@@ -13,7 +13,7 @@ def scsidisk_type_is_available_without_device_import_test():
 import sys
 from amitools.vamos.astructs import AmigaStructTypes
 from amitools.vamos.libstructs import SCSICmdStruct
-assert 'amitools.vamos.dev.ScsiDevice' not in sys.modules
+assert 'amitools.vamos.dev.scsi_device' not in sys.modules
 assert AmigaStructTypes.find_struct('SCSICmd') is SCSICmdStruct
 assert SCSICmdStruct.get_byte_size() == 30
 """,

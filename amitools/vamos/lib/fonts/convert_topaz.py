@@ -10,8 +10,8 @@ import json
 import struct
 from pathlib import Path
 
-from amitools.binfmt.BinFmt import BinFmt
-from amitools.binfmt.Relocate import Relocate
+from amitools.binfmt.bin_fmt import BinFmt
+from amitools.binfmt.relocate import Relocate
 
 
 def convert(source):

@@ -2,18 +2,18 @@ import struct
 
 import pytest
 
-from amitools.fs import DosType
-from amitools.fs.ADFSBitmap import ADFSBitmap
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSString import FSString
-from amitools.fs.TimeStamp import TimeStamp
-from amitools.fs.blkdev.DiskGeometry import DiskGeometry
-from amitools.fs.blkdev.HDFBlockDevice import HDFBlockDevice
-from amitools.fs.block.Block import Block
-from amitools.fs.block.BootBlock import BootBlock
-from amitools.fs.block.RootBlock import RootBlock
-from amitools.fs.validate.Log import Log
-from amitools.fs.validate.Validator import Validator
+from amitools.fs import dostype
+from amitools.fs.adfs_bitmap import ADFSBitmap
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_string import FSString
+from amitools.fs.timestamp import TimeStamp
+from amitools.fs.blkdev.disk_geometry import DiskGeometry
+from amitools.fs.blkdev.hdf_block_device import HDFBlockDevice
+from amitools.fs.block.block import Block
+from amitools.fs.block.boot_block import BootBlock
+from amitools.fs.block.root_block import RootBlock
+from amitools.fs.validate.log import Log
+from amitools.fs.validate.validator import Validator
 
 
 @pytest.fixture(params=[(1760, 2, 880), (1761, 2, 881), (1760, 4, 881), (1761, 4, 882)])
@@ -42,7 +42,7 @@ def fs_rootblock_format_location_test(root_disk):
     assert boot.got_root_blk == root_num
 
 
-@pytest.mark.parametrize("dos_type", range(DosType.DOS0, DosType.DOS7 + 1))
+@pytest.mark.parametrize("dos_type", range(dostype.DOS0, dostype.DOS7 + 1))
 def fs_rootblock_dos_type_extension_fields_test(root_disk, dos_type):
     disk, root_num = root_disk
     root = RootBlock(disk, root_num)
@@ -51,10 +51,10 @@ def fs_rootblock_dos_type_extension_fields_test(root_disk, dos_type):
     root.write()
 
     data = disk.read_block(root_num)
-    expected = dos_type if DosType.rootblock_tracks_used_blocks(dos_type) else 0
+    expected = dos_type if dostype.rootblock_tracks_used_blocks(dos_type) else 0
     assert int.from_bytes(data[-16:-12], "big") == expected
     assert int.from_bytes(data[-44:-40], "big") == (
-        123 if DosType.rootblock_tracks_used_blocks(dos_type) else 0
+        123 if dostype.rootblock_tracks_used_blocks(dos_type) else 0
     )
 
 
@@ -93,7 +93,7 @@ def root_long(disk, root_num, idx):
 
 
 @pytest.mark.parametrize(
-    "dos_type", [DosType.DOS0 + i for i in range(6)], ids=lambda d: "DOS%d" % (d & 7)
+    "dos_type", [dostype.DOS0 + i for i in range(6)], ids=lambda d: "DOS%d" % (d & 7)
 )
 def fs_rootblock_format_no_dos_type_test(root_disk, dos_type):
     disk, root_num = root_disk
@@ -110,7 +110,7 @@ def fs_rootblock_format_no_dos_type_test(root_disk, dos_type):
 
 
 @pytest.mark.parametrize(
-    "dos_type", [DosType.DOS6, DosType.DOS7], ids=lambda d: "DOS%d" % (d & 7)
+    "dos_type", [dostype.DOS6, dostype.DOS7], ids=lambda d: "DOS%d" % (d & 7)
 )
 def fs_rootblock_format_dos_type_test(root_disk, dos_type):
     disk, root_num = root_disk
@@ -131,14 +131,14 @@ def fs_rootblock_format_dos_type_test(root_disk, dos_type):
 def fs_rootblock_clear_stale_dos_type_test(root_disk):
     disk, root_num = root_disk
     volume = ADFSVolume(disk)
-    volume.create(FSString("Test"), dos_type=DosType.DOS1)
+    volume.create(FSString("Test"), dos_type=dostype.DOS1)
     volume.close()
     # older images carry the dos type in the next hash link
     root = RootBlock(disk, root_num)
     root.read()
-    root._put_long(-4, DosType.DOS1)
+    root._put_long(-4, dostype.DOS1)
     Block.write(root)
-    assert root_long(disk, root_num, -4) == DosType.DOS1
+    assert root_long(disk, root_num, -4) == dostype.DOS1
     root = RootBlock(disk, root_num)
     root.read()
     assert root.fstype == 0

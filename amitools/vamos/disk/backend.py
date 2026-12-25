@@ -15,12 +15,12 @@ try:
 except ImportError:  # pragma: no cover - POSIX
     msvcrt = None
 
-import amitools.fs.DosType as DosType
-from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.block.rdb.PartitionBlock import PartitionDosEnv
-from amitools.fs.rdb.RDisk import RDisk, open_rdb_blkdev
-from amitools.util.Win32Disk import DiskLock, is_windows_disk
+import amitools.fs.dostype as DosType
+from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.block.rdb.partition_block import PartitionDosEnv
+from amitools.fs.rdb.rdisk import RDisk, open_rdb_blkdev
+from amitools.util.win32_disk import DiskLock, is_windows_disk
 
 from .spec import RAW_KEYS, RDB_KEYS
 
@@ -419,7 +419,7 @@ class RawDiskImage:
     """Expose a raw ADF/HDF image (no RDB) at whole-disk granularity.
 
     Unlike :class:`DiskImage` this opens the image through
-    :class:`~amitools.fs.blkdev.BlkDevFactory`, so ADF (DD/HD), HDF geometry
+    :class:`~amitools.fs.blkdev.blkdev_factory`, so ADF (DD/HD), HDF geometry
     detection and gzipped ``.adz``/``.hdz`` images are all handled there.
     There is no partition table: the whole disk is published as one synthetic
     DOS device (HANDLER.md steps 25c/25d).

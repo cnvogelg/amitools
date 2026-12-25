@@ -5,7 +5,7 @@
 
 import argparse
 
-import amitools.fd.FDFormat as FDFormat
+import amitools.fd.fd_format as FDFormat
 
 # ----- dump -----
 

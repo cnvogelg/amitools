@@ -68,7 +68,7 @@ def boopsi_native_dispatch_test():
 def iff_native_stream_hook_test():
     import io
 
-    from amitools.vamos.lib.IFFParseLibrary import IFFParseLibrary
+    from amitools.vamos.lib.iffparse_library import IFFParseLibrary
     from amitools.vamos.machine import REG_A0, REG_A1, REG_A2, REG_D0
 
     machine = Machine()

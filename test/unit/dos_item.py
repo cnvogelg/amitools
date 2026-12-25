@@ -1,5 +1,5 @@
-from amitools.vamos.lib.dos.CSource import CSource
-from amitools.vamos.lib.dos.Item import ItemParser
+from amitools.vamos.lib.dos.c_source import CSource
+from amitools.vamos.lib.dos.item import ItemParser
 from amitools.vamos.libstructs import CSourceStruct
 
 

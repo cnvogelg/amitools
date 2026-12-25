@@ -1,9 +1,9 @@
 import pytest
 
-from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
-from amitools.fs.block.rdb.PartitionBlock import PartitionBlock
-from amitools.fs.rdb.FileSystem import FileSystem
-from amitools.fs.FSString import FSString
+from amitools.fs.blkdev.raw_block_device import RawBlockDevice
+from amitools.fs.block.rdb.partition_block import PartitionBlock
+from amitools.fs.rdb.file_system import FileSystem
+from amitools.fs.fs_string import FSString
 
 
 def create_part_blkdev(path):

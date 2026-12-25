@@ -1,7 +1,7 @@
 import logging
 from types import SimpleNamespace
 
-from amitools.vamos.lib.UtilityLibrary import UtilityLibrary
+from amitools.vamos.lib.utility_library import UtilityLibrary
 from amitools.vamos.libstructs import ClockDataStruct
 from amitools.vamos.machine.mock import MockCPU, MockMemory
 from amitools.vamos.machine.regs import REG_A0

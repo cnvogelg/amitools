@@ -3,7 +3,7 @@ import sys
 from amitools.vamos.log import log_exec
 from amitools.vamos.machine.regs import REG_A0, REG_A1, REG_A2, REG_A3
 
-from .RawDoFmt import raw_do_fmt
+from .raw_dofmt import raw_do_fmt
 
 
 class RawIOMixin:

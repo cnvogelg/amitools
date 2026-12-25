@@ -2,7 +2,7 @@ import pytest
 
 from amitools.vamos.cfg import VamosMainParser
 from amitools.vamos.cfg.display import parse_display_scale
-from amitools.vamos.lib.IntuitionLibrary import IntuitionLibrary
+from amitools.vamos.lib.intuition_library import IntuitionLibrary
 
 
 def cfg_display_cli_and_ini_test():

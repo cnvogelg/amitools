@@ -9,7 +9,7 @@ from amitools.vamos.libstructs import (
     TaskState,
 )
 from amitools.vamos.libtypes import DosTag, TagList
-from amitools.vamos.lib.dos.Error import DOSTRUE
+from amitools.vamos.lib.dos.error import DOSTRUE
 from amitools.vamos.loader import SegList
 from amitools.vamos.loader.segload import SegLoadInfo
 from amitools.vamos.machine.opcodes import op_rts

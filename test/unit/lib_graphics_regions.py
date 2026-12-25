@@ -4,7 +4,7 @@ import random
 import pytest
 
 from amitools.vamos.label import LabelManager
-from amitools.vamos.lib.GraphicsLibrary import GraphicsLibrary
+from amitools.vamos.lib.graphics_library import GraphicsLibrary
 from amitools.vamos.lib.graphics import (
     RegionStruct,
     RegionRectangleStruct,

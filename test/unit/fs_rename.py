@@ -7,14 +7,14 @@ copying its blocks, and must leave the entry in exactly one hash chain.
 
 import pytest
 
-from amitools.fs import DosType
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSError import FILE_NOT_FOUND, NAME_ALREADY_EXISTS, FSError
-from amitools.fs.FSString import FSString
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs import dostype
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_error import FILE_NOT_FOUND, NAME_ALREADY_EXISTS, FSError
+from amitools.fs.fs_string import FSString
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
 
 
-def make_volume(tmp_path, name="work", dos_type=DosType.DOS0):
+def make_volume(tmp_path, name="work", dos_type=dostype.DOS0):
     blkdev = ADFBlockDevice(str(tmp_path / "v.adf"))
     blkdev.create()
     volume = ADFSVolume(blkdev)
@@ -97,7 +97,7 @@ def fs_rename_name_conflict_test(tmp_path):
 
 @pytest.mark.parametrize(
     "dos_type",
-    [DosType.DOS0, DosType.DOS5, DosType.DOS7],
+    [dostype.DOS0, dostype.DOS5, dostype.DOS7],
     ids=["ofs", "dircache", "longname"],
 )
 def fs_rename_dos_types_test(tmp_path, dos_type):

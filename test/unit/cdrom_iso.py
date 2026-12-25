@@ -323,6 +323,6 @@ def build_iso(
 
 def make_iso_blkdev(path):
     """open a built ISO as a 2048-byte block device (read-only)"""
-    from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
+    from amitools.fs.blkdev.blkdev_factory import BlkDevFactory
 
     return BlkDevFactory().open(str(path), read_only=True)

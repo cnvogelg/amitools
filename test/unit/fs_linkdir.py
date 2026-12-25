@@ -8,18 +8,18 @@ not let ``MakeLink`` link a directory).
 
 import pytest
 
-from amitools.fs import DosType
-from amitools.fs.ADFSHardLinkDir import ADFSHardLinkDir
-from amitools.fs.ADFSVolume import ADFSVolume
-from amitools.fs.FSError import DELETE_NOT_ALLOWED, LINK_NOT_ALLOWED, FSError
-from amitools.fs.FSString import FSString
-from amitools.fs.FileName import FileName
-from amitools.fs.block.Block import Block
-from amitools.fs.block.UserDirBlock import UserDirBlock
-from amitools.fs.blkdev.ADFBlockDevice import ADFBlockDevice
+from amitools.fs import dostype
+from amitools.fs.adfs_hard_link_dir import ADFSHardLinkDir
+from amitools.fs.adfs_volume import ADFSVolume
+from amitools.fs.fs_error import DELETE_NOT_ALLOWED, LINK_NOT_ALLOWED, FSError
+from amitools.fs.fs_string import FSString
+from amitools.fs.filename import FileName
+from amitools.fs.block.block import Block
+from amitools.fs.block.user_dir_block import UserDirBlock
+from amitools.fs.blkdev.adf_block_device import ADFBlockDevice
 
 
-def make_volume(tmp_path, name="work", dos_type=DosType.DOS0):
+def make_volume(tmp_path, name="work", dos_type=dostype.DOS0):
     blkdev = ADFBlockDevice(str(tmp_path / "v.adf"))
     blkdev.create()
     volume = ADFSVolume(blkdev)
@@ -83,7 +83,7 @@ def fs_linkdir_read_test(tmp_path):
     assert "linkdir=#" in link.get_list_str(detail=True)
 
 
-@pytest.mark.parametrize("dos_type", [DosType.DOS0, DosType.DOS5])
+@pytest.mark.parametrize("dos_type", [dostype.DOS0, dostype.DOS5])
 def fs_linkdir_read_dos_type_test(tmp_path, dos_type):
     volume, blkdev = make_volume(tmp_path, dos_type=dos_type)
     volume.create_dir(FSString("realdir"))

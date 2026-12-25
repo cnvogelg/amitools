@@ -1,6 +1,6 @@
 import pytest
 
-from amitools.vamos.lib.dos.Printf import printf_parse_string
+from amitools.vamos.lib.dos.printf import printf_parse_string
 
 
 def test_printf_width_padding_regression():

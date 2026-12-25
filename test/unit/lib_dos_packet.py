@@ -19,9 +19,9 @@ manager's recorded delivery rather than by a distinct return value.
 
 from types import SimpleNamespace
 
-from amitools.vamos.lib.dos.Error import DOSFALSE, DOSTRUE
-from amitools.vamos.lib.DosLibrary import DosLibrary
-from amitools.vamos.lib.lexec.PortManager import PortManager
+from amitools.vamos.lib.dos.error import DOSFALSE, DOSTRUE
+from amitools.vamos.lib.dos_library import DosLibrary
+from amitools.vamos.lib.lexec.port_manager import PortManager
 from amitools.vamos.libstructs import (
     DosPacketStruct,
     MessageStruct,
