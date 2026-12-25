@@ -10,7 +10,7 @@ from amitools.vamos.lib.dos.DosLibCtx import DosLibCtx
 from amitools.vamos.lib.ExecLibrary import ExecLibrary
 from amitools.vamos.lib.DosLibrary import DosLibrary
 from amitools.vamos.lib.VamosTestLibrary import VamosTestLibrary
-from amitools.vamos.lib.VamosTestDevice import VamosTestDevice
+from amitools.vamos.dev.VamosTestDevice import VamosTestDevice
 from amitools.vamos.loader import SegmentLoader
 from amitools.vamos.trace import TraceManager
 from helper import HostFileOpener

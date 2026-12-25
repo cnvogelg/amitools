@@ -3,13 +3,14 @@ from types import SimpleNamespace
 import pytest
 
 from amitools.fd import generate_fd, read_lib_fd
-from amitools.vamos.lib.InputDevice import InputDevice
+from amitools.vamos.dev.InputDevice import InputDevice
 from amitools.vamos.libcore import LibCtx, LibImplScanner, LibStubGen
 from amitools.vamos.machine import REG_A1, Runtime
 from amitools.vamos.machine.mock import MockMachine
 from amitools.vamos.lib.ExecLibrary import ExecLibrary
-from amitools.vamos.lib.ScsiDevice import (
+from amitools.vamos.dev.ScsiDevice import (
     CMD_READ,
+    CMD_UPDATE,
     CMD_WRITE,
     HD_SCSICMD,
     IOERR_ABORTED,
@@ -26,9 +27,11 @@ from amitools.vamos.lib.ScsiDevice import (
     TD_ADDCHANGEINT,
     TD_FORMAT,
     TD_FORMAT64,
+    TD_GETGEOMETRY,
     TD_READ64,
     TD_WRITE64,
     TDERR_BAD_UNIT_NUM,
+    TDERR_NOT_SPECIFIED,
     TDERR_WRITE_PROT,
 )
 from amitools.vamos.libstructs.exec_ import IORequestStruct
@@ -346,6 +349,52 @@ def scsi_device_rejects_unknown_commands_by_default_test():
     compatible = ScsiDevice(Backend(), acknowledge_unsupported_commands=True)
     ior = _run_io(compatible, ctx, 0x1234)
     assert ior.error.val == 0
+
+
+def scsi_device_update_syncs_backend_test():
+    class SyncBackend(Backend):
+        def __init__(self):
+            super().__init__()
+            self.synced = 0
+            self.fail = False
+
+        def sync(self):
+            self.synced += 1
+            if self.fail:
+                raise OSError("boom")
+
+    backend = SyncBackend()
+    dev = ScsiDevice(backend)
+    ctx = _make_ctx()
+
+    ior = _run_io(dev, ctx, CMD_UPDATE, length=0, data_addr=0)
+    assert ior.error.val == 0
+    assert ior.actual.val == 0
+    assert backend.synced == 1
+
+    backend.fail = True
+    ior = _run_io(dev, ctx, CMD_UPDATE, length=0, data_addr=0)
+    assert ior.error.val == TDERR_NOT_SPECIFIED
+    assert ior.actual.val == 0
+
+
+def scsi_device_reports_geometry_test():
+    backend = Backend()
+    dev = ScsiDevice(backend)
+    ctx = _make_ctx()
+
+    ior = _run_io(dev, ctx, TD_GETGEOMETRY, length=32)
+    assert ior.error.val == 0
+    assert ctx.mem.r32(DATA_ADDR + 0) == backend.block_size
+    assert ctx.mem.r32(DATA_ADDR + 4) == backend.total_blocks
+    assert ctx.mem.r32(DATA_ADDR + 8) == backend.cyls
+    assert ctx.mem.r32(DATA_ADDR + 12) == backend.secs * backend.heads
+    assert ctx.mem.r32(DATA_ADDR + 16) == backend.heads
+    assert ctx.mem.r32(DATA_ADDR + 20) == backend.secs
+    assert ctx.mem.r32(DATA_ADDR + 24) == 1
+
+    ior = _run_io(dev, ctx, TD_GETGEOMETRY, length=31)
+    assert ior.error.val == IOERR_BADLENGTH
 
 
 def scsi_device_reports_direct_scsi_write_protection_test():

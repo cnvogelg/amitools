@@ -5,7 +5,7 @@ from amitools.fs.blkdev.DiskGeometry import DiskGeometry
 from amitools.fs.blkdev.RawBlockDevice import RawBlockDevice
 from amitools.fs.block.BootBlock import BootBlock
 from amitools.fs.rdb.RDisk import RDisk
-from amitools.vamos.lib.ScsiDevice import (
+from amitools.vamos.dev.ScsiDevice import (
     CMD_READ,
     CMD_WRITE,
     TDERR_BAD_UNIT_NUM,

@@ -28,6 +28,21 @@ from .path.spec import Spec
 RET_CODE_CONFIG_ERROR = 1000
 
 
+def _lookup_exec_impl(ctx):
+    """the exec.library impl for a context, or None if exec is not open yet.
+
+    Used to publish ``ctx.exec_lib``/``ctx.port_mgr`` on device contexts; the
+    library manager reaches exec through the proxy manager already attached to
+    every context.
+    """
+    proxies = getattr(ctx, "proxies", None)
+    lib_mgr = getattr(proxies, "lib_mgr", None) if proxies is not None else None
+    if lib_mgr is None:
+        return None
+    vlib = lib_mgr.get_vlib_by_name("exec.library")
+    return vlib.get_impl() if vlib is not None else None
+
+
 def _parse_cdrom_spec(value, index):
     """split a ``--cdrom IMAGE[?opts]`` value into ``(name, path, cfg)``
 
@@ -293,6 +308,14 @@ class VamosRuntime:
                     ctx.console_reply = console_reply
                 if name in display_libs:
                     ctx.display = display_config
+                if name.endswith(".device"):
+                    # exec is open by the time a device context is built; give
+                    # the device its port manager so DeviceImpl can reply to
+                    # asynchronous IORequests
+                    exec_impl = _lookup_exec_impl(ctx)
+                    if exec_impl is not None:
+                        ctx.exec_lib = exec_impl
+                        ctx.port_mgr = exec_impl.port_mgr
 
             slm = SetupLibManager(
                 self.machine,

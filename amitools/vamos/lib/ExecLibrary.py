@@ -1,4 +1,4 @@
-from .TimerDevice import TimerDevice
+from amitools.vamos.dev.TimerDevice import TimerDevice
 from amitools.vamos.libcore import LibImpl
 from amitools.vamos.libstructs import (
     ExecLibraryStruct,

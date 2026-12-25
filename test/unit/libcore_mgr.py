@@ -3,7 +3,7 @@ import collections
 import pytest
 from amitools.vamos.lib.ExecLibrary import ExecLibrary
 from amitools.vamos.lib.VamosTestLibrary import VamosTestLibrary
-from amitools.vamos.lib.VamosTestDevice import VamosTestDevice
+from amitools.vamos.dev.VamosTestDevice import VamosTestDevice
 from amitools.vamos.libcore import VLibManager
 from amitools.vamos.machine import Machine, Runtime
 from amitools.vamos.mem import MemoryAlloc
