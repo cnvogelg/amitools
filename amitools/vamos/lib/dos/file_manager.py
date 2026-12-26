@@ -15,6 +15,7 @@ from amitools.vamos.path.amipath import AmiPath
 from .error import (
     ERROR_INVALID_LOCK,
     ERROR_OBJECT_NOT_FOUND,
+    ERROR_WRITE_PROTECTED,
     NO_ERROR,
 )
 from .file_handle import FileHandle
@@ -319,9 +320,21 @@ class FileManager:
                 handler, handler_file = self.handler_mgr.find_input(ami_path, cwd=cwd)
             else:
                 mode = _DOS_MODES.get(f_mode, MODE_OLDFILE)
-                handler, handler_file = self.handler_mgr.find_output(
-                    ami_path, mode, cwd=cwd
-                )
+                try:
+                    handler, handler_file = self.handler_mgr.find_output(
+                        ami_path, mode, cwd=cwd
+                    )
+                except HandlerError as e:
+                    # A write-protected volume can still serve an existing file
+                    # opened with MODE_OLDFILE/MODE_READWRITE for reading (only
+                    # MODE_NEWFILE really needs write access). Fall back to a
+                    # read-only open, matching AmigaDOS behaviour.
+                    if e.code == ERROR_WRITE_PROTECTED and mode != MODE_NEWFILE:
+                        handler, handler_file = self.handler_mgr.find_input(
+                            ami_path, cwd=cwd
+                        )
+                    else:
+                        raise
         except HandlerError as e:
             log_file.info("error opening: '%s' f_mode=%s -> %s", ami_path, f_mode, e)
             return None

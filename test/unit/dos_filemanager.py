@@ -91,6 +91,63 @@ def dos_filemanager_open_error_test():
     assert file_mgr.open(lock, "work:missing", "rb") is None
 
 
+def dos_filemanager_open_read_only_fallback_test():
+    """MODE_OLDFILE/MODE_READWRITE on a write-protected volume falls back to a
+    read-only open; MODE_NEWFILE keeps failing with ERROR_WRITE_PROTECTED."""
+    handler = _make_handler()
+    handler_file = _make_handler_file()
+    calls = []
+
+    def find_input(path, cwd=None):
+        calls.append(("input", path, cwd))
+        return handler, handler_file
+
+    def find_output(path, mode=MODE_NEWFILE, cwd=None):
+        calls.append(("output", path, mode))
+        raise HandlerError(223)
+
+    handler_mgr = SimpleNamespace(find_input=find_input, find_output=find_output)
+    file_mgr = _make_file_mgr(handler_mgr)
+    lock = SimpleNamespace(ami_path="work:")
+
+    # an existing file opened MODE_OLDFILE ("rb+") still reads
+    fh = file_mgr.open(lock, "work:file.txt", "rb+")
+    assert fh is not None
+    assert fh.obj is handler_file.fobj
+
+    # MODE_READWRITE ("rwb+") also falls back
+    fh = file_mgr.open(lock, "work:file.txt", "rwb+")
+    assert fh is not None
+
+    # MODE_NEWFILE must not fall back: creating on a write-protected volume fails
+    assert file_mgr.open(lock, "work:file.txt", "wb+") is None
+
+    assert calls == [
+        ("output", "work:file.txt", MODE_OLDFILE),
+        ("input", "work:file.txt", "work:"),
+        ("output", "work:file.txt", MODE_READWRITE),
+        ("input", "work:file.txt", "work:"),
+        ("output", "work:file.txt", MODE_NEWFILE),
+    ]
+
+
+def dos_filemanager_open_read_only_fallback_missing_test():
+    """If the fallback read-only open also fails, the open fails (e.g. a
+    MODE_OLDFILE on a missing file)."""
+
+    def find_input(path, cwd=None):
+        raise HandlerError(205)
+
+    def find_output(path, mode=MODE_NEWFILE, cwd=None):
+        raise HandlerError(223)
+
+    handler_mgr = SimpleNamespace(find_input=find_input, find_output=find_output)
+    file_mgr = _make_file_mgr(handler_mgr)
+    lock = SimpleNamespace(ami_path="work:")
+
+    assert file_mgr.open(lock, "work:missing", "rb+") is None
+
+
 def dos_filemanager_delete_rename_test():
     calls = []
 
