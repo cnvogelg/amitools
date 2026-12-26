@@ -17,3 +17,4 @@ tested with.
     usecases/virusexecutor
     usecases/aztec_c
     usecases/sas_c
+    usecases/amigaos_install

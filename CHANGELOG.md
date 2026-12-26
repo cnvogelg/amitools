@@ -6,6 +6,11 @@
 
 * **Breaking change:** every Python module and package name is now PEP 8 `lower_case`, and the six `Math*Library` modules moved into a new `amitools.vamos.lib.math` sub-package: for example `amitools.fs.ADFSVolume` is now `amitools.fs.adfs_volume`, `amitools.vamos.lib.DosLibrary` is now `amitools.vamos.lib.dos_library`, `amitools.util.Math`/`amitools.util.Logging` are now `amitools.util.math_util`/`amitools.util.logging_util`, and `amitools.vamos.lib.MathFFPLibrary` is now `amitools.vamos.lib.math.ffp`. Class and function names are unchanged, and there are no compatibility aliases, so any code importing the old module paths must be updated
 
+### vamos
+
+* `dos.library` `Open()` now opens an existing file on a read-only volume (a hostfs `?ro` volume, an ADF/HDF image or a mounted CD-ROM) for reading when the AmigaOS mode is `MODE_OLDFILE` or `MODE_READWRITE`: the open used to be routed through the write path and failed with `ERROR_WRITE_PROTECTED` (223), so a command such as `Type` or `Copy` could not read from a read-only volume or from `CD0:`, even though reading is allowed. Only `MODE_NEWFILE` still requires write access
+* added an "Installing AmigaOS 3.2" tutorial to the user manual that merges the AmigaOS 3.2 CD's OS disks into a host directory with the AmigaOS `Copy` command run by vamos, and boots the result with `vamos -x`
+
 ## [0.11.0][14] (2026-12-25)
 
 ### filesystem
